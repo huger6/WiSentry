@@ -1,33 +1,42 @@
 #include <stdio.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "esp_system.h"
 #include "esp_wifi.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
 
-static const char *TAG = "WIFI_SNIFFER_5GHZ";
-
-// 1. Função de Callback (Chamada sempre que um pacote é intercetado no ar)
-void sniffer_callback(void *buf, wifi_promiscuous_pkt_type_t type)
+// 1. Função de Callback de CSI
+// Esta função recebe a matriz física (I e Q) extraída pelo rádio
+void csi_callback(void *ctx, wifi_csi_info_t *data)
 {
-    wifi_promiscuous_pkt_t *pkt = (wifi_promiscuous_pkt_t *)buf;
+    // O buffer de dados (matriz complexa com amplitude e fase)
+    int len = data->len;
+    int8_t *csi_buf = (int8_t *)data->buf;
 
-    // O pacote intercetado contém o cabeçalho rádio (RSSI, Canal, etc) e o payload
-    int8_t rssi = pkt->rx_ctrl.rssi;
-    uint8_t channel = pkt->rx_ctrl.channel;
-    uint16_t length = pkt->rx_ctrl.sig_len;
+    // Obter o endereço MAC do emissor do pacote
+    uint8_t mac[6];
+    memcpy(mac, data->mac, 6);
 
-    // Apenas para não inundar o terminal, podes imprimir o tamanho e a força do sinal
-    ESP_LOGI(TAG, "Pacote Intercetado | Canal: %d | RSSI: %d dBm | Tamanho: %d bytes", channel, rssi, length);
+    // Imprimir num formato CSV pronto a ser lido por Python:
+    // Formato: CSI,Canal,RSSI,MAC_Address,CSI_Byte_1,CSI_Byte_2,...,CSI_Byte_N
+    printf("CSI,%d,%d,%02X:%02X:%02X:%02X:%02X:%02X",
+           data->rx_ctrl.channel,
+           data->rx_ctrl.rssi,
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
-    // Se estivesses a extrair CSI, a lógica de callback do CSI seria chamada
-    // em paralelo a isto, configurada via esp_wifi_set_csi_rx_cb()
+    // Imprimir os valores brutos (subportadoras) da matriz CSI
+    for (int i = 0; i < len; i++)
+    {
+        printf(",%d", csi_buf[i]);
+    }
+    printf("\n"); // Nova linha para o próximo pacote
 }
 
 void app_main(void)
 {
-    // 2. Inicializar o NVS (Non-Volatile Storage) - Obrigatório para o Wi-Fi funcionar
+    // 2. Inicializar o NVS
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND)
     {
@@ -36,27 +45,41 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(ret);
 
-    // 3. Inicializar as interfaces de rede básicas
+    // 3. Inicializar a Rede
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     esp_netif_create_default_wifi_sta();
 
-    // 4. Configurar o Wi-Fi com definições padrão
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
 
-    // 5. Definir o modo de operação para Station (STA)
+    // 4. Configurar e arrancar em modo Station
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
 
-    // 6. Ativar o Modo Promíscuo e definir o Callback
+    // 5. Ativar Modo Promíscuo (Obrigatório para capturar tráfego de terceiros)
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous(true));
-    ESP_ERROR_CHECK(esp_wifi_set_promiscuous_rx_cb(&sniffer_callback));
 
-    // 7. Forçar a operação na banda 5 GHz (Exemplo: Canal 36)
-    // O ESP32-C5 reconhece que o canal 36 pertence à banda 5GHz e faz a troca internamente
-    uint8_t canal_selecionado = 6; // 6 = 2.4 GHz
-    ESP_ERROR_CHECK(esp_wifi_set_channel(canal_selecionado, WIFI_SECOND_CHAN_NONE));
+    // 6. Ativar o modo CSI
+    // No ESP-IDF v6.1 e chips Wi-Fi 6 (ESP32-C5), o driver gere as máscaras de hardware internamente.
+    // Basta registar a função de callback e ligar a extração.
+    ESP_ERROR_CHECK(esp_wifi_set_csi_rx_cb(csi_callback, NULL));
+    ESP_ERROR_CHECK(esp_wifi_set_csi(true)); // Ligar a extração na antena
 
-    ESP_LOGI(TAG, "Sniffer iniciado em 5 GHz no canal %d!", canal_selecionado);
+    // 7. Lógica de Channel Hopping (2.4 GHz e 5 GHz)
+    uint8_t canais_para_ouvir[] = {6, 36}; // Canal 6 (2.4 GHz) e Canal 36 (5 GHz)
+    int indice_atual = 0;
+
+    // FreeRTOS permite usar um loop infinito com um delay não-bloqueante
+    while (1)
+    {
+        // Mudar o canal do rádio
+        esp_wifi_set_channel(canais_para_ouvir[indice_atual], WIFI_SECOND_CHAN_NONE);
+
+        // Alternar o índice para o próximo ciclo
+        indice_atual = (indice_atual + 1) % 2;
+
+        // Fica a escutar este canal durante 2000 milissegundos (2 segundos)
+        vTaskDelay(2000 / portTICK_PERIOD_MS);
+    }
 }

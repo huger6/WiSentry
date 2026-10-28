@@ -1,66 +1,55 @@
 import serial
 import csv
-from datetime import datetime
-import os
+import time
 
-# ================= CONFIGURAÇÕES =================
-PORTA_SERIAL = 'COM3'    # Altera para a porta do teu ESP32
+PORTA_COM = 'COM18'
 BAUD_RATE = 115200
-NOME_FICHEIRO = 'dados_csi_puros.csv'
-SUBCARRIER_COUNT = 64
-# =================================================
+NOME_FICHEIRO = 'queda_teste1.csv'
 
-# Verifica se o ficheiro já existe para decidir se escreve o cabeçalho
-ficheiro_existe = os.path.isfile(NOME_FICHEIRO)
+print(f"A iniciar captura para {NOME_FICHEIRO}... (Pressiona Ctrl+C para parar)")
+print("Se não aparecerem dados, clica no botão RST da placa. O script vai aguardar e reconectar automaticamente.")
 
-print(f"A tentar ligar à porta {PORTA_SERIAL}...")
-
-try:
-    # Abre a ligação ao ESP32
-    ser = serial.Serial(PORTA_SERIAL, BAUD_RATE, timeout=1)
-    print("Ligação estabelecida! A gravar dados... (Pressiona Ctrl+C para parar)")
+# Abre o ficheiro uma única vez e mantém-no aberto
+with open(NOME_FICHEIRO, mode='w', newline='') as ficheiro:
+    escritor = csv.writer(ficheiro)
     
-    # Abre o ficheiro CSV em modo de adição ('a')
-    with open(NOME_FICHEIRO, 'a', newline='') as ficheiro_csv:
-        escritor_csv = csv.writer(ficheiro_csv)
-        
-        # Escreve o cabeçalho apenas se o ficheiro for novo
-        if not ficheiro_existe:
-            cabecalho = ["Timestamp"] + [f"Sub_{i+1}" for i in range(SUBCARRIER_COUNT)]
-            escritor_csv.writerow(cabecalho)
-            ficheiro_csv.flush()
+    while True:
+        try:
+            # Configuração passiva (evita bloquear o chip)
+            porta_serie = serial.Serial()
+            porta_serie.port = PORTA_COM
+            porta_serie.baudrate = BAUD_RATE
+            porta_serie.dtr = False
+            porta_serie.rts = False
             
-        pacotes_gravados = 0
+            # Tenta abrir a porta (falha se o ESP32 estiver a fazer reset)
+            porta_serie.open()
+            print(f"\n[LIGADO] A escutar a {PORTA_COM}...")
             
-        # Ciclo infinito de escuta e gravação
-        while True:
-            if ser.in_waiting > 0:
-                # Lê a linha enviada pelo ESP32
-                linha = ser.readline().decode('utf-8', errors='ignore').strip()
-                
-                # Divide os valores pelas vírgulas
-                valores = linha.split(',')
-                
-                # Confirma se o pacote está completo (64 valores)
-                if len(valores) == SUBCARRIER_COUNT:
-                    agora = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-                    
-                    # Junta a hora com os 64 valores e grava na linha do Excel
-                    linha_para_gravar = [agora] + valores
-                    escritor_csv.writerow(linha_para_gravar)
-                    ficheiro_csv.flush() # Obriga a guardar no disco imediatamente
-                    
-                    pacotes_gravados += 1
-                    
-                    # Imprime na consola a cada 100 pacotes para saberes que está vivo
-                    if pacotes_gravados % 100 == 0:
-                        print(f"[{agora}] {pacotes_gravados} pacotes gravados com sucesso...")
+            # Ciclo infinito de leitura de dados
+            while True:
+                linha = porta_serie.readline().decode('utf-8', errors='ignore').strip()
+                if linha.startswith("CSI"):
+                    dados = linha.split(',')
+                    escritor.writerow(dados)
+                    # Imprime um ponto no ecrã só para saberes que os dados estão a entrar
+                    print(".", end="", flush=True) 
 
-except KeyboardInterrupt:
-    print("\nGravação interrompida pelo utilizador.")
-except Exception as e:
-    print(f"\nOcorreu um erro: {e}")
-finally:
-    if 'ser' in locals() and ser.is_open:
-        ser.close()
-        print("Porta serial fechada em segurança.")
+        except serial.SerialException:
+            # Captura o erro exato de "Cabo desligado / Botão RST pressionado"
+            print("\n[AGUARDANDO] A porta COM desapareceu. A aguardar que o ESP32 reinicie...")
+            time.sleep(2) # Espera 2 segundos e volta ao topo do ciclo para tentar novamente
+            
+        except KeyboardInterrupt:
+            # Apanha o teu Ctrl+C limpo
+            print("\n\n[FIM] Gravação terminada com sucesso. Ficheiro guardado!")
+            break # Sai do ciclo principal e fecha tudo
+            
+        except Exception as e:
+            print(f"\n[ERRO] Ocorreu um problema: {e}")
+            time.sleep(2)
+            
+        finally:
+            # Garante que fecha a porta antes da próxima tentativa
+            if 'porta_serie' in locals() and porta_serie.is_open:
+                porta_serie.close()

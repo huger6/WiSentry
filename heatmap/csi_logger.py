@@ -1,7 +1,6 @@
 import serial
 import csv
 import time
-<<<<<<< HEAD
 import os
 import re
 
@@ -35,18 +34,6 @@ print("Se não aparecerem dados, clica no botão RST da placa. O script vai agua
 
 # Abre o ficheiro uma única vez e mantém-no aberto
 with open(nome_ficheiro, mode='w', newline='') as ficheiro:
-=======
-
-PORTA_COM = 'COM18'
-BAUD_RATE = 115200
-NOME_FICHEIRO = 'queda_teste1.csv'
-
-print(f"A iniciar captura para {NOME_FICHEIRO}... (Pressiona Ctrl+C para parar)")
-print("Se não aparecerem dados, clica no botão RST da placa. O script vai aguardar e reconectar automaticamente.")
-
-# Abre o ficheiro uma única vez e mantém-no aberto
-with open(NOME_FICHEIRO, mode='w', newline='') as ficheiro:
->>>>>>> cba3d97ec75a752ef6941668b858ba7d6a66a010
     escritor = csv.writer(ficheiro)
     
     while True:
@@ -68,10 +55,7 @@ with open(NOME_FICHEIRO, mode='w', newline='') as ficheiro:
                 if linha.startswith("CSI"):
                     dados = linha.split(',')
                     escritor.writerow(dados)
-<<<<<<< HEAD
                     ficheiro.flush()
-=======
->>>>>>> cba3d97ec75a752ef6941668b858ba7d6a66a010
                     # Imprime um ponto no ecrã só para saberes que os dados estão a entrar
                     print(".", end="", flush=True) 
 

@@ -3,15 +3,36 @@ import csv
 import time
 from datetime import datetime
 
-PORTA_COM = 'COM18'
+PORTA_COM = 'COM10'
 BAUD_RATE = 115200
 NOME_FICHEIRO = 'queda_teste4.csv'
 
-print(f"A iniciar captura para {NOME_FICHEIRO}... (Pressiona Ctrl+C para parar)")
+def obter_proximo_ficheiro(nome_base):
+    """Cria um nome novo com o próximo ID sem substituir capturas anteriores."""
+    pasta = os.path.dirname(nome_base) or '.'
+    nome, extensao = os.path.splitext(os.path.basename(nome_base))
+    nome_sem_id = re.sub(r'\d+$', '', nome)
+    padrao = re.compile(
+        rf'^{re.escape(nome_sem_id)}(\d+){re.escape(extensao)}$'
+    )
+
+    ids_existentes = []
+    for ficheiro in os.listdir(pasta):
+        correspondencia = padrao.match(ficheiro)
+        if correspondencia:
+            ids_existentes.append(int(correspondencia.group(1)))
+
+    proximo_id = max(ids_existentes, default=0) + 1
+    return os.path.join(pasta, f'{nome_sem_id}{proximo_id}{extensao}')
+
+
+nome_ficheiro = obter_proximo_ficheiro(NOME_FICHEIRO)
+
+print(f"A iniciar captura para {nome_ficheiro}... (Pressiona Ctrl+C para parar)")
 print("Se não aparecerem dados, clica no botão RST da placa. O script vai aguardar e reconectar automaticamente.")
 
 # Abre o ficheiro uma única vez e mantém-no aberto
-with open(NOME_FICHEIRO, mode='w', newline='') as ficheiro:
+with open(nome_ficheiro, mode='w', newline='') as ficheiro:
     escritor = csv.writer(ficheiro)
     
     while True:

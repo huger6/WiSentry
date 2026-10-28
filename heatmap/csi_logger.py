@@ -1,10 +1,11 @@
 import serial
 import csv
 import time
+from datetime import datetime
 
 PORTA_COM = 'COM18'
 BAUD_RATE = 115200
-NOME_FICHEIRO = 'queda_teste1.csv'
+NOME_FICHEIRO = 'queda_teste4.csv'
 
 print(f"A iniciar captura para {NOME_FICHEIRO}... (Pressiona Ctrl+C para parar)")
 print("Se não aparecerem dados, clica no botão RST da placa. O script vai aguardar e reconectar automaticamente.")
@@ -31,7 +32,12 @@ with open(NOME_FICHEIRO, mode='w', newline='') as ficheiro:
                 linha = porta_serie.readline().decode('utf-8', errors='ignore').strip()
                 if linha.startswith("CSI"):
                     dados = linha.split(',')
-                    escritor.writerow(dados)
+                    if len(dados) >= 3:
+                        # Regista a hora real de receção no computador.
+                        timestamp = datetime.now().astimezone().isoformat(
+                            timespec='microseconds'
+                        )
+                        escritor.writerow([dados[0], timestamp, *dados[1:]])
                     # Imprime um ponto no ecrã só para saberes que os dados estão a entrar
                     print(".", end="", flush=True) 
 

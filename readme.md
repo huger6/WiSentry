@@ -70,6 +70,13 @@ Para definir explicitamente o intervalo de agrupamento dos dados, em segundos:
 python heatmap/heatmap.py --interval 1
 ```
 
+As imagens são guardadas numa pasta que inclui a geração e o intervalo usado,
+para que execuções com intervalos diferentes não substituam imagens anteriores:
+
+```text
+heatmap/imgs/{seq}/{segundos_por_imagem}/
+```
+
 Para regenerar os heatmaps de uma geração anterior:
 
 ```powershell
@@ -104,4 +111,5 @@ heatmap/
 │   └── test_data{seq}.csv
 └── imgs/
     └── {seq}/
+        └── {segundos_por_imagem}/
 ```

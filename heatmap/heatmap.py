@@ -133,7 +133,7 @@ def main():
         else get_current_generation()
     )
     input_path = DATA_DIR / f'test_data{generation}.csv'
-    output_dir = IMAGES_DIR / str(generation)
+    output_dir = IMAGES_DIR / str(generation) / f'{args.interval}s'
 
     print(f'A processar dados offline de {input_path}...')
     try:

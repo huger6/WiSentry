@@ -1,0 +1,126 @@
+import argparse
+import csv
+import re
+import time
+from pathlib import Path
+
+import serial
+
+
+HEATMAP_DIR = Path(__file__).resolve().parent
+DATA_DIR = HEATMAP_DIR / 'data'
+GENERATION_FILE = HEATMAP_DIR / 'generation.txt'
+DEFAULT_PORT = 'COM18'
+DEFAULT_BAUD_RATE = 115200
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description='Captura dados CSI do ESP32 para um ficheiro CSV de teste.'
+    )
+    parser.add_argument(
+        '--port',
+        default=DEFAULT_PORT,
+        help='Porta COM do ESP32 (por exemplo, COM18).',
+    )
+    parser.add_argument(
+        '--baud-rate',
+        type=int,
+        default=DEFAULT_BAUD_RATE,
+        help='Taxa de transmissão UART do ESP32.',
+    )
+    return parser.parse_args()
+
+
+def get_next_generation():
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+    try:
+        current_generation = int(
+            GENERATION_FILE.read_text(encoding='utf-8-sig').strip()
+        )
+    except FileNotFoundError:
+        current_generation = 0
+    except ValueError as exc:
+        raise ValueError(
+            f"O ficheiro de geração '{GENERATION_FILE}' não contém um número válido."
+        ) from exc
+
+    generations_in_data = []
+    pattern = re.compile(r'^test_data(\d+)\.csv$')
+    for path in DATA_DIR.iterdir():
+        match = pattern.match(path.name)
+        if match:
+            generations_in_data.append(int(match.group(1)))
+
+    next_generation = max(current_generation, max(generations_in_data, default=0)) + 1
+    GENERATION_FILE.write_text(f'{next_generation}\n', encoding='utf-8')
+    return next_generation
+
+
+def open_serial_port(port, baud_rate):
+    serial_port = serial.Serial()
+    serial_port.port = port
+    serial_port.baudrate = baud_rate
+    serial_port.dtr = False
+    serial_port.rts = False
+    serial_port.open()
+    return serial_port
+
+
+def main():
+    args = parse_args()
+    generation = get_next_generation()
+    output_path = DATA_DIR / f'test_data{generation}.csv'
+
+    print(
+        f'A iniciar captura para {output_path}... '
+        '(Pressiona Ctrl+C para parar)'
+    )
+    print(
+        'Se não aparecerem dados, clica no botão RST da placa. '
+        'O script vai aguardar e reconectar automaticamente.'
+    )
+
+    with output_path.open(mode='w', newline='', encoding='utf-8') as output_file:
+        writer = csv.writer(output_file)
+
+        while True:
+            serial_port = None
+            try:
+                serial_port = open_serial_port(args.port, args.baud_rate)
+                print(f'\n[LIGADO] A escutar a {args.port}...')
+
+                while True:
+                    line = serial_port.readline()
+                    if not line:
+                        continue
+
+                    text = line.decode('utf-8', errors='ignore').strip()
+                    if text.startswith('CSI'):
+                        writer.writerow(text.split(','))
+                        output_file.flush()
+                        print('.', end='', flush=True)
+
+            except serial.SerialException:
+                print(
+                    '\n[AGUARDANDO] A porta COM desapareceu. '
+                    'A aguardar que o ESP32 reinicie...'
+                )
+                time.sleep(2)
+
+            except KeyboardInterrupt:
+                print('\n\n[FIM] Gravação terminada com sucesso. Ficheiro guardado!')
+                break
+
+            except Exception as exc:
+                print(f'\n[ERRO] Ocorreu um problema: {exc}')
+                time.sleep(2)
+
+            finally:
+                if serial_port is not None and serial_port.is_open:
+                    serial_port.close()
+
+
+if __name__ == '__main__':
+    main()

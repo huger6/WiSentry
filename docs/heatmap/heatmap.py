@@ -11,7 +11,7 @@ HEATMAP_DIR = Path(__file__).resolve().parent
 DATA_DIR = HEATMAP_DIR / 'data'
 IMAGES_DIR = HEATMAP_DIR / 'imgs'
 GENERATION_FILE = HEATMAP_DIR / 'generation.txt'
-DEFAULT_INTERVAL_SECONDS = 1
+DEFAULT_PACKETS_PER_IMAGE = 1000
 
 
 def parse_args():
@@ -26,8 +26,8 @@ def parse_args():
     parser.add_argument(
         '--interval',
         type=int,
-        default=DEFAULT_INTERVAL_SECONDS,
-        help='Intervalo em segundos para agrupar os registos em cada imagem.',
+        default=DEFAULT_PACKETS_PER_IMAGE,
+        help='Número de pacotes CSI agrupados em cada imagem (predefinição: 1000).',
     )
     return parser.parse_args()
 
@@ -60,10 +60,19 @@ def read_records(input_path):
 
             try:
                 timestamp = datetime.fromisoformat(row[1].strip())
+                values_start = 3
             except ValueError:
-                continue
+                # Legacy captures contain channel followed directly by CSI bytes,
+                # with no timestamp. Approximate 1 ms per packet in file order.
+                try:
+                    int(row[1].strip())
+                except ValueError:
+                    continue
+                timestamp = datetime.fromtimestamp(input_path.stat().st_mtime)
+                timestamp += timedelta(milliseconds=len(records))
+                values_start = 2
 
-            values = ','.join(row[3:]).split('E (', 1)[0].split(',')
+            values = ','.join(row[values_start:]).split('E (', 1)[0].split(',')
             data = []
             for value in values:
                 value = value.strip()
@@ -80,19 +89,17 @@ def read_records(input_path):
     return records
 
 
-def generate_heatmaps(records, output_dir, interval_seconds):
+def generate_heatmaps(records, output_dir, packets_per_image):
     records.sort(key=lambda record: record[0])
-    first_timestamp = records[0][0]
-    records_by_interval = {}
-
-    for timestamp, data in records:
-        elapsed = (timestamp - first_timestamp).total_seconds()
-        interval_index = int(elapsed // interval_seconds)
-        records_by_interval.setdefault(interval_index, []).append(data)
+    packet_groups = [
+        records[index:index + packets_per_image]
+        for index in range(0, len(records), packets_per_image)
+    ]
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    for interval_index, interval_records in sorted(records_by_interval.items()):
+    for packet_group in packet_groups:
+        interval_records = [data for _, data in packet_group]
         largest_record = max(len(record) for record in interval_records)
         matrix = np.full((largest_record, len(interval_records)), np.nan)
         for index, record in enumerate(interval_records):
@@ -100,9 +107,7 @@ def generate_heatmaps(records, output_dir, interval_seconds):
 
         figure, axis = plt.subplots(figsize=(12, 6))
         image = axis.imshow(matrix, aspect='auto', cmap='jet', origin='lower')
-        start_timestamp = first_timestamp + timedelta(
-            seconds=interval_index * interval_seconds
-        )
+        start_timestamp = packet_group[0][0]
         axis.set_title(
             f'Espectrograma CSI - '
             f'{start_timestamp.isoformat(timespec="microseconds")}',
@@ -119,13 +124,13 @@ def generate_heatmaps(records, output_dir, interval_seconds):
         plt.close(figure)
         print(f'Imagem guardada: {image_path}')
 
-    return len(records_by_interval)
+    return len(packet_groups)
 
 
 def main():
     args = parse_args()
     if args.interval <= 0:
-        raise ValueError('O intervalo deve ser maior que zero.')
+        raise ValueError('O número de pacotes por imagem deve ser maior que zero.')
 
     generation = (
         args.generation
@@ -133,7 +138,7 @@ def main():
         else get_current_generation()
     )
     input_path = DATA_DIR / f'test_data{generation}.csv'
-    output_dir = IMAGES_DIR / str(generation) / f'{args.interval}s'
+    output_dir = IMAGES_DIR / str(generation) / f'{args.interval}_packets'
 
     print(f'A processar dados offline de {input_path}...')
     try:

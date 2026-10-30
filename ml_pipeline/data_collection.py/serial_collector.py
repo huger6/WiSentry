@@ -2,6 +2,7 @@ import argparse
 import csv
 import re
 import time
+from datetime import datetime
 from pathlib import Path
 
 import serial
@@ -10,8 +11,8 @@ import serial
 HEATMAP_DIR = Path(__file__).resolve().parent
 DATA_DIR = HEATMAP_DIR / 'data'
 GENERATION_FILE = HEATMAP_DIR / 'generation.txt'
-DEFAULT_PORT = 'COM18'
-DEFAULT_BAUD_RATE = 115200
+DEFAULT_PORT = 'COM19'
+DEFAULT_BAUD_RATE = 921600
 
 
 def parse_args():
@@ -98,7 +99,10 @@ def main():
 
                     text = line.decode('utf-8', errors='ignore').strip()
                     if text.startswith('CSI'):
-                        writer.writerow(text.split(','))
+                        fields = text.split(',')
+                        if len(fields) >= 4 and fields[0] == 'CSI':
+                            timestamp = datetime.now().isoformat(timespec='microseconds')
+                            writer.writerow([fields[0], timestamp, *fields[1:]])
                         output_file.flush()
                         print('.', end='', flush=True)
 

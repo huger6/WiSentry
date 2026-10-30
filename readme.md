@@ -1,24 +1,53 @@
-idf.py build: Compila o teu código C e converte-o para ficheiros binários executáveis.
+Os comandos ESP-IDF devem ser executados a partir de `firmware/` (ou com `-C firmware`).
 
-idf.py flash: Envia e grava os binários compilados na memória da placa através da ligação USB.
+```powershell
+cd firmware
+idf.py build
+```
 
-idf.py monitor: Inicia a leitura da porta série para veres os resultados do teu printf em tempo real. Lembra-te: para fechar este modo usa o atalho Ctrl + ].
+`idf.py build` compila o código C e gera os ficheiros binários executáveis.
 
----
+`idf.py flash`: envia e grava os binários compilados na memória da placa através da ligação USB.
 
-idf.py build flash monitor: Executa os três passos anteriores de forma consecutiva. É o comando que irás utilizar na grande maioria do tempo.
-
----
-
-idf.py clean: Elimina os binários do teu código atual, mas mantém as bibliotecas de base compiladas. A próxima compilação será rápida.
-
-idf.py fullclean: Elimina toda a pasta build. O projeto regressa ao estado virgem. Usa obrigatoriamente este comando se o compilador encravar com erros estranhos ou logo após alterares variáveis no menuconfig.
+`idf.py monitor`: inicia a leitura da porta série para veres os resultados do teu `printf` em tempo real. Para fechar, usa `Ctrl+]`.
 
 ---
 
-idf.py set-target esp32c5: Define o modelo exato do chip. Só é necessário correr uma vez ao iniciar um projeto novo.
+`idf.py build flash monitor`: executa os três passos anteriores de forma consecutiva.
 
-idf.py menuconfig: Abre a interface visual no terminal onde podes configurar os periféricos e ligar/desligar funcionalidades (como o motor Wi-Fi CSI).
+---
+
+`idf.py clean`: elimina os binários do teu código atual, mas mantém as bibliotecas de base compiladas.
+
+`idf.py fullclean`: elimina a pasta `build` e limpa os artefactos de compilação.
+
+---
+
+`idf.py set-target esp32c5`: define o modelo exato do chip. Só é necessário correr uma vez ao iniciar um projeto novo.
+
+`idf.py menuconfig`: abre a interface visual no terminal para configurar os periféricos e as funcionalidades do Wi-Fi CSI.
+
+## Estrutura do firmware
+
+```text
+firmware/
+├── CMakeLists.txt
+├── sdkconfig
+├── components/               # Componentes ESP-IDF adicionais
+└── main/
+    ├── main.c                # Inicialização e coordenação
+    ├── csi_config.h          # Canal, fila e parâmetros da telemetria
+    ├── tasks/
+    │   ├── csi_capture.c/.h  # Callback e captura CSI
+    │   ├── csi_packet.h      # Formato partilhado dos pacotes CSI
+    │   └── telemetry.c/.h    # Tarefa de saída CSI pela UART
+    └── model/                # Reservado para o modelo TinyML
+```
+
+Os módulos de captura e telemetria têm interfaces `.h` separadas das
+implementações `.c`. As tarefas de filtragem e inferência podem ser adicionadas
+quando a sua lógica estiver definida; a captura e a telemetria já comunicam
+através de uma fila FreeRTOS criada em `main.c`.
 
 ## Comandos base
 
@@ -64,17 +93,18 @@ O script lê a sequência atual de `heatmap/generation.txt`, processa o ficheiro
 heatmap/imgs/{seq}/
 ```
 
-Para definir explicitamente o intervalo de agrupamento dos dados, em segundos:
+Por omissão, cada imagem agrupa 1000 pacotes CSI. Para escolher outra quantidade
+de pacotes por imagem, usa `--interval`:
 
 ```powershell
-python heatmap/heatmap.py --interval 1
+python heatmap/heatmap.py --interval 500
 ```
 
 As imagens são guardadas numa pasta que inclui a geração e o intervalo usado,
 para que execuções com intervalos diferentes não substituam imagens anteriores:
 
 ```text
-heatmap/imgs/{seq}/{segundos_por_imagem}/
+heatmap/imgs/{seq}/{pacotes_por_imagem}_packets/
 ```
 
 Para regenerar os heatmaps de uma geração anterior:
@@ -111,5 +141,5 @@ heatmap/
 │   └── test_data{seq}.csv
 └── imgs/
     └── {seq}/
-        └── {segundos_por_imagem}/
+        └── {pacotes_por_imagem}_packets/
 ```

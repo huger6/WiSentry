@@ -4,5 +4,6 @@ idf_component_register(
         "tasks/csi_capture.c"
         "tasks/telemetry.c"
     INCLUDE_DIRS "." "tasks"
-    REQUIRES driver esp_event esp_netif esp_wifi nvs_flash
+    REQUIRES esp_event esp_netif esp_wifi nvs_flash
+    PRIV_REQUIRES esp_driver_uart
 )

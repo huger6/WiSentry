@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "tasks/csi_capture.h"
 #include "tasks/csi_packet.h"
@@ -20,6 +21,8 @@ static void csi_receive_callback(void *context, wifi_csi_info_t *data)
     }
 
     csi_packet_t packet = {
+        // Use the ESP32 monotonic clock at CSI callback time, not the host receive time.
+        .timestamp_us = (uint64_t)esp_timer_get_time(),
         .channel = data->rx_ctrl.channel,
         .len = data->len,
         .csi_data = malloc(data->len),

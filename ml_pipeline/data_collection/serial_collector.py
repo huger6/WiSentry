@@ -114,9 +114,20 @@ def main():
                     text = line.decode('utf-8', errors='ignore').strip()
                     if text.startswith('CSI'):
                         fields = text.split(',')
-                        if len(fields) >= 4 and fields[0] == 'CSI':
-                            timestamp = datetime.now().isoformat(timespec='microseconds')
-                            writer.writerow([fields[0], timestamp, *fields[1:]])
+                        if fields[0] == 'CSI' and len(fields) >= 4:
+                            # New firmware sends CSI,<ESP32 timestamp_us>,<channel>,IQ...
+                            # The packet width parity distinguishes legacy rows that
+                            # contain CSI,<channel>,IQ... without a device timestamp.
+                            has_device_timestamp = (
+                                len(fields) >= 5
+                                and (len(fields) - 3) % 2 == 0
+                                and fields[1].isdigit()
+                            )
+                            if has_device_timestamp:
+                                writer.writerow(fields)
+                            elif (len(fields) - 2) % 2 == 0:
+                                received_at = datetime.now().isoformat(timespec='microseconds')
+                                writer.writerow([fields[0], received_at, *fields[1:]])
                         output_file.flush()
                         print('.', end='', flush=True)
 

@@ -4,6 +4,7 @@
 
 typedef struct
 {
+    uint64_t timestamp_us;
     uint16_t channel;
     uint16_t len;
     int8_t *csi_data;

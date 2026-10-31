@@ -16,7 +16,9 @@ static void telemetry_task(void *context)
 
     while (xQueueReceive(csi_queue, &packet, portMAX_DELAY) == pdTRUE)
     {
-        printf("CSI,%u", (unsigned)packet.channel);
+        // Timestamp is monotonic microseconds since ESP32 boot.
+        printf("CSI,%llu,%u", (unsigned long long)packet.timestamp_us,
+               (unsigned)packet.channel);
         for (uint16_t i = 0; i < packet.len; ++i)
         {
             printf(",%d", packet.csi_data[i]);

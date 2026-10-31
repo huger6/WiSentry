@@ -8,9 +8,9 @@ from pathlib import Path
 import serial
 
 
-HEATMAP_DIR = Path(__file__).resolve().parent
-DATA_DIR = HEATMAP_DIR / 'data'
-GENERATION_FILE = HEATMAP_DIR / 'generation.txt'
+PROJECT_DIR = Path(__file__).resolve().parents[2]
+DATA_DIR = PROJECT_DIR / 'dataset' / 'raw'
+GENERATION_FILE = PROJECT_DIR / 'generation.txt'
 DEFAULT_PORT = 'COM19'
 DEFAULT_BAUD_RATE = 921600
 
@@ -30,6 +30,16 @@ def parse_args():
         default=DEFAULT_BAUD_RATE,
         help='Taxa de transmissão UART do ESP32.',
     )
+    parser.add_argument(
+        '--label',
+        default='empty room',
+        help='Capture label (default: empty room).',
+    )
+    parser.add_argument(
+        '--output',
+        type=Path,
+        help='CSV output path (default: dataset/raw/<label>/test<seq>_<timestamp>.csv).',
+    )
     return parser.parse_args()
 
 
@@ -48,8 +58,8 @@ def get_next_generation():
         ) from exc
 
     generations_in_data = []
-    pattern = re.compile(r'^test_data(\d+)\.csv$')
-    for path in DATA_DIR.iterdir():
+    pattern = re.compile(r'^test(\d+)_.*\.csv$')
+    for path in DATA_DIR.rglob('*.csv') if DATA_DIR.exists() else ():
         match = pattern.match(path.name)
         if match:
             generations_in_data.append(int(match.group(1)))
@@ -72,7 +82,11 @@ def open_serial_port(port, baud_rate):
 def main():
     args = parse_args()
     generation = get_next_generation()
-    output_path = DATA_DIR / f'test_data{generation}.csv'
+    timestamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+    output_path = args.output or (
+        DATA_DIR / args.label / f'test{generation}_{timestamp}.csv'
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(
         f'A iniciar captura para {output_path}... '

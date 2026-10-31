@@ -143,3 +143,20 @@ heatmap/
     └── {seq}/
         └── {pacotes_por_imagem}_packets/
 ```
+
+## Labeled serial captures
+
+Run from the project root:
+
+```powershell
+python ml_pipeline/data_collection.py/serial_collector.py --label fall --output dataset/raw/fall/queda_ensaio_01.csv
+```
+
+`--label` and `--output` are optional. The default label is `empty room`. When
+`--output` is omitted, the collector creates
+`dataset/raw/<label>/test<seq>_<timestamp>.csv`. The sequence is stored in the
+project-root `generation.txt` file. For example:
+
+```powershell
+python ml_pipeline/data_collection.py/serial_collector.py --label fall
+```

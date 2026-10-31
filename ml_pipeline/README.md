@@ -1,0 +1,106 @@
+# Data Pipeline
+
+The `ml_pipeline` module provides Python tools for capturing CSI data over
+UART and converting it into a representation suitable for preprocessing.
+
+Detailed documentation:
+
+- [Data collection](./data_collection/README.md)
+- [Preprocessing](./preprocessing/README.md)
+- Visualization: generate all five plots for one capture or every processed capture.
+
+## Dependencies
+
+From the project root:
+
+```powershell
+python -m pip install -r ml_pipeline\requirements.txt
+```
+
+The main dependencies are NumPy, SciPy, Matplotlib, and PySerial.
+
+## Capture data
+
+With the firmware running, start the collector from the project root:
+
+```powershell
+python ml_pipeline\data_collection\serial_collector.py `
+  --port COM19 `
+  --baud-rate 921600 `
+  --label empty_room
+```
+
+By default, the collector creates a file at
+`dataset/raw/<label>/test<generation>_<timestamp>.csv`. A custom destination
+can also be specified:
+
+```powershell
+python ml_pipeline\data_collection\serial_collector.py `
+  --port COM19 `
+  --baud-rate 921600 `
+  --label fall `
+  --output dataset\raw\fall\trial_01.csv
+```
+
+The `--port`, `--baud-rate`, `--label`, and `--output` arguments are optional.
+Stop the capture with `Ctrl+C`. The generation counter is stored in
+`generation.txt`.
+
+## Preprocess captures
+
+```powershell
+python -m ml_pipeline.preprocessing.pipeline
+```
+
+The pipeline reads all CSV files under `dataset/raw/`, preserves label
+directories, and writes the results to `dataset/processed/`. Each run creates
+a report in `docs/generated/processed/`.
+
+To use different directories:
+
+```powershell
+python -m ml_pipeline.preprocessing.pipeline `
+  --input dataset\raw `
+  --output dataset\processed `
+  --report-dir docs\generated\processed
+```
+
+## Visualize captures
+
+Generate all five figures for one raw or processed CSV:
+
+```powershell
+python -m ml_pipeline.visualization.generate dataset\processed\empty_room\test1.csv
+```
+
+Passing a raw CSV is also supported when its processed counterpart exists:
+
+```powershell
+python -m ml_pipeline.visualization.generate dataset\raw\empty_room\test1.csv
+```
+
+Omit the path to generate figures for every CSV under `dataset/processed/`:
+
+```powershell
+python -m ml_pipeline.visualization.generate
+```
+
+Figures are written to `docs/generated/figures/<plot>/<label>/`. Use
+`--output-dir` to choose a different figure root.
+
+Processing converts interleaved IQ values to amplitude, removes null
+subcarriers, applies the Hampel outlier filter, and applies a Butterworth
+band-pass filter. The parameter configuration is in `preprocessing/config.py`.
+
+## Structure
+
+```text
+ml_pipeline/
+├── data_collection/serial_collector.py
+├── preprocessing/
+│   ├── conversion.py
+│   ├── config.py
+│   ├── filters.py
+│   └── pipeline.py
+└── requirements.txt
+```

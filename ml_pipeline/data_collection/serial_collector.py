@@ -32,8 +32,8 @@ def parse_args():
     )
     parser.add_argument(
         '--label',
-        default='empty room',
-        help='Capture label (default: empty room).',
+        default='empty_room',
+        help='Capture label (default: empty_room).',
     )
     parser.add_argument(
         '--output',

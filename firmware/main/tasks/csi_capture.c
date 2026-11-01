@@ -1,58 +1,153 @@
-#include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
 
-#include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "esp_heap_caps.h"
 #include "tasks/csi_capture.h"
 #include "tasks/csi_packet.h"
 #include "csi_config.h"
 
-static const char *TAG = "csi_capture";
-static QueueHandle_t s_csi_queue;
+static QueueHandle_t s_csi_queue;           // Queue of pool-slot indices awaiting telemetry.
+static QueueHandle_t s_free_slots;          // Queue of pool-slot indices available for capture.
+static csi_packet_t s_pool[CSI_POOL_SLOTS]; // Fixed storage for captured CSI packets.
+static uint8_t s_router_bssid[6];           // BSSID used to accept only packets from the router.
+#if CSI_FILTER_OWN_MAC
+static uint8_t s_station_mac[6]; // Station MAC used by the optional destination filter.
+#endif
+static volatile uint32_t s_callbacks_received; // Number of callbacks delivered by the Wi-Fi driver.
+static volatile uint32_t s_wrong_mac;          // Packets rejected by MAC filters.
+static volatile uint32_t s_wrong_len;          // Packets rejected by length validation.
+static volatile uint32_t s_queued;             // Packets successfully placed on the telemetry queue.
+static volatile uint32_t s_queue_full;         // Packets lost because the telemetry queue was full.
+static volatile uint32_t s_alloc_fail;         // Reserved counter for allocation failures.
+static volatile uint32_t s_pool_exhausted;     // Packets lost because no pool slot was free.
+static volatile uint32_t s_sequence;           // Sequence assigned to the next accepted packet.
+static uint32_t s_heap_free_start;             // Free 8-bit-capable heap measured at capture start.
+static bool s_timestamp_measured;              // Whether the initial timestamp comparison is complete.
+static bool s_use_rx_timestamp;                // Selects the Wi-Fi RX clock when it has less jitter.
+static uint32_t s_previous_rx_timestamp;       // Previous 32-bit Wi-Fi RX timestamp.
+static uint64_t s_extended_rx_timestamp;       // Wi-Fi RX timestamp extended across 32-bit wrap.
+static uint64_t s_previous_timer_timestamp;    // Previous ESP timer timestamp.
+static uint64_t s_timer_jitter;                // Accumulated ESP timer interval error in microseconds.
+static uint64_t s_rx_jitter;                   // Accumulated Wi-Fi RX interval error in microseconds.
+static uint32_t s_jitter_samples;              // Number of accepted intervals used for comparison.
 
+// Filter each driver callback, timestamp accepted packets, and enqueue a pool
+// slot instead of copying packet data through the FreeRTOS queue.
 static void csi_receive_callback(void *context, wifi_csi_info_t *data)
 {
     (void)context;
 
-    if (data == NULL || data->buf == NULL || data->len == 0 || s_csi_queue == NULL)
+    ++s_callbacks_received;
+    if (data == NULL)
+    {
+        return;
+    }
+    if (memcmp(data->mac, s_router_bssid, sizeof(s_router_bssid)) != 0)
+    {
+        ++s_wrong_mac;
+        return;
+    }
+    if (CSI_EXPECTED_LEN != 0 && data->len != CSI_EXPECTED_LEN)
+    {
+        ++s_wrong_len;
+        return;
+    }
+#if CSI_FILTER_OWN_MAC
+    if (memcmp(data->dmac, s_station_mac, sizeof(s_station_mac)) != 0)
+    {
+        ++s_wrong_mac;
+        return;
+    }
+#endif
+    uint32_t sequence = s_sequence++; // Sequence assigned before pool or queue loss can occur.
+    if (data->buf == NULL || data->len == 0 || s_csi_queue == NULL)
     {
         return;
     }
 
-    csi_packet_t packet = {
+    uint64_t timer_timestamp = (uint64_t)esp_timer_get_time(); // Current ESP monotonic timestamp.
+    uint32_t rx_timestamp = data->rx_ctrl.timestamp;           // Current hardware RX timestamp.
+    if (s_jitter_samples != 0)
+    {
+        uint64_t timer_interval = timer_timestamp - s_previous_timer_timestamp; // ESP timer interval.
+        uint32_t rx_interval = rx_timestamp - s_previous_rx_timestamp;          // RX clock interval.
+        uint64_t expected = (uint64_t)PING_INTERVAL_MS * 1000;                  // Expected interval.
+        if (s_jitter_samples < 64)
+        {
+            s_timer_jitter += timer_interval > expected ? timer_interval - expected : expected - timer_interval;
+            s_rx_jitter += rx_interval > expected ? rx_interval - expected : expected - rx_interval;
+        }
+        s_extended_rx_timestamp += rx_interval;
+        if (s_jitter_samples < 64 && ++s_jitter_samples == 64)
+            s_timestamp_measured = true;
+    }
+    else
+    {
+        s_extended_rx_timestamp = rx_timestamp;
+        s_jitter_samples = 1;
+    }
+    s_previous_rx_timestamp = rx_timestamp;
+    s_previous_timer_timestamp = timer_timestamp;
+    if (s_timestamp_measured)
+        s_use_rx_timestamp = s_rx_jitter < s_timer_jitter;
+    uint8_t slot; // Pool slot reserved for this packet.
+    if (xQueueReceive(s_free_slots, &slot, 0) != pdTRUE)
+    {
+        ++s_pool_exhausted;
+        return;
+    }
+    csi_packet_t *packet = &s_pool[slot]; // Packet storage filled for telemetry.
+    *packet = (csi_packet_t){
         // Use the ESP32 monotonic clock at CSI callback time, not the host receive time.
-        .timestamp_us = (uint64_t)esp_timer_get_time(),
+        .timestamp_us = s_use_rx_timestamp ? s_extended_rx_timestamp : timer_timestamp,
+        .sequence = sequence,
         .channel = data->rx_ctrl.channel,
+        .rssi = data->rx_ctrl.rssi,
         .len = data->len,
-        .csi_data = malloc(data->len),
     };
-
-    if (packet.csi_data == NULL)
+    if (data->len > CSI_SLOT_PAYLOAD_MAX)
     {
+        ++s_wrong_len;
+        xQueueSend(s_free_slots, &slot, 0);
         return;
     }
-
-    memcpy(packet.csi_data, data->buf, data->len);
-    if (xQueueSend(s_csi_queue, &packet, 0) != pdTRUE)
+    memcpy(packet->csi_data, data->buf, data->len);
+    if (xQueueSend(s_csi_queue, &slot, 0) != pdTRUE)
     {
-        free(packet.csi_data);
+        ++s_queue_full;
+        xQueueSend(s_free_slots, &slot, 0);
+        return;
     }
+    ++s_queued;
 }
 
-esp_err_t csi_capture_start(QueueHandle_t csi_queue)
+// Allocate the capture queues, configure the CSI callback, and enable CSI.
+esp_err_t csi_capture_start(QueueHandle_t csi_queue, const uint8_t router_bssid[6])
 {
-    if (csi_queue == NULL)
+    if (csi_queue == NULL || router_bssid == NULL)
     {
         return ESP_ERR_INVALID_ARG;
     }
-    s_csi_queue = csi_queue;
-
-    ESP_ERROR_CHECK(esp_wifi_set_promiscuous(true));
-    ESP_ERROR_CHECK(esp_wifi_set_channel(CSI_CHANNEL, WIFI_SECOND_CHAN_NONE));
+    s_csi_queue = csi_queue; // Queue shared with the telemetry task.
+    s_free_slots = xQueueCreate(CSI_POOL_SLOTS, sizeof(uint8_t));
+    if (s_free_slots == NULL)
+        return ESP_ERR_NO_MEM;
+    s_heap_free_start = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_8BIT);
+    for (uint8_t i = 0; i < CSI_POOL_SLOTS; ++i) // Seed every slot.
+        xQueueSend(s_free_slots, &i, 0);
+    memcpy(s_router_bssid, router_bssid, sizeof(s_router_bssid));
+#if CSI_FILTER_OWN_MAC
+    esp_err_t err = esp_wifi_get_mac(WIFI_IF_STA, s_station_mac); // Result of reading the station MAC.
+    if (err != ESP_OK)
+    {
+        return err;
+    }
+#endif
     ESP_ERROR_CHECK(esp_wifi_set_csi_rx_cb(csi_receive_callback, NULL));
 
-    wifi_csi_config_t config = {0};
+    wifi_csi_config_t config = {0}; // CSI acquisition options passed to ESP-IDF.
     config.enable = 1;
     config.acquire_csi_legacy = 1;
     config.acquire_csi_force_lltf = 1;
@@ -66,6 +161,33 @@ esp_err_t csi_capture_start(QueueHandle_t csi_queue)
 
     ESP_ERROR_CHECK(esp_wifi_set_csi_config(&config));
     ESP_ERROR_CHECK(esp_wifi_set_csi(true));
-    ESP_LOGI(TAG, "CSI capture started on channel %d", CSI_CHANNEL);
     return ESP_OK;
+}
+
+// Return counters and the measured clock-selection information for STAT frames.
+csi_capture_stats_t csi_capture_get_stats(void)
+{
+    return (csi_capture_stats_t){
+        .callbacks_received = s_callbacks_received,
+        .wrong_mac = s_wrong_mac,
+        .wrong_len = s_wrong_len,
+        .queued = s_queued,
+        .queue_full = s_queue_full,
+        .alloc_fail = s_alloc_fail,
+        .pool_exhausted = s_pool_exhausted,
+        .heap_free_start = s_heap_free_start,
+        .timestamp_source = s_use_rx_timestamp ? 1u : 0u,
+        .timer_jitter_us = s_jitter_samples > 1 ? (uint32_t)(s_timer_jitter / (s_jitter_samples - 1)) : 0,
+        .rx_jitter_us = s_jitter_samples > 1 ? (uint32_t)(s_rx_jitter / (s_jitter_samples - 1)) : 0,
+    };
+}
+
+// Access a pool packet only for a valid slot index.
+const csi_packet_t *csi_capture_packet(uint8_t slot) { return slot < CSI_POOL_SLOTS ? &s_pool[slot] : NULL; }
+
+// Make a transmitted slot available to a future CSI callback.
+void csi_capture_release(uint8_t slot)
+{
+    if (slot < CSI_POOL_SLOTS)
+        xQueueSend(s_free_slots, &slot, 0);
 }

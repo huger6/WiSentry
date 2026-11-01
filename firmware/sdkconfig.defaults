@@ -1,0 +1,6 @@
+# Defaults for the USB Serial/JTAG transport and the static CSI buffer pool.
+# Values in sdkconfig take precedence after menuconfig has been run.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_TELEMETRY_INTERRUPT_TX=y
+CONFIG_CSI_POOL_SLOTS=16
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y

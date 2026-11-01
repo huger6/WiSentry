@@ -1,9 +1,9 @@
 # ESP32-C5 Firmware
 
 This module contains the ESP-IDF application running on the ESP32-C5. It
-initializes Wi-Fi, enables CSI capture, and sends packets over UART. The
-application uses a FreeRTOS queue to connect the capture task to the telemetry
-task.
+initializes Wi-Fi, enables CSI capture, and sends binary telemetry over the
+USB Serial/JTAG driver. The application uses a FreeRTOS queue of static pool
+slot indices to connect capture to telemetry.
 
 ## Prerequisites
 
@@ -41,11 +41,13 @@ CSI parameters, the queue, and telemetry configuration are defined in
 `main/csi_config.h`. The application is coordinated by `main/main.c`; capture
 and telemetry are implemented in `main/tasks/`.
 
-Each UART record follows `CSI,<timestamp_us>,<channel>,<IQ...>`. The timestamp
-is the ESP32 monotonic time in microseconds captured when the CSI callback
-runs, so it resets when the device reboots. Rebuild and flash this firmware
-before collecting data to use device timestamps instead of the legacy host
-receive timestamps.
+The USB stream uses the versioned CSI/STAT/LOG framing defined in
+[`../docs/protocol.md`](../docs/protocol.md). `serial_collector.py` decodes the
+frames and continues writing CSI samples as CSV. The timestamp source is
+selected after on-device jitter measurement. Use `CONFIG_CSI_POOL_SLOTS` to
+tune the static pool based on the STAT free-heap and pool exhaustion counters.
+Use `CONFIG_TELEMETRY_INTERRUPT_TX` to select the buffered interrupt-driven USB
+transmit path or the default busy-wait path for hardware comparison.
 
 ## Cleaning
 

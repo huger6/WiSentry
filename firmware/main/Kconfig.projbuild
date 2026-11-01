@@ -1,0 +1,67 @@
+# Project-specific settings are exposed through menuconfig and compiled into
+# the firmware as CONFIG_* values.
+menu "CSI capture configuration"
+
+config WIFI_SSID
+    string "Wi-Fi SSID"
+    default ""
+
+config WIFI_PASSWORD
+    string "Wi-Fi password"
+    default ""
+
+config WIFI_CONNECT_TIMEOUT_MS
+    int "Wi-Fi connection timeout (ms)"
+    range 1000 300000
+    default 30000
+
+config PING_INTERVAL_MS
+    int "Gateway ping interval (ms)"
+    range 1 60000
+    default 1000
+
+config PING_TIMEOUT_MS
+    int "Gateway ping timeout (ms)"
+    range 1 60000
+    default 500
+
+config PING_PAYLOAD_SIZE
+    int "Ping payload size (bytes)"
+    range 1 64
+    default 16
+
+config CSI_EXPECTED_LEN
+    int "Expected CSI length in bytes (0 accepts any length)"
+    range 0 1024
+    default 0
+
+config CSI_POOL_SLOTS
+    int "Static CSI payload pool slots"
+    range 4 50
+    default 16
+    help
+        Each slot reserves 1008 CSI bytes plus packet metadata. Tune this count
+        using the free-heap value reported in STAT during hardware captures.
+
+config CSI_FILTER_OWN_MAC
+    bool "Keep CSI frames addressed to this station"
+    default n
+
+config TELEMETRY_LINE_BUFFER_SIZE
+    int "CSI telemetry line buffer size (bytes)"
+    range 512 16384
+    default 4096
+
+config TELEMETRY_STATS_PERIOD_MS
+    int "Diagnostics period (ms)"
+    range 100 60000
+    default 1000
+
+config TELEMETRY_INTERRUPT_TX
+    bool "Use buffered interrupt-driven USB Serial/JTAG TX"
+    default y
+    help
+        Disable to use the driver's default unbuffered busy-wait transmit path
+        for on-device transport comparison.
+
+endmenu

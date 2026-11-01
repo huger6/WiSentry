@@ -1,10 +1,18 @@
 #pragma once
 
-// Wi-Fi channel and capture settings for the ESP32-C5 CSI sniffer.
-#define CSI_CHANNEL 100
+// Shared firmware configuration. User-specific credentials live in Kconfig.
+// Queue items are pool-slot indices rather than complete CSI packets.
 #define CSI_QUEUE_SIZE 50
+#define CSI_FILTER_OWN_MAC CONFIG_CSI_FILTER_OWN_MAC
+#define CSI_EXPECTED_LEN CONFIG_CSI_EXPECTED_LEN
+#define TELEMETRY_LINE_BUFFER_SIZE CONFIG_TELEMETRY_LINE_BUFFER_SIZE
+#define TELEMETRY_STATS_PERIOD_MS CONFIG_TELEMETRY_STATS_PERIOD_MS
+#define WIFI_CONNECT_TIMEOUT_MS CONFIG_WIFI_CONNECT_TIMEOUT_MS
+#define PING_INTERVAL_MS CONFIG_PING_INTERVAL_MS
+#define PING_TIMEOUT_MS CONFIG_PING_TIMEOUT_MS
+#define PING_PAYLOAD_SIZE CONFIG_PING_PAYLOAD_SIZE
 
-// UART0 is used by the serial logger.
-#define TELEMETRY_UART_BAUD_RATE 921600
+// Telemetry uses the primary USB Serial/JTAG console.
 #define TELEMETRY_TASK_STACK_SIZE 4096
 #define TELEMETRY_TASK_PRIORITY 5
+#define TELEMETRY_INTERRUPT_TX CONFIG_TELEMETRY_INTERRUPT_TX

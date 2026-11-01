@@ -23,7 +23,7 @@ config PING_INTERVAL_MS
 config PING_TIMEOUT_MS
     int "Gateway ping timeout (ms)"
     range 1 60000
-    default 40
+    default 30
 
 config PING_PAYLOAD_SIZE
     int "Ping payload size (bytes)"

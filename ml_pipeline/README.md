@@ -30,8 +30,10 @@ python -m ml_pipeline.data_collection.serial_collector `
 ```
 
 By default, the collector creates a file at
-`dataset/raw/<label>/test<generation>_<timestamp>.csv`. A custom destination
-can also be specified:
+`dataset/raw/<label>/test<generation>_<timestamp>.csv`. Its companion
+`.stats.csv`, `.log`, and `.meta.json` files are placed in
+`dataset/raw/<label>/logs/<test-generation-and-timestamp>/`. A custom CSV
+destination can also be specified:
 
 ```powershell
 python -m ml_pipeline.data_collection.serial_collector `

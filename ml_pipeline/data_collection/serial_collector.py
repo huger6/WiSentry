@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import argparse
 import csv
+import ctypes
+import ctypes.wintypes
 import json
 import queue
 import re
@@ -32,17 +34,124 @@ STOP = object()
 def parse_args():
     parser = argparse.ArgumentParser(description='Capture CSI and diagnostics from ESP32 USB serial.')
     parser.add_argument('--port', default=DEFAULT_PORT)
-    parser.add_argument('--label', default='empty_room')
+    parser.add_argument('--label', required=True)
+    parser.add_argument('--start-delay', type=float, default=0, help='Seconds to wait before capture starts.')
+    parser.add_argument('--duration', type=float, help='Capture duration in seconds; stops and closes files automatically.')
+    parser.add_argument('--notes', help='Session notes.')
+    parser.add_argument('--room')
+    parser.add_argument('--esp32-position')
+    parser.add_argument('--router-position')
+    parser.add_argument('--esp32-router-distance', type=float)
+    parser.add_argument('--person-id')
+    parser.add_argument('--person-position')
+    parser.add_argument('--activity')
+    parser.add_argument('--form', action='store_true', help='Prompt for session metadata before the countdown.')
+    parser.add_argument('--hotkey', default='F9', help='Global function key for event markers (default: F9).')
+    parser.add_argument('--segment-plan', type=Path, help='CSV with name,duration columns for sequential segments.')
     parser.add_argument('--output', type=Path)
-    parser.add_argument('--ping-interval-ms', type=int, default=1000)
-    parser.add_argument('--ping-timeout-ms', type=int, default=500)
-    parser.add_argument('--ping-payload-size', type=int, default=16)
-    parser.add_argument('--wifi-connect-timeout-ms', type=int, default=30000)
-    parser.add_argument('--csi-expected-len', type=int, default=0)
-    parser.add_argument('--stats-period-ms', type=int, default=1000)
+    parser.add_argument('--firmware-config', type=Path, help='sdkconfig path (default: firmware/sdkconfig).')
+    parser.add_argument('--session-file', type=Path, help='JSON with room, positions, and distances.')
     parser.add_argument('--subcarrier-mask', help='Optional mask identifier or description for metadata.')
-    parser.add_argument('--transport', choices=('uart0', 'usb_serial_jtag'), default='usb_serial_jtag')
     return parser.parse_args()
+
+
+def _read_firmware_config(path: Path) -> dict[str, int]:
+    keys = ('WIFI_CONNECT_TIMEOUT_MS', 'PING_INTERVAL_MS', 'PING_TIMEOUT_MS',
+            'PING_PAYLOAD_SIZE', 'CSI_EXPECTED_LEN', 'TELEMETRY_STATS_PERIOD_MS')
+    values = {}
+    for line in path.read_text(encoding='utf-8-sig').splitlines():
+        if line.startswith('CONFIG_') and '=' in line:
+            key, value = line[7:].split('=', 1)
+            if key in keys:
+                values[key.lower()] = int(value.strip().strip('"'))
+    missing = [key for key in keys if key.lower() not in values]
+    if missing:
+        raise ValueError(f'{path} is missing firmware values: {", ".join(missing)}')
+    return values
+
+
+def _session_context(args) -> dict:
+    context = {}
+    if args.session_file:
+        context = json.loads(args.session_file.read_text(encoding='utf-8-sig'))
+        if not isinstance(context, dict):
+            raise ValueError('--session-file must contain a JSON object')
+    allowed = ('room', 'esp32_position', 'router_position', 'esp32_router_distance',
+               'person_id', 'person_position', 'activity', 'notes')
+    context = {key: context.get(key) for key in allowed if key in context}
+    for key in allowed:
+        value = getattr(args, key)
+        if value is not None:
+            context[key] = value
+    return context
+
+
+def _global_hotkey(key: str, triggered: threading.Event):
+    if not key.upper().startswith('F') or not key[1:].isdigit() or not 1 <= int(key[1:]) <= 24:
+        raise ValueError('--hotkey must be a function key such as F9')
+    vk = 0x70 + int(key[1:]) - 1
+    user32 = ctypes.windll.user32
+    if not user32.RegisterHotKey(None, 1, 0, vk):
+        raise OSError(f'Could not register global hotkey {key}; it may already be in use')
+    def pump():
+        message = ctypes.wintypes.MSG()
+        try:
+            while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+                if message.message == 0x0312:
+                    triggered.set()
+        finally:
+            user32.UnregisterHotKey(None, 1)
+    thread = threading.Thread(target=pump, daemon=True)
+    thread.start()
+    return thread
+
+
+def _beep():
+    try:
+        import winsound
+        winsound.MessageBeep()
+    except (ImportError, RuntimeError):
+        print('\a', end='', flush=True)
+
+
+def _metadata_form(args):
+    fields = ('room', 'esp32_position', 'router_position', 'esp32_router_distance',
+              'person_id', 'person_position', 'activity', 'notes')
+    for field in fields:
+        value = getattr(args, field)
+        answer = input(f'{field.replace("_", " ").title()} [{value or ""}]: ').strip()
+        if answer:
+            setattr(args, field, float(answer) if field == 'esp32_router_distance' else answer)
+
+
+def _segments(path):
+    if path is None:
+        return []
+    with path.open(newline='', encoding='utf-8-sig') as source:
+        rows = list(csv.DictReader(source))
+    result = []
+    for row in rows:
+        name = (row.get('name') or '').strip()
+        duration = float(row.get('duration', ''))
+        if not name or duration <= 0:
+            raise ValueError('Each segment-plan row needs a name and positive duration')
+        result.append((name, duration))
+    return result
+
+
+def _unique_path(path: Path) -> Path:
+    def available(candidate):
+        companion = candidate.parent / 'logs' / candidate.stem
+        return (not candidate.exists() and
+                not candidate.with_name(f'{candidate.stem}.events.csv').exists() and
+                not companion.exists())
+    if available(path):
+        return path
+    for index in range(1, 10000):
+        candidate = path.with_name(f'{path.stem}_{index}{path.suffix}')
+        if available(candidate):
+            return candidate
+    raise FileExistsError(f'Could not find an unused capture name for {path}')
 
 
 def get_next_generation():
@@ -132,44 +241,86 @@ def _counter_delta(previous: list[int] | None, current: list[int]) -> list[int]:
 
 def main():
     args = parse_args()
+    if args.start_delay < 0 or (args.duration is not None and args.duration <= 0):
+        raise ValueError('--start-delay must be nonnegative and --duration must be positive')
+    firmware_path = args.firmware_config or PROJECT_DIR / 'firmware' / 'sdkconfig'
+    declared = _read_firmware_config(firmware_path)
+    expected_ping_rate = 1000 / declared['ping_interval_ms'] if declared['ping_interval_ms'] > 0 else None
+    declared['expected_ping_replies_per_second'] = expected_ping_rate
+    declared['expected_csi_sampling_hz'] = expected_ping_rate
+    declared['csi_expected_len_bytes'] = declared['csi_expected_len']
+    session_context = _session_context(args)
+    for key, value in session_context.items():
+        if getattr(args, key) is None:
+            setattr(args, key, value)
+    segments = _segments(args.segment_plan)
+    if args.form:
+        _metadata_form(args)
     generation = get_next_generation()
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
-    output_path = args.output or DATA_DIR / args.label / f'test{generation}_{timestamp}.csv'
+    output_path = _unique_path(args.output or DATA_DIR / args.label / f'test{generation}_{timestamp}.csv')
+    while (DATA_DIR / args.label / 'logs' / output_path.stem).exists():
+        output_path = _unique_path(output_path.with_name(f'{output_path.stem}_1{output_path.suffix}'))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     log_dir = DATA_DIR / args.label / 'logs' / output_path.stem
     log_dir.mkdir(parents=True, exist_ok=True)
     stats_path = log_dir / f'{output_path.stem}.stats.csv'
     log_path = log_dir / f'{output_path.stem}.log'
     metadata_path = log_dir / f'{output_path.stem}.meta.json'
+    events_path = output_path.with_name(f'{output_path.stem}.events.csv')
     started_at = datetime.now().astimezone().isoformat(timespec='seconds')
     metadata = {
         'protocol_version': 1,
-        'transport': args.transport,
         'port': args.port,
         'subcarrier_mask': args.subcarrier_mask,
-        'firmware_config': {
-            'wifi_connect_timeout_ms': args.wifi_connect_timeout_ms,
-            'ping_interval_ms': args.ping_interval_ms,
-            'ping_timeout_ms': args.ping_timeout_ms,
-            'ping_payload_size': args.ping_payload_size,
-            'csi_expected_len': args.csi_expected_len,
-            'telemetry_stats_period_ms': args.stats_period_ms,
-        },
+        'session': _session_context(args),
+        'firmware_config': {'path': str(firmware_path), 'declared': declared},
         'start_time': started_at,
         'disconnect_gaps': [],
     }
     _write_metadata(metadata_path, metadata)
-    print(f'Listening on {args.port}; saving CSI to {output_path}. Ctrl+C stops capture.')
+    countdown_deadline = time.monotonic() + args.start_delay
+    shown = None
+    while time.monotonic() < countdown_deadline:
+        remaining = int(countdown_deadline - time.monotonic() + .999)
+        if remaining != shown:
+            print(f'Capture starts in {remaining}...', flush=True)
+            _beep()
+            shown = remaining
+        time.sleep(min(.1, max(0, countdown_deadline - time.monotonic())))
+    _beep()
+    metadata['start_time'] = datetime.now().astimezone().isoformat(timespec='seconds')
+    _write_metadata(metadata_path, metadata)
+    print(f'Listening on {args.port}; saving CSI to {output_path}. Press global {args.hotkey} to mark events; Ctrl+C stops capture.')
+    events_file = events_path.open('w', newline='', encoding='utf-8')
+    events_writer = csv.writer(events_file)
+    events_writer.writerow(['host_time', 'device_timestamp_us', 'event', 'segment'])
     writes: queue.Queue = queue.Queue(maxsize=8192)
     writer_done = threading.Event()
     writer = threading.Thread(target=_disk_writer,
                               args=(output_path, stats_path, log_path, writes, writer_done), daemon=True)
     writer.start()
+    marker_triggered = threading.Event()
+    hotkey_thread = _global_hotkey(args.hotkey, marker_triggered)
     sequence_gaps = device_loss = unexplained_loss = total_samples = 0
     total_frames = crc_errors = resyncs = 0
     previous_seq = None
     previous_counters = None
     session_started = time.monotonic()
+    capture_duration = args.duration if args.duration is not None else (sum(d for _, d in segments) if segments else None)
+    session_deadline = session_started + capture_duration if capture_duration is not None else None
+    last_device_timestamp = ''
+    last_channel = last_rssi = None
+    summaries = {}
+    csi_timestamp_values = []
+    csi_lengths = {}
+    stat_samples = []
+    segment_index = 0
+    segment_deadline = session_started + segments[0][1] if segments else None
+    if segments:
+        _beep()
+        events_writer.writerow([datetime.now().astimezone().isoformat(timespec='milliseconds'), '', 'segment_start', segments[0][0]])
+        events_file.flush()
     rate_window = session_started
     window_frames = window_samples = 0
     disconnect_start = None
@@ -195,8 +346,24 @@ def main():
                 reader_thread.start()
                 print(f'Connected to {args.port}.')
                 while True:
+                    now = time.monotonic()
+                    if session_deadline is not None and now >= session_deadline:
+                        raise StopIteration
+                    if segments and segment_index + 1 < len(segments) and now >= segment_deadline:
+                        segment_index += 1
+                        segment_deadline += segments[segment_index][1]
+                        _beep()
+                        events_writer.writerow([datetime.now().astimezone().isoformat(timespec='milliseconds'),
+                                                last_device_timestamp, 'segment_start', segments[segment_index][0]])
+                        events_file.flush()
+                    if marker_triggered.is_set():
+                        marker_triggered.clear()
+                        events_writer.writerow([datetime.now().astimezone().isoformat(timespec='milliseconds'),
+                                                last_device_timestamp, 'marker', segments[segment_index][0] if segments else ''])
+                        events_file.flush()
+                        _beep()
                     try:
-                        data = chunks.get(timeout=0.5)
+                        data = chunks.get(timeout=min(.2, max(.01, session_deadline - now)) if session_deadline else .2)
                     except queue.Empty:
                         if reader_result.get('error'):
                             raise reader_result['error']
@@ -208,7 +375,7 @@ def main():
                         window_frames += 1
                         if frame.type == 'CSI':
                             try:
-                                seq, timestamp_us, channel, _rssi, csi = csi_fields(frame.payload)
+                                seq, timestamp_us, channel, rssi, csi = csi_fields(frame.payload)
                             except ValueError:
                                 continue
                             if previous_seq is not None:
@@ -216,12 +383,23 @@ def main():
                                 if missing < 0x80000000:
                                     sequence_gaps += missing
                             previous_seq = seq
+                            last_device_timestamp = timestamp_us
+                            csi_timestamp_values.append(int(timestamp_us))
+                            csi_lengths[len(csi)] = csi_lengths.get(len(csi), 0) + 1
+                            last_channel, last_rssi = channel, rssi
+                            if 'start' not in summaries:
+                                summaries['start'] = {'device_timestamp_us': timestamp_us,
+                                                      'channel': channel, 'rssi_dbm': rssi}
+                            bucket = summaries.setdefault('active', {'channels': {}, 'rssi': []})
+                            bucket['channels'][str(channel)] = bucket['channels'].get(str(channel), 0) + 1
+                            bucket['rssi'].append(rssi)
                             total_samples += 1
                             values = [value if value < 128 else value - 256 for value in csi]
                             writes.put(('CSI', ['CSI', timestamp_us, channel, *values]))
                             window_samples += 1
                         elif frame.type == 'STAT' and len(frame.payload) == 56:
                             row = list(struct.unpack('<14I', frame.payload))
+                            stat_samples.append(row)
                             writes.put(('STAT', row))
                             deltas = _counter_delta(previous_counters, row)
                             if previous_counters is not None:
@@ -246,7 +424,7 @@ def main():
                     crc_errors += decoder.crc_errors
                     resyncs += decoder.resyncs
                     decoder.crc_errors = decoder.resyncs = 0
-            except KeyboardInterrupt:
+            except (KeyboardInterrupt, StopIteration):
                 break
             except (serial.SerialException, OSError) as exc:
                 if disconnect_start is None:
@@ -267,6 +445,36 @@ def main():
             metadata['disconnect_gaps'].append({'start': disconnect_start, 'end': None})
         writes.put(STOP)
         writer_done.wait()
+        csi_intervals = [b - a for a, b in zip(csi_timestamp_values, csi_timestamp_values[1:]) if b > a]
+        measured_sampling_hz = (len(csi_intervals) / (sum(csi_intervals) / 1_000_000)
+                                if csi_intervals else None)
+        stat_elapsed = 0.0
+        ping_delta = 0
+        for previous, current in zip(stat_samples, stat_samples[1:]):
+            if current[0] > previous[0]:
+                stat_elapsed += (current[0] - previous[0]) / 1_000_000
+                ping_delta += (current[7] - previous[7]) & 0xFFFFFFFF
+            elif current[0] < previous[0]:  # Device reboot: count from the new counter epoch.
+                ping_delta += current[7]
+        stat_elapsed = stat_elapsed or None
+        measured_ping_rate = ping_delta / stat_elapsed if stat_elapsed else None
+        dominant_csi_length = max(csi_lengths, key=csi_lengths.get) if csi_lengths else None
+        measured = {'effective_sampling_hz': measured_sampling_hz,
+                    'ping_replies_per_second': measured_ping_rate,
+                    'ping_replies': ping_delta if stat_elapsed else None,
+                    'stat_elapsed_seconds': stat_elapsed,
+                    'dominant_csi_length_bytes': dominant_csi_length,
+                    'csi_length_counts': csi_lengths}
+        warnings_out = []
+        if expected_ping_rate and measured_ping_rate is not None and abs(measured_ping_rate - expected_ping_rate) / expected_ping_rate > .05:
+            warnings_out.append(f"Measured ping replies/s ({measured_ping_rate:.3g}) differs from declared interval rate ({expected_ping_rate:.3g}) by more than 5%.")
+        if expected_ping_rate and measured_sampling_hz is not None and abs(measured_sampling_hz - expected_ping_rate) / expected_ping_rate > .05:
+            warnings_out.append(f"Measured CSI sampling rate ({measured_sampling_hz:.3g} Hz) differs from declared ping interval rate ({expected_ping_rate:.3g} Hz) by more than 5%.")
+        expected_csi_length = declared['csi_expected_len_bytes']
+        if expected_csi_length and dominant_csi_length is not None and abs(dominant_csi_length - expected_csi_length) / expected_csi_length > .05:
+            warnings_out.append(f"Dominant CSI length ({dominant_csi_length}) differs from declared length ({expected_csi_length}) by more than 5%.")
+        for warning in warnings_out:
+            print(f'Warning: {warning}', flush=True)
         metadata.update({
             'end_time': datetime.now().astimezone().isoformat(timespec='seconds'),
             'frames': total_frames,
@@ -276,7 +484,20 @@ def main():
             'device_loss_counters': device_loss,
             'device_loss_explained': min(sequence_gaps, device_loss),
             'unexplained_sequence_gaps': sequence_gaps - min(sequence_gaps, device_loss),
+            'channel_rssi_summary': {
+                'start': summaries.get('start', {}),
+                'end': {'last_channel': last_channel, 'last_rssi_dbm': last_rssi,
+                        'channels_seen': summaries.get('active', {}).get('channels', {}),
+                        'rssi_min_dbm': min(summaries.get('active', {}).get('rssi', [0])) if last_rssi is not None else None,
+                        'rssi_max_dbm': max(summaries.get('active', {}).get('rssi', [0])) if last_rssi is not None else None,
+                        'rssi_mean_dbm': (sum(summaries.get('active', {}).get('rssi', [])) / len(summaries['active']['rssi'])) if summaries.get('active', {}).get('rssi') else None},
+            },
+            'measured': measured,
+            'firmware_config_warnings': warnings_out,
+            'planned_duration_seconds': capture_duration,
         })
+        marker_triggered.set()
+        events_file.close()
         _write_metadata(metadata_path, metadata)
         elapsed = max(0.001, time.monotonic() - session_started)
         print(f'Saved capture. frames={total_frames} CRC={crc_errors} resyncs={resyncs} '

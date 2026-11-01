@@ -2,19 +2,22 @@
 from __future__ import annotations
 
 import argparse
-import csv
-from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import Callable
+import csv
 
 import numpy as np
 
 from . import filters
 from .config import MOVEMENT, PreprocessConfig
-from .conversion import iq_to_complex, null_subcarrier_mask
+from ml_pipeline.data_collection.csi_reader import (
+    DEFAULT_MAX_DISCARDED_FRACTION,
+    CaptureReadResult,
+    read_csi_capture,
+)
 from .sampling import SamplingStats, estimate_sampling
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -65,67 +68,13 @@ def fit_projector(cfg: PreprocessConfig, train_x: np.ndarray) -> filters.PCAProj
     return filters.PCAProjector(cfg.pca_components, cfg.pca_skip).fit(filtered)
 
 
-def _read_capture(path: Path) -> tuple[list[list[str]], np.ndarray, int]:
-    """Read collector rows and decode their interleaved IQ values."""
-    metadata: list[list[str]] = []
-    iq_rows: list[np.ndarray] = []
-    with path.open("r", newline="", encoding="utf-8-sig") as source:
-        for line_number, row in enumerate(csv.reader(source), start=1):
-            if not row:
-                continue
-            markers = [index for index, value in enumerate(row) if value.strip() == "CSI"]
-            if not markers or markers[0] != 0:
-                raise ValueError(f"{path}:{line_number}: expected CSI,timestamp,channel,IQ...")
-            inherited_timestamp = row[1] if len(row) > 1 else ""
-            for marker_index, marker in enumerate(markers):
-                end = markers[marker_index + 1] if marker_index + 1 < len(markers) else len(row)
-                segment = row[marker:end]
-                # The collector writes one timestamp after the first marker. Some
-                # captures can contain another complete CSI record in the same row.
-                if marker == 0:
-                    if len(segment) < 4:
-                        continue
-                    timestamp, channel_text, raw_values = segment[1], segment[2], segment[3:]
-                else:
-                    if len(segment) < 3:
-                        continue
-                    timestamp, channel_text, raw_values = inherited_timestamp, segment[1], segment[2:]
-                try:
-                    channel = int(channel_text)
-                    values = np.asarray([int(value) for value in raw_values], dtype=np.int16)
-                except ValueError:
-                    # Ignore incomplete/corrupt packet fragments while keeping valid
-                    # CSI records that share the same CSV row.
-                    continue
-                if values.size == 0 or values.size % 2:
-                    continue
-                metadata.append(["CSI", timestamp, str(channel)])
-                iq_rows.append(values)
-    if not iq_rows:
-        raise ValueError(f"No CSI samples found in {path}")
-    width_counts = Counter(row.size for row in iq_rows)
-    if len(width_counts) > 1:
-        dominant_width, dominant_count = width_counts.most_common(1)[0]
-        if sum(count == dominant_count for count in width_counts.values()) > 1:
-            raise ValueError(f"{path}: CSI rows have ambiguous widths; cannot form a signal matrix")
-        skipped_widths = sum(
-            count for width, count in width_counts.items() if width != dominant_width
-        )
-        metadata = [
-            item
-            for item, row in zip(metadata, iq_rows, strict=True)
-            if row.size == dominant_width
-        ]
-        iq_rows = [row for row in iq_rows if row.size == dominant_width]
-    else:
-        skipped_widths = 0
-    # Convert the ESP32's interleaved IQ bytes to magnitude, the real-valued signal
-    # expected by the current Hampel and Butterworth filters.
-    amplitudes = np.abs(iq_to_complex(np.vstack(iq_rows)))
-    active = null_subcarrier_mask(amplitudes)
-    if not np.any(active):
-        raise ValueError(f"{path}: all subcarriers are zero")
-    return metadata, amplitudes[:, active], skipped_widths
+def _read_capture(
+    path: Path,
+    max_discarded_fraction: float = DEFAULT_MAX_DISCARDED_FRACTION,
+) -> tuple[list[list[str]], np.ndarray, int]:
+    """Compatibility wrapper around the shared raw CSI reader."""
+    result = read_csi_capture(path, max_discarded_fraction)
+    return result.metadata, result.amplitudes, result.discarded_rows
 
 
 def _write_processed(path: Path, metadata: list[list[str]], values: np.ndarray) -> None:
@@ -139,7 +88,7 @@ def _write_processed(path: Path, metadata: list[list[str]], values: np.ndarray) 
 
 def _report_text(
     cfg: PreprocessConfig,
-    files: list[tuple[Path, Path, int, SamplingStats]],
+    files: list[tuple[Path, Path, CaptureReadResult, SamplingStats]],
 ) -> str:
     steps = [
         f"- Hampel outlier filter: {'enabled' if cfg.hampel_window else 'disabled'}"
@@ -148,7 +97,7 @@ def _report_text(
         f"- Filter mode: {'causal' if cfg.causal else 'zero-phase (offline)'}",
         f"- PCA: configured components={cfg.pca_components}, skip={cfg.pca_skip}; not applied by this capture command (requires a training-fitted projector)",
         "- Input conversion: interleaved ESP32 IQ values to amplitude; all-zero subcarriers removed",
-        "- Incomplete or corrupt packet fragments are skipped; complete packets in the same CSV row are retained",
+        f"- Raw row discard limit: {cfg.max_discarded_fraction:.1%}",
     ]
     def display_path(path: Path) -> str:
         try:
@@ -158,14 +107,21 @@ def _report_text(
 
     outputs = "\n".join(
         f"- `{display_path(source)}` -> `{display_path(target)}`"
-        + (f" (skipped {skipped} inconsistent-width packet(s))" if skipped else "")
+        + f" (kept {read.kept_rows} CSI rows; discarded {read.discarded_rows} CSI rows; "
+        + f"ignored non-CSI lines {read.discarded_by_reason.get('non_csi_line', 0)}; "
+        + f"discard reasons: { {key: count for key, count in read.discarded_by_reason.items() if key != 'non_csi_line'} or 'none' })"
         + (
             f"\n  - Sampling: {stats.frequency_hz:.6g} Hz; "
             f"jitter std {stats.jitter_std_ms:.6g} ms; "
             f"gaps {stats.gaps_pct:.6g}%; "
             f"{stats.timestamp_source}; {stats.interval_count} intervals"
         )
-        for source, target, skipped, stats in files
+        + f"\n  - Capture quality: duration {read.quality.duration_s if read.quality.duration_s is not None else 'n/a'} s; "
+        + f"median/mean interval {read.quality.median_interval_ms if read.quality.median_interval_ms is not None else 'n/a'}/"
+        + f"{read.quality.mean_interval_ms if read.quality.mean_interval_ms is not None else 'n/a'} ms; "
+        + f"gaps {read.quality.gap_percentage if read.quality.gap_percentage is not None else 'n/a'}%; "
+        + f"rows {read.quality.row_count}; dominant CSV width {read.quality.dominant_row_width} columns"
+        for source, target, read, stats in files
     )
     return (
         "# Processed CSI report\n\n"
@@ -183,12 +139,16 @@ def process_captures(
     cfg: PreprocessConfig = MOVEMENT,
 ) -> Path:
     """Process all CSV captures while preserving label directories and file names."""
-    sources = sorted(input_dir.rglob("*.csv"))
+    sources = sorted(
+        path for path in input_dir.rglob("*.csv")
+        if not path.name.endswith((".stats.csv", ".events.csv"))
+    )
     if not sources:
         raise FileNotFoundError(f"No CSV captures found under {input_dir}")
-    completed: list[tuple[Path, Path, int, SamplingStats]] = []
+    completed: list[tuple[Path, Path, CaptureReadResult, SamplingStats]] = []
     for source in sources:
-        metadata, signal_matrix, skipped_widths = _read_capture(source)
+        read = read_csi_capture(source, cfg.max_discarded_fraction)
+        metadata, signal_matrix = read.metadata, read.amplitudes
         # Use the retained device timestamps to derive the actual rate per capture.
         sampling = estimate_sampling(item[1] for item in metadata)
         capture_cfg = replace(cfg, fs=sampling.frequency_hz)
@@ -196,7 +156,7 @@ def process_captures(
         processed, _ = capture_pipeline.run(signal_matrix)
         destination = output_dir / source.relative_to(input_dir)
         _write_processed(destination, metadata, processed)
-        completed.append((source, destination, skipped_widths, sampling))
+        completed.append((source, destination, read, sampling))
 
     report_dir.mkdir(parents=True, exist_ok=True)
     report_path = report_dir / f"preprocessing_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.md"
@@ -209,8 +169,14 @@ def main() -> None:
     parser.add_argument("--input", type=Path, default=RAW_DIR, help="Raw capture directory")
     parser.add_argument("--output", type=Path, default=PROCESSED_DIR, help="Processed output directory")
     parser.add_argument("--report-dir", type=Path, default=REPORT_DIR, help="Generated report directory")
+    parser.add_argument(
+        "--max-discarded-fraction", type=float,
+        default=MOVEMENT.max_discarded_fraction,
+        help="Reject a capture when more than this fraction of CSI rows must be discarded",
+    )
     args = parser.parse_args()
-    report = process_captures(args.input, args.output, args.report_dir)
+    cfg = replace(MOVEMENT, max_discarded_fraction=args.max_discarded_fraction)
+    report = process_captures(args.input, args.output, args.report_dir, cfg)
     print(f"Preprocessing complete. Report: {report}")
 
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from ml_pipeline.preprocessing.config import MOVEMENT
-from ml_pipeline.preprocessing.pipeline import _read_capture
+from ml_pipeline.data_collection.csi_reader import read_csi_capture
 from ml_pipeline.preprocessing.sampling import estimate_sampling
 
 
@@ -21,6 +21,8 @@ class Capture:
     signal: np.ndarray
     subcarrier_indices: np.ndarray
     fs: float
+    rssi: np.ndarray | None = None
+    ping_timeout_times: np.ndarray | None = None
 
 
 @dataclass
@@ -74,7 +76,8 @@ def load_pair(processed_path: Path, raw_path: Path | None = None, label: str | N
     if raw_path is None or not raw_path.exists():
         return CapturePair(processed, warning=f"Raw capture unavailable for {processed_path.name}; showing processed data only.")
     try:
-        metadata, raw_values, skipped_widths = _read_capture(raw_path)
+        raw_capture = read_csi_capture(raw_path)
+        metadata, raw_values = raw_capture.metadata, raw_capture.amplitudes
         raw_times = [row[1] for row in metadata]
         # _read_capture has already applied preprocessing's null-subcarrier mask.
         raw_rows = {timestamp: row for timestamp, row in zip(raw_times, raw_values, strict=True)}
@@ -90,11 +93,40 @@ def load_pair(processed_path: Path, raw_path: Path | None = None, label: str | N
         processed.signal = aligned_p
         processed.fs = _fs(processed.timestamps)
         # Processed columns are the retained raw columns, numbered by the writer.
+        # Recover RSSI from the raw CSV's fourth field (CSI,timestamp,channel,rssi,...)
+        # and align it to the same retained timestamps as the signal data.
+        rssi_by_timestamp: dict[str, float] = {}
+        with raw_path.open("r", newline="", encoding="utf-8-sig") as source:
+            for row in csv.reader(source):
+                if len(row) > 3 and row[0].strip() == "CSI":
+                    try:
+                        rssi_by_timestamp[row[1]] = float(row[3])
+                    except ValueError:
+                        continue
+        rssi = np.asarray([rssi_by_timestamp.get(ts, np.nan) for ts in processed.timestamps])
+        stats_path = raw_path.parent / "logs" / raw_path.stem / f"{raw_path.stem}.stats.csv"
+        ping_times = None
+        if stats_path.is_file():
+            try:
+                with stats_path.open("r", newline="", encoding="utf-8-sig") as source:
+                    rows = csv.DictReader(source)
+                    previous = 0
+                    events = []
+                    for row in rows:
+                        current = int(row["ping_timeout"])
+                        if current > previous:
+                            events.append(float(row["uptime_us"]) / 1_000_000)
+                        previous = current
+                ping_times = np.asarray(events, dtype=float)
+            except (KeyError, TypeError, ValueError):
+                ping_times = None
         raw = Capture(raw_path, processed.label, processed.timestamps.copy(), aligned_r,
-                      np.arange(aligned_r.shape[1]), _fs(processed.timestamps))
+                      np.arange(aligned_r.shape[1]), _fs(processed.timestamps), rssi, ping_times)
         note = None
-        if skipped_widths:
-            note = f"Raw capture {raw_path.name}: preprocessing reader skipped {skipped_widths} inconsistent-width packet(s); comparing the retained timestamp-aligned rows."
+        if raw_capture.discarded_rows:
+            note = (f"Raw capture {raw_path.name}: shared reader kept {raw_capture.kept_rows} rows, "
+                    f"discarded {raw_capture.discarded_rows} ({raw_capture.discarded_by_reason}); "
+                    "comparing the retained timestamp-aligned rows.")
             warnings.warn(note, RuntimeWarning)
         return CapturePair(processed, raw, note)
     except Exception as exc:

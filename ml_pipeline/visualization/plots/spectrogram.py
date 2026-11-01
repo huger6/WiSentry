@@ -12,9 +12,12 @@ def plot_spectrogram(pair:CapturePair,window_seconds=2.0,overlap=.75,fmax=20.0)-
     for cap in caps:
         n=max(2,min(len(cap.signal),round(window_seconds*cap.fs))); f,t,p=signal.spectrogram(cap.signal,fs=cap.fs,nperseg=n,noverlap=min(n-1,round(n*overlap)),axis=0,mode="psd")
         specs.append((cap,f,t,10*np.log10(np.maximum(np.mean(p,axis=1),1e-15))))
-    lim=np.percentile(np.concatenate([v.ravel() for _,_,_,v in specs]),[2,98])
-    fig,axes=plt.subplots(nrows,1,figsize=(11,4*nrows),sharex=True,squeeze=False)
+    lim=np.percentile(np.concatenate([v.ravel() for _,_,_,v in specs]),[5,99.5])
+    fig=plt.figure(figsize=(11,4*nrows+.5),layout="constrained")
+    grid=fig.add_gridspec(nrows,2,width_ratios=[1,.045])
+    axes=np.asarray([[fig.add_subplot(grid[r,0])] for r in range(nrows)])
+    cax=fig.add_subplot(grid[:,1])
     for ax,(cap,f,t,v) in zip(axes[:,0],specs):
         sel=f<=min(fmax,cap.fs/2); mesh=ax.pcolormesh(t,f[sel],v[sel],shading="auto",vmin=lim[0],vmax=lim[1]); ax.set_ylabel("Frequency (Hz)"); ax.set_title("Processed" if cap is pair.processed else "Raw")
         ax.axhline(MOVEMENT.band.low_hz,color="white",ls="--"); ax.axhline(MOVEMENT.band.high_hz,color="white",ls="--")
-    axes[-1,0].set_xlabel("Time (s)"); fig.colorbar(mesh,ax=list(axes[:,0]),label="Power (dB)"); fig.suptitle(title(pair)); fig.subplots_adjust(top=.9); return fig
+    axes[-1,0].set_xlabel("Time (s)"); fig.colorbar(mesh,cax=cax,label="Power (dB)"); fig.suptitle(title(pair)); return fig

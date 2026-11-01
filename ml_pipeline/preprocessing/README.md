@@ -1,8 +1,9 @@
 # CSI Preprocessing
 
 The pipeline transforms CSV captures into amplitude matrices ready for
-analysis. It processes all CSV files found under `dataset/raw/`, preserves
-label directories, and writes the results to `dataset/processed/`.
+analysis. It processes raw CSI capture CSV files found under `dataset/raw/`,
+preserves label directories, and writes the results to `dataset/processed/`.
+Collector companion files such as `.stats.csv` and `.events.csv` are ignored.
 
 ## Run
 

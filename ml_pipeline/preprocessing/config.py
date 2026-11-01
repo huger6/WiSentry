@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ml_pipeline.data_collection.csi_reader import DEFAULT_MAX_DISCARDED_FRACTION
+
 
 @dataclass(frozen=True)
 class BandConfig:
@@ -23,6 +25,7 @@ class PreprocessConfig:
     hampel_min_scale: float = 1.0
     pca_components: int = 3
     pca_skip: int = 1
+    max_discarded_fraction: float = DEFAULT_MAX_DISCARDED_FRACTION
 
 
 # Base preset; capture processing derives the effective fs for each CSV file.

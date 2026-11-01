@@ -136,9 +136,11 @@ def main():
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
     output_path = args.output or DATA_DIR / args.label / f'test{generation}_{timestamp}.csv'
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    stats_path = output_path.with_suffix('.stats.csv')
-    log_path = output_path.with_suffix('.log')
-    metadata_path = output_path.with_suffix('.meta.json')
+    log_dir = DATA_DIR / args.label / 'logs' / output_path.stem
+    log_dir.mkdir(parents=True, exist_ok=True)
+    stats_path = log_dir / f'{output_path.stem}.stats.csv'
+    log_path = log_dir / f'{output_path.stem}.log'
+    metadata_path = log_dir / f'{output_path.stem}.meta.json'
     started_at = datetime.now().astimezone().isoformat(timespec='seconds')
     metadata = {
         'protocol_version': 1,

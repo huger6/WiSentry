@@ -24,9 +24,8 @@ The main dependencies are NumPy, SciPy, Matplotlib, and PySerial.
 With the firmware running, start the collector from the project root:
 
 ```powershell
-python ml_pipeline\data_collection\serial_collector.py `
+python -m ml_pipeline.data_collection.serial_collector `
   --port COM19 `
-  --baud-rate 921600 `
   --label empty_room
 ```
 
@@ -35,14 +34,13 @@ By default, the collector creates a file at
 can also be specified:
 
 ```powershell
-python ml_pipeline\data_collection\serial_collector.py `
+python -m ml_pipeline.data_collection.serial_collector `
   --port COM19 `
-  --baud-rate 921600 `
   --label fall `
   --output dataset\raw\fall\trial_01.csv
 ```
 
-The `--port`, `--baud-rate`, `--label`, and `--output` arguments are optional.
+The `--port`, `--label`, and `--output` arguments are optional.
 Stop the capture with `Ctrl+C`. The generation counter is stored in
 `generation.txt`.
 

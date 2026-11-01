@@ -18,12 +18,12 @@ config WIFI_CONNECT_TIMEOUT_MS
 config PING_INTERVAL_MS
     int "Gateway ping interval (ms)"
     range 1 60000
-    default 1000
+    default 10
 
 config PING_TIMEOUT_MS
     int "Gateway ping timeout (ms)"
     range 1 60000
-    default 500
+    default 40
 
 config PING_PAYLOAD_SIZE
     int "Ping payload size (bytes)"

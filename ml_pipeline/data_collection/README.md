@@ -57,6 +57,25 @@ length, and start/end channel and RSSI summaries. A warning is recorded and
 printed when comparable declared and measured values differ by over 5%.
 Existing capture names are never overwritten; a numeric suffix is used if needed.
 
+## Remove recent capture generations
+
+From the project root, remove the latest capture generation and its processed
+files, figures, and preprocessing reports that reference it:
+
+```powershell
+.\clear_generation.ps1
+```
+
+Pass a number to remove that many generations, starting with the latest. Use
+`-WhatIf` to preview the files that would be removed:
+
+```powershell
+.\clear_generation.ps1 3 -WhatIf
+```
+
+The collector counter in `generation.txt` is reset to the newest generation
+that remains.
+
 ## Format
 
 Each stored record starts with:

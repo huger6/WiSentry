@@ -262,8 +262,11 @@ def _reader(connection, chunks: queue.Queue, stop: threading.Event, result: dict
             data = connection.read(64 * 1024)
             if data:
                 chunks.put(data)
-    except (serial.SerialException, OSError) as exc:
-        result['error'] = exc
+    except Exception as exc:
+        # Closing the port from the main thread can interrupt an in-flight read.
+        # Treat exceptions during requested shutdown as an expected reader exit.
+        if not stop.is_set():
+            result['error'] = exc
     finally:
         chunks.put(STOP)
 

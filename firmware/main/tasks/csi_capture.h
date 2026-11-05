@@ -23,7 +23,7 @@ typedef struct
 } csi_capture_stats_t;
 
 // Configure CSI reception and connect accepted packets to the telemetry queue.
-esp_err_t csi_capture_start(QueueHandle_t csi_queue, const uint8_t router_bssid[6]); // Queue and source BSSID.
+esp_err_t csi_capture_start(QueueHandle_t csi_queue, const uint8_t emitter_bssid[6]); // Queue and source BSSID.
 
 // Return a snapshot of capture, filtering, queue, pool, and timing counters.
 csi_capture_stats_t csi_capture_get_stats(void);

@@ -24,8 +24,7 @@ static void initialize_nvs(void)
     ESP_ERROR_CHECK(err);
 }
 
-// Start the firmware services in dependency order: transport, Wi-Fi, CSI,
-// and traffic generation.
+// Start the receiver services in dependency order: transport, Wi-Fi, and CSI.
 void app_main(void)
 {
     esp_log_level_set("*", ESP_LOG_WARN);
@@ -42,7 +41,7 @@ void app_main(void)
     ESP_ERROR_CHECK(wifi_connection_start(WIFI_CONNECT_TIMEOUT_MS));
 
     uint8_t bssid[6];                              // Connected access-point BSSID.
-    esp_ip4_addr_t gateway;                        // Connected network gateway address.
+    esp_ip4_addr_t gateway;
     ESP_ERROR_CHECK(wifi_connection_get_bssid(bssid));
     ESP_ERROR_CHECK(wifi_connection_get_gateway(&gateway));
     ESP_ERROR_CHECK(csi_capture_start(csi_queue, bssid));

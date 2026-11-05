@@ -8,6 +8,8 @@ tools capture, process, and visualize that data.
 
 - [ESP-IDF firmware](./firmware/README.md): C application for the ESP32-C5,
   CSI capture, and UART telemetry.
+- [CSI emitter firmware](./firmware/emitter/README.md): standalone SoftAP and
+  UDP traffic source for two-board captures.
 - [Machine learning pipeline](./ml_pipeline/README.md): labeled capture and
   CSI file preprocessing.
 - [Heatmaps](./docs/heatmap/README.md): image generation for visual capture
@@ -16,13 +18,14 @@ tools capture, process, and visualize that data.
 
 ## Overall workflow
 
-1. Build and flash the [firmware](./firmware/README.md) to the board.
-2. Capture data with the [collector](./ml_pipeline/README.md).
-3. Store captures in `dataset/raw/<label>/`.
-4. Run [preprocessing](./ml_pipeline/README.md).
-5. Inspect results in `dataset/processed/` and reports in
+   1. Build and flash the [emitter firmware](./firmware/emitter/README.md) to one ESP32-C5.
+   2. Build and flash the [receiver firmware](./firmware/README.md) to the other ESP32-C5.
+   3. Capture data with the [collector](./ml_pipeline/README.md).
+   4. Store captures in `dataset/raw/<label>/`.
+   5. Run [preprocessing](./ml_pipeline/README.md).
+   6. Inspect results in `dataset/processed/` and reports in
    `docs/generated/processed/`.
-6. Use the [heatmap tools](./docs/heatmap/README.md) for visual inspection.
+   7. Use the [heatmap tools](./docs/heatmap/README.md) for visual inspection.
 
 ## Python environment setup
 

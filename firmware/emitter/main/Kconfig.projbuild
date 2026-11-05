@@ -1,0 +1,16 @@
+menu "CSI emitter configuration"
+
+config EMITTER_WIFI_SSID
+    string "SoftAP SSID"
+    default "WiSentry-Emitter"
+
+config EMITTER_WIFI_PASSWORD
+    string "SoftAP password"
+    default "wisentry-csi"
+
+config EMITTER_WIFI_CHANNEL
+    int "SoftAP 5 GHz channel (36, 40, 44, or 48)"
+    range 36 48
+    default 36
+
+endmenu

@@ -39,7 +39,7 @@ numbers advance for every packet accepted by the MAC/length filters, even if
 the fixed pool or queue is full. Therefore any later capture or transmit loss
 appears as a sequence gap. Sequence wrap from `0xFFFFFFFF` to zero is allowed.
 The firmware measures 63 accepted-packet intervals from both `esp_timer_get_time()`
-and `rx_ctrl.timestamp` against the configured fixed ping interval. It uses the
+and `rx_ctrl.timestamp` against the configured ping interval. It uses the
 source with lower mean absolute interval error for subsequent CSI frames. The
 hardware RX timestamp is 32-bit and is extended across wrap. Until the on-device
 measurement finishes, timestamps use `esp_timer_get_time()`.

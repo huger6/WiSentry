@@ -245,7 +245,8 @@ def main():
         raise ValueError('--start-delay must be nonnegative and --duration must be positive')
     firmware_path = args.firmware_config or PROJECT_DIR / 'firmware' / 'sdkconfig'
     declared = _read_firmware_config(firmware_path)
-    expected_ping_rate = 1000 / declared['ping_interval_ms'] if declared['ping_interval_ms'] > 0 else None
+    expected_ping_rate = (1000 / declared['ping_interval_ms']
+                          if declared['ping_interval_ms'] > 0 else None)
     declared['expected_ping_replies_per_second'] = expected_ping_rate
     declared['expected_csi_sampling_hz'] = expected_ping_rate
     declared['csi_expected_len_bytes'] = declared['csi_expected_len']

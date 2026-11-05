@@ -1,9 +1,10 @@
 # ESP32-C5 Firmware
 
-This module contains the ESP-IDF application running on the ESP32-C5. It
-initializes Wi-Fi, enables CSI capture, and sends binary telemetry over the
-USB Serial/JTAG driver. The application uses a FreeRTOS queue of static pool
-slot indices to connect capture to telemetry.
+This module contains the ESP-IDF receiver application running on the ESP32-C5.
+It joins the SoftAP created by [`emitter`](./emitter/README.md), enables CSI
+capture from that emitter, and sends binary telemetry over USB Serial/JTAG.
+The application uses a FreeRTOS queue of static pool slot indices to connect
+capture to telemetry. No external router or access point is required.
 
 ## Prerequisites
 
@@ -37,7 +38,8 @@ Close the monitor with `Ctrl+]`.
 idf.py menuconfig
 ```
 
-CSI parameters, the queue, and telemetry configuration are defined in
+The emitter SoftAP credentials and ping interval, CSI parameters,
+the queue, and telemetry configuration are defined in
 `main/csi_config.h`. The application is coordinated by `main/main.c`; capture
 and telemetry are implemented in `main/tasks/`.
 

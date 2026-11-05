@@ -11,18 +11,17 @@
 #include "csi_config.h"
 #include "wifi_connection.h"
 
-// Keeps the station connection state and the metadata needed by CSI filtering
-// and traffic generation.
+// Keeps the station connection state and the metadata needed by CSI filtering.
 #define WIFI_CONNECTED_BIT BIT0
 
 static const char *TAG = "wifi_connection";       // ESP-IDF log tag for this module.
 static EventGroupHandle_t s_wifi_events;          // Signals that station networking is ready.
 static esp_netif_t *s_station_netif;               // Default station network interface.
-static uint8_t s_router_bssid[6];                  // BSSID of the connected access point.
-static esp_ip4_addr_t s_gateway;                   // Gateway address obtained from DHCP.
+static uint8_t s_emitter_bssid[6];                 // BSSID of the connected emitter SoftAP.
+static esp_ip4_addr_t s_gateway;                   // SoftAP gateway address obtained from DHCP.
 static bool s_started;                             // Prevents the station from being initialized twice.
 
-// Refresh the connected access point and network gateway after DHCP succeeds.
+// Refresh the connected emitter SoftAP after DHCP succeeds.
 static esp_err_t refresh_link_info(void)
 {
     wifi_ap_record_t ap = {0};                     // Current access-point link information.
@@ -31,21 +30,14 @@ static esp_err_t refresh_link_info(void)
     {
         return err;
     }
-    esp_netif_ip_info_t ip_info = {0};              // Station IP, netmask, and gateway information.
+    memcpy(s_emitter_bssid, ap.bssid, sizeof(s_emitter_bssid));
+    esp_netif_ip_info_t ip_info = {0};
     err = esp_netif_get_ip_info(s_station_netif, &ip_info);
     if (err != ESP_OK)
-    {
         return err;
-    }
-    memcpy(s_router_bssid, ap.bssid, sizeof(s_router_bssid));
     s_gateway = ip_info.gw;
     ESP_LOGW(TAG, "Connected: channel=%u RSSI=%d BSSID=" MACSTR,
              (unsigned)ap.primary, (int)ap.rssi, MAC2STR(ap.bssid));
-    if (ap.primary <= 14)
-    {
-        ESP_LOGW(TAG, "Connected on 2.4 GHz channel %u; 5 GHz was expected",
-                 (unsigned)ap.primary);
-    }
     return ESP_OK;
 }
 
@@ -56,6 +48,9 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     (void)data;
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED)
     {
+        wifi_event_sta_disconnected_t *event = data;
+        ESP_LOGW(TAG, "Disconnected from emitter SoftAP, reason=%d; retrying",
+                 event != NULL ? event->reason : -1);
         xEventGroupClearBits(s_wifi_events, WIFI_CONNECTED_BIT);
         (void)esp_wifi_connect();
     }
@@ -105,7 +100,8 @@ esp_err_t wifi_connection_start(uint32_t timeout_ms)
     wifi_config_t config = {0};                    // Station credentials and authentication settings.
     memcpy(config.sta.ssid, CONFIG_WIFI_SSID, ssid_len);
     memcpy(config.sta.password, CONFIG_WIFI_PASSWORD, password_len);
-    config.sta.threshold.authmode = WIFI_AUTH_OPEN;
+    config.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
+    ESP_LOGW(TAG, "Connecting to emitter SoftAP SSID=%s", CONFIG_WIFI_SSID);
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "station mode failed");
     ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &config), TAG, "station config failed");
     ESP_RETURN_ON_ERROR(esp_wifi_set_ps(WIFI_PS_NONE), TAG, "disable Wi-Fi power save failed");
@@ -123,24 +119,21 @@ esp_err_t wifi_connection_start(uint32_t timeout_ms)
     return ESP_OK;
 }
 
-// Return the BSSID captured when the station obtained its IP address.
+// Return the BSSID captured when the station joined the emitter SoftAP.
 esp_err_t wifi_connection_get_bssid(uint8_t bssid[6])
 {
     if (!s_started || bssid == NULL)
     {
         return ESP_ERR_INVALID_ARG;
     }
-    memcpy(bssid, s_router_bssid, sizeof(s_router_bssid));
+    memcpy(bssid, s_emitter_bssid, sizeof(s_emitter_bssid));
     return ESP_OK;
 }
 
-// Return the gateway captured when the station obtained its IP address.
 esp_err_t wifi_connection_get_gateway(esp_ip4_addr_t *gateway)
 {
     if (!s_started || gateway == NULL)
-    {
         return ESP_ERR_INVALID_ARG;
-    }
     *gateway = s_gateway;
     return ESP_OK;
 }

@@ -11,7 +11,7 @@
 static QueueHandle_t s_csi_queue;           // Queue of pool-slot indices awaiting telemetry.
 static QueueHandle_t s_free_slots;          // Queue of pool-slot indices available for capture.
 static csi_packet_t s_pool[CSI_POOL_SLOTS]; // Fixed storage for captured CSI packets.
-static uint8_t s_router_bssid[6];           // BSSID used to accept only packets from the router.
+static uint8_t s_emitter_bssid[6];          // SoftAP BSSID used to filter emitter packets.
 #if CSI_FILTER_OWN_MAC
 static uint8_t s_station_mac[6]; // Station MAC used by the optional destination filter.
 #endif
@@ -44,7 +44,7 @@ static void csi_receive_callback(void *context, wifi_csi_info_t *data)
     {
         return;
     }
-    if (memcmp(data->mac, s_router_bssid, sizeof(s_router_bssid)) != 0)
+    if (memcmp(data->mac, s_emitter_bssid, sizeof(s_emitter_bssid)) != 0)
     {
         ++s_wrong_mac;
         return;
@@ -73,7 +73,7 @@ static void csi_receive_callback(void *context, wifi_csi_info_t *data)
     {
         uint64_t timer_interval = timer_timestamp - s_previous_timer_timestamp; // ESP timer interval.
         uint32_t rx_interval = rx_timestamp - s_previous_rx_timestamp;          // RX clock interval.
-        uint64_t expected = (uint64_t)PING_INTERVAL_MS * 1000;                  // Expected interval.
+        uint64_t expected = (uint64_t)PING_INTERVAL_MS * 1000;                  // Expected ping interval.
         if (s_jitter_samples < 64)
         {
             s_timer_jitter += timer_interval > expected ? timer_interval - expected : expected - timer_interval;
@@ -124,9 +124,9 @@ static void csi_receive_callback(void *context, wifi_csi_info_t *data)
 }
 
 // Allocate the capture queues, configure the CSI callback, and enable CSI.
-esp_err_t csi_capture_start(QueueHandle_t csi_queue, const uint8_t router_bssid[6])
+esp_err_t csi_capture_start(QueueHandle_t csi_queue, const uint8_t emitter_bssid[6])
 {
-    if (csi_queue == NULL || router_bssid == NULL)
+    if (csi_queue == NULL || emitter_bssid == NULL)
     {
         return ESP_ERR_INVALID_ARG;
     }
@@ -137,7 +137,7 @@ esp_err_t csi_capture_start(QueueHandle_t csi_queue, const uint8_t router_bssid[
     s_heap_free_start = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_8BIT);
     for (uint8_t i = 0; i < CSI_POOL_SLOTS; ++i) // Seed every slot.
         xQueueSend(s_free_slots, &i, 0);
-    memcpy(s_router_bssid, router_bssid, sizeof(s_router_bssid));
+    memcpy(s_emitter_bssid, emitter_bssid, sizeof(s_emitter_bssid));
 #if CSI_FILTER_OWN_MAC
     esp_err_t err = esp_wifi_get_mac(WIFI_IF_STA, s_station_mac); // Result of reading the station MAC.
     if (err != ESP_OK)

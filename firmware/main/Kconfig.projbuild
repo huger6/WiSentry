@@ -3,25 +3,30 @@
 menu "CSI capture configuration"
 
 config WIFI_SSID
-    string "Wi-Fi SSID"
-    default ""
+    string "Emitter SoftAP SSID"
+    default "WiSentry-Emitter"
 
 config WIFI_PASSWORD
-    string "Wi-Fi password"
+    string "Emitter SoftAP password"
     default ""
 
 config WIFI_CONNECT_TIMEOUT_MS
-    int "Wi-Fi connection timeout (ms)"
+    int "Emitter SoftAP connection timeout (ms)"
     range 1000 300000
     default 30000
 
+config CSI_EXPECTED_LEN
+    int "Expected CSI length in bytes (0 accepts any length)"
+    range 0 1024
+    default 0
+
 config PING_INTERVAL_MS
-    int "Gateway ping interval (ms)"
+    int "SoftAP ping interval (ms)"
     range 1 60000
     default 10
 
 config PING_TIMEOUT_MS
-    int "Gateway ping timeout (ms)"
+    int "SoftAP ping timeout (ms)"
     range 1 60000
     default 30
 
@@ -29,11 +34,6 @@ config PING_PAYLOAD_SIZE
     int "Ping payload size (bytes)"
     range 1 64
     default 16
-
-config CSI_EXPECTED_LEN
-    int "Expected CSI length in bytes (0 accepts any length)"
-    range 0 1024
-    default 0
 
 config CSI_POOL_SLOTS
     int "Static CSI payload pool slots"

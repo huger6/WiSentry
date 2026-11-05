@@ -29,6 +29,12 @@ STAT_HEADER = [
 ]
 COUNTER_FIELDS = ('rx', 'wrong_mac', 'wrong_len', 'queued', 'queue_full',
                   'pool_exhausted', 'ping_ok', 'ping_timeout', 'tx_drops')
+SESSION_FIELDS = ('room', 'esp32_position', 'router_position', 'esp32_router_distance',
+                  'person_id', 'person_position', 'activity', 'notes')
+EVENT_HEADER = ['host_time', 'device_timestamp_us', 'event', 'segment']
+WM_QUIT, WM_USER, WM_HOTKEY = 0x0012, 0x0400, 0x0312
+PM_NOREMOVE, MOD_NOREPEAT = 0x0000, 0x4000
+HOTKEY_ID = 1
 STOP = object()
 
 
@@ -77,34 +83,90 @@ def _session_context(args) -> dict:
         context = json.loads(args.session_file.read_text(encoding='utf-8-sig'))
         if not isinstance(context, dict):
             raise ValueError('--session-file must contain a JSON object')
-    allowed = ('room', 'esp32_position', 'router_position', 'esp32_router_distance',
-               'person_id', 'person_position', 'activity', 'notes')
-    context = {key: context.get(key) for key in allowed if key in context}
-    for key in allowed:
+    context = {key: context.get(key) for key in SESSION_FIELDS if key in context}
+    for key in SESSION_FIELDS:
         value = getattr(args, key)
         if value is not None:
             context[key] = value
     return context
 
 
-def _global_hotkey(key: str, triggered: threading.Event):
+def iso_now(timespec: str = 'seconds') -> str:
+    return datetime.now().astimezone().isoformat(timespec=timespec)
+
+
+def _function_key_to_vk(key: str) -> int:
     if not key.upper().startswith('F') or not key[1:].isdigit() or not 1 <= int(key[1:]) <= 24:
         raise ValueError('--hotkey must be a function key such as F9')
-    vk = 0x70 + int(key[1:]) - 1
-    user32 = ctypes.windll.user32
-    if not user32.RegisterHotKey(None, 1, 0, vk):
-        raise OSError(f'Could not register global hotkey {key}; it may already be in use')
-    def pump():
+
+    return 0x70 + int(key[1:]) - 1
+
+
+class GlobalHotkey:
+    """Register and pump on the SAME thread; WM_HOTKEY goes to the registering thread."""
+
+    def __init__(self, key: str):
+        self.key = key
+        self._vk = _function_key_to_vk(key)
+        self._presses: queue.Queue = queue.Queue()
+        self._ready = threading.Event()
+        self._error: OSError | None = None
+        self._thread_id: int | None = None
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self) -> 'GlobalHotkey':
+        self._thread.start()
+        self._ready.wait()
+        if self._error:
+            raise self._error
+        return self
+
+    def stop(self) -> None:
+        if self._thread_id is not None:
+            ctypes.windll.user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
+        self._thread.join(timeout=1)
+
+    def drain(self) -> list[datetime]:
+        """Return and clear all press times (wall clock, captured at the key press)."""
+        presses = []
+        while True:
+            try:
+                presses.append(self._presses.get_nowait())
+            except queue.Empty:
+                return presses
+
+    def _run(self) -> None:
+        user32 = ctypes.windll.user32
         message = ctypes.wintypes.MSG()
+        self._thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
+        user32.PeekMessageW(ctypes.byref(message), None, WM_USER, WM_USER, PM_NOREMOVE)
+        if not user32.RegisterHotKey(None, HOTKEY_ID, MOD_NOREPEAT, self._vk):
+            self._error = OSError(f'Could not register global hotkey {self.key}; it may already be in use')
+            self._ready.set()
+            return
+        self._ready.set()
         try:
             while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
-                if message.message == 0x0312:
-                    triggered.set()
+                if message.message == WM_HOTKEY:
+                    self._presses.put(datetime.now().astimezone())
         finally:
-            user32.UnregisterHotKey(None, 1)
-    thread = threading.Thread(target=pump, daemon=True)
-    thread.start()
-    return thread
+            user32.UnregisterHotKey(None, HOTKEY_ID)
+
+
+class EventLog:
+    def __init__(self, path: Path):
+        self._file = path.open('w', newline='', encoding='utf-8')
+        self._writer = csv.writer(self._file)
+        self._writer.writerow(EVENT_HEADER)
+
+    def write(self, event: str, segment: str = '', device_timestamp='',
+              when: datetime | None = None) -> None:
+        stamp = when.isoformat(timespec='milliseconds') if when else iso_now('milliseconds')
+        self._writer.writerow([stamp, device_timestamp, event, segment])
+        self._file.flush()
+
+    def close(self) -> None:
+        self._file.close()
 
 
 def _beep():
@@ -116,9 +178,7 @@ def _beep():
 
 
 def _metadata_form(args):
-    fields = ('room', 'esp32_position', 'router_position', 'esp32_router_distance',
-              'person_id', 'person_position', 'activity', 'notes')
-    for field in fields:
+    for field in SESSION_FIELDS:
         value = getattr(args, field)
         answer = input(f'{field.replace("_", " ").title()} [{value or ""}]: ').strip()
         if answer:
@@ -270,7 +330,7 @@ def main():
     log_path = log_dir / f'{output_path.stem}.log'
     metadata_path = log_dir / f'{output_path.stem}.meta.json'
     events_path = output_path.with_name(f'{output_path.stem}.events.csv')
-    started_at = datetime.now().astimezone().isoformat(timespec='seconds')
+    started_at = iso_now()
     metadata = {
         'protocol_version': 1,
         'port': args.port,
@@ -291,19 +351,16 @@ def main():
             shown = remaining
         time.sleep(min(.1, max(0, countdown_deadline - time.monotonic())))
     _beep()
-    metadata['start_time'] = datetime.now().astimezone().isoformat(timespec='seconds')
+    metadata['start_time'] = iso_now()
     _write_metadata(metadata_path, metadata)
     print(f'Listening on {args.port}; saving CSI to {output_path}. Press global {args.hotkey} to mark events; Ctrl+C stops capture.')
-    events_file = events_path.open('w', newline='', encoding='utf-8')
-    events_writer = csv.writer(events_file)
-    events_writer.writerow(['host_time', 'device_timestamp_us', 'event', 'segment'])
+    hotkey = GlobalHotkey(args.hotkey).start()
+    events = EventLog(events_path)
     writes: queue.Queue = queue.Queue(maxsize=8192)
     writer_done = threading.Event()
     writer = threading.Thread(target=_disk_writer,
                               args=(output_path, stats_path, log_path, writes, writer_done), daemon=True)
     writer.start()
-    marker_triggered = threading.Event()
-    hotkey_thread = _global_hotkey(args.hotkey, marker_triggered)
     sequence_gaps = device_loss = unexplained_loss = total_samples = 0
     total_frames = crc_errors = resyncs = 0
     previous_seq = None
@@ -319,15 +376,23 @@ def main():
     stat_samples = []
     segment_index = 0
     segment_deadline = session_started + segments[0][1] if segments else None
+    def current_segment():
+        return segments[segment_index][0] if segments else ''
+
+    def drain_markers():
+        for pressed_at in hotkey.drain():
+            events.write('marker', current_segment(), last_device_timestamp, pressed_at)
+            _beep()
+
     if segments:
         _beep()
-        events_writer.writerow([datetime.now().astimezone().isoformat(timespec='milliseconds'), '', 'segment_start', segments[0][0]])
-        events_file.flush()
+        events.write('segment_start', segments[0][0])
     rate_window = session_started
     window_frames = window_samples = 0
     disconnect_start = None
     try:
         while True:
+            drain_markers()
             connection = None
             reader_thread = None
             reader_stop = threading.Event()
@@ -336,7 +401,7 @@ def main():
             try:
                 connection = open_serial_port(args.port)
                 if disconnect_start is not None:
-                    end = datetime.now().astimezone().isoformat(timespec='seconds')
+                    end = iso_now()
                     metadata['disconnect_gaps'].append({'start': disconnect_start, 'end': end})
                     disconnect_start = None
                     _write_metadata(metadata_path, metadata)
@@ -355,15 +420,8 @@ def main():
                         segment_index += 1
                         segment_deadline += segments[segment_index][1]
                         _beep()
-                        events_writer.writerow([datetime.now().astimezone().isoformat(timespec='milliseconds'),
-                                                last_device_timestamp, 'segment_start', segments[segment_index][0]])
-                        events_file.flush()
-                    if marker_triggered.is_set():
-                        marker_triggered.clear()
-                        events_writer.writerow([datetime.now().astimezone().isoformat(timespec='milliseconds'),
-                                                last_device_timestamp, 'marker', segments[segment_index][0] if segments else ''])
-                        events_file.flush()
-                        _beep()
+                        events.write('segment_start', segments[segment_index][0], last_device_timestamp)
+                    drain_markers()
                     try:
                         data = chunks.get(timeout=min(.2, max(.01, session_deadline - now)) if session_deadline else .2)
                     except queue.Empty:
@@ -430,7 +488,7 @@ def main():
                 break
             except (serial.SerialException, OSError) as exc:
                 if disconnect_start is None:
-                    disconnect_start = datetime.now().astimezone().isoformat(timespec='seconds')
+                    disconnect_start = iso_now()
                 print(f'Serial port unavailable ({exc}); retrying in 2 seconds.')
                 time.sleep(2)
             finally:
@@ -443,6 +501,9 @@ def main():
                     if reader_thread is not None:
                         reader_thread.join(timeout=1)
     finally:
+        hotkey.stop()
+        drain_markers()
+        events.close()
         if disconnect_start is not None:
             metadata['disconnect_gaps'].append({'start': disconnect_start, 'end': None})
         writes.put(STOP)
@@ -478,7 +539,7 @@ def main():
         for warning in warnings_out:
             print(f'Warning: {warning}', flush=True)
         metadata.update({
-            'end_time': datetime.now().astimezone().isoformat(timespec='seconds'),
+            'end_time': iso_now(),
             'frames': total_frames,
             'crc_errors': crc_errors,
             'resyncs': resyncs,
@@ -498,8 +559,6 @@ def main():
             'firmware_config_warnings': warnings_out,
             'planned_duration_seconds': capture_duration,
         })
-        marker_triggered.set()
-        events_file.close()
         _write_metadata(metadata_path, metadata)
         update_dataset_status()
         elapsed = max(0.001, time.monotonic() - session_started)

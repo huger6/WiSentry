@@ -52,6 +52,9 @@ Stop the capture with `Ctrl+C`. The generation counter is stored in
 python -m ml_pipeline.preprocessing.pipeline
 ```
 
+Existing processed CSVs are skipped by default. Use `--regenerate y` to rebuild
+them.
+
 The pipeline reads all CSV files under `dataset/raw/`, preserves label
 directories, and writes the results to `dataset/processed/`. Each run creates
 a report in `docs/generated/processed/`.
@@ -84,6 +87,11 @@ Omit the path to generate figures for every CSV under `dataset/processed/`:
 ```powershell
 python -m ml_pipeline.visualization.generate
 ```
+
+Existing images are skipped by default. Use `--regenerate y` to rebuild them.
+The `--regenerate` option accepts `y` or `n` in both commands and defaults to
+`n`. The capture and pipeline state inventory is maintained in English in
+`dataset/status.md`.
 
 Figures are written to `docs/generated/figures/<plot>/<label>/`. Use
 `--output-dir` to choose a different figure root.

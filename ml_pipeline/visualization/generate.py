@@ -16,6 +16,7 @@ from ml_pipeline.visualization.plots.time_series import plot_time_series
 from ml_pipeline.visualization.shared.data import load_pair
 from ml_pipeline.visualization.shared.discovery import PROCESSED_DIR, RAW_DIR, pair_path
 from ml_pipeline.visualization.shared.style import save_figure
+from ml_pipeline.dataset_status import FIGURE_DIR, update_dataset_status
 
 PLOTS = (
     ("time_series", plot_time_series),
@@ -49,13 +50,21 @@ def _processed_paths(input_path: Path | None) -> list[Path]:
     return [processed]
 
 
-def generate_for_file(processed_path: Path, output_root: Path | None = None) -> list[Path]:
-    """Generate and save all five figures for one processed capture."""
+def generate_for_file(
+    processed_path: Path,
+    output_root: Path | None = None,
+    regenerate: bool = False,
+) -> list[Path]:
+    """Generate missing figures, or replace all five when regenerate is true."""
     pair = load_pair(processed_path, pair_path(processed_path))
     if pair.warning:
         print(f"Warning: {pair.warning}")
     outputs = []
     for name, build_fn in PLOTS:
+        expected = (output_root or FIGURE_DIR) / name / pair.processed.label / f"{processed_path.stem}.png"
+        if expected.is_file() and not regenerate:
+            print(f"Skipping existing figure: {expected}")
+            continue
         figure = build_fn(pair)
         outputs.append(save_figure(figure, name, pair, output_root))
         plt.close(figure)
@@ -71,6 +80,10 @@ def main(argv: list[str] | None = None) -> int:
         help="Raw/processed CSV or directory; omitted means all files under dataset/processed",
     )
     parser.add_argument("--output-dir", type=Path, help="Figure root (default: docs/generated/figures)")
+    parser.add_argument(
+        "--regenerate", choices=("y", "n"), default="n",
+        help="Regenerate figures even when they already exist (default: n)",
+    )
     args = parser.parse_args(argv)
     try:
         paths = _processed_paths(args.input)
@@ -81,13 +94,14 @@ def main(argv: list[str] | None = None) -> int:
     failed = 0
     for path in paths:
         try:
-            outputs = generate_for_file(path, args.output_dir)
+            outputs = generate_for_file(path, args.output_dir, args.regenerate == "y")
             print(f"Generated {len(outputs)} figures for {path}")
             for output in outputs:
                 print(f"  {output}")
         except Exception as exc:
             failed += 1
             print(f"Could not process {path}: {exc}")
+    update_dataset_status(figure_root=args.output_dir or FIGURE_DIR)
     return 1 if failed else 0
 
 

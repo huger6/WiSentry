@@ -16,6 +16,7 @@ from pathlib import Path
 
 import serial
 from ml_pipeline.data_collection.protocol import FrameDecoder, csi_fields
+from ml_pipeline.dataset_status import update_dataset_status
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_DIR / 'dataset' / 'raw'
@@ -500,6 +501,7 @@ def main():
         marker_triggered.set()
         events_file.close()
         _write_metadata(metadata_path, metadata)
+        update_dataset_status()
         elapsed = max(0.001, time.monotonic() - session_started)
         print(f'Saved capture. frames={total_frames} CRC={crc_errors} resyncs={resyncs} '
               f'seq_gaps={sequence_gaps} device_loss_explained={min(sequence_gaps, device_loss)} '

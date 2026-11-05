@@ -19,6 +19,7 @@ from ml_pipeline.data_collection.csi_reader import (
     read_csi_capture,
 )
 from .sampling import SamplingStats, estimate_sampling
+from ml_pipeline.dataset_status import update_dataset_status
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 RAW_DIR = PROJECT_DIR / "dataset" / "raw"
@@ -137,6 +138,7 @@ def process_captures(
     output_dir: Path = PROCESSED_DIR,
     report_dir: Path = REPORT_DIR,
     cfg: PreprocessConfig = MOVEMENT,
+    regenerate: bool = False,
 ) -> Path:
     """Process all CSV captures while preserving label directories and file names."""
     sources = sorted(
@@ -146,21 +148,34 @@ def process_captures(
     if not sources:
         raise FileNotFoundError(f"No CSV captures found under {input_dir}")
     completed: list[tuple[Path, Path, CaptureReadResult, SamplingStats]] = []
-    for source in sources:
-        read = read_csi_capture(source, cfg.max_discarded_fraction)
-        metadata, signal_matrix = read.metadata, read.amplitudes
-        # Use the retained device timestamps to derive the actual rate per capture.
-        sampling = estimate_sampling(item[1] for item in metadata)
-        capture_cfg = replace(cfg, fs=sampling.frequency_hz)
-        capture_pipeline = build_pipeline(capture_cfg)
-        processed, _ = capture_pipeline.run(signal_matrix)
-        destination = output_dir / source.relative_to(input_dir)
-        _write_processed(destination, metadata, processed)
-        completed.append((source, destination, read, sampling))
+    processed_count = 0
+    skipped_count = 0
+    try:
+        for source in sources:
+            destination = output_dir / source.relative_to(input_dir)
+            if destination.is_file() and not regenerate:
+                skipped_count += 1
+                print(f"Skipping existing processed capture: {destination}")
+                continue
+            read = read_csi_capture(source, cfg.max_discarded_fraction)
+            metadata, signal_matrix = read.metadata, read.amplitudes
+            # Use the retained device timestamps to derive the actual rate per capture.
+            sampling = estimate_sampling(item[1] for item in metadata)
+            capture_cfg = replace(cfg, fs=sampling.frequency_hz)
+            capture_pipeline = build_pipeline(capture_cfg)
+            processed, _ = capture_pipeline.run(signal_matrix)
+            _write_processed(destination, metadata, processed)
+            completed.append((source, destination, read, sampling))
+            processed_count += 1
 
-    report_dir.mkdir(parents=True, exist_ok=True)
-    report_path = report_dir / f"preprocessing_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.md"
-    report_path.write_text(_report_text(cfg, completed), encoding="utf-8")
+        report_dir.mkdir(parents=True, exist_ok=True)
+        report_path = report_dir / f"preprocessing_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.md"
+        report_path.write_text(_report_text(cfg, completed), encoding="utf-8")
+    finally:
+        # Refresh even if a later capture fails after earlier outputs were written.
+        if input_dir.resolve() == RAW_DIR.resolve():
+            update_dataset_status(processed_root=output_dir)
+    print(f"Preprocessing captures: processed={processed_count}, skipped={skipped_count}")
     return report_path
 
 
@@ -174,9 +189,13 @@ def main() -> None:
         default=MOVEMENT.max_discarded_fraction,
         help="Reject a capture when more than this fraction of CSI rows must be discarded",
     )
+    parser.add_argument(
+        "--regenerate", choices=("y", "n"), default="n",
+        help="Regenerate processed CSVs even when they already exist (default: n)",
+    )
     args = parser.parse_args()
     cfg = replace(MOVEMENT, max_discarded_fraction=args.max_discarded_fraction)
-    report = process_captures(args.input, args.output, args.report_dir, cfg)
+    report = process_captures(args.input, args.output, args.report_dir, cfg, args.regenerate == "y")
     print(f"Preprocessing complete. Report: {report}")
 
 

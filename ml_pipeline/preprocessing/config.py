@@ -29,4 +29,4 @@ class PreprocessConfig:
 
 
 # Base preset; capture processing derives the effective fs for each CSV file.
-MOVEMENT = PreprocessConfig(fs=100.0, band=BandConfig(0.5, 20.0))
+MOVEMENT = PreprocessConfig(fs=100.0, band=BandConfig(0.5, 20.0)) # 100 is a placeholder

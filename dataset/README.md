@@ -16,6 +16,15 @@ dataset/
 `processed/` contains the same trials after IQ conversion, null subcarrier
 removal, and filter application.
 
+The [dataset status inventory](./status.md) is maintained in English. It lists
+every collected capture and shows whether it has been preprocessed and
+visualized.
+
+The inventory is rebuilt automatically when the collector finishes a capture,
+when preprocessing runs, and after visualization runs. The shared update logic
+lives in `ml_pipeline/dataset_status.py`; the Markdown file reflects the files
+currently present in the raw, processed, and figures directories.
+
 ## Usage flow
 
 Captures are created by the collector documented in the

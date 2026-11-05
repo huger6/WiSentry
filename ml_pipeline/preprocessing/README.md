@@ -23,6 +23,12 @@ python -m ml_pipeline.preprocessing.pipeline `
 ```
 
 Each run generates a Markdown report in `--report-dir`.
+By default, captures that already have a processed CSV are skipped. Pass
+`--regenerate y` to replace existing processed files; `--regenerate n` is the
+default. The English inventory at `dataset/status.md` records collected
+captures and whether preprocessing and visualization outputs exist. The shared
+updater is in `ml_pipeline/dataset_status.py` and also runs after collection
+and visualization.
 
 ## Check anomalous rows
 

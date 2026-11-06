@@ -7,7 +7,7 @@ Detailed documentation:
 
 - [Data collection](./data_collection/README.md)
 - [Preprocessing](./preprocessing/README.md)
-- Visualization: generate all five plots for one capture or every processed capture.
+- Visualization: generate all six plots for one capture or every processed capture.
 
 ## Dependencies
 
@@ -70,7 +70,7 @@ python -m ml_pipeline.preprocessing.pipeline `
 
 ## Visualize captures
 
-Generate all five figures for one raw or processed CSV:
+Generate all six figures for one raw or processed CSV:
 
 ```powershell
 python -m ml_pipeline.visualization.generate dataset\processed\empty_room\test1.csv
@@ -92,6 +92,15 @@ Existing images are skipped by default. Use `--regenerate y` to rebuild them.
 The `--regenerate` option accepts `y` or `n` in both commands and defaults to
 `n`. The capture and pipeline state inventory is maintained in English in
 `dataset/status.md`.
+
+`time_series` and `csi_overview` select five subcarriers spread across the
+valid band by default. Use `--subcarriers variance` to select the most variable
+channels, or pass capture SC IDs such as `--subcarriers 3,40,51`. `--count`
+changes the number selected by `auto` or `variance`. Processed CSVs currently
+renumber the retained (non-null) columns from zero, so these IDs refer to those
+retained columns rather than the original CSI bin numbers. Use
+`--subcarriers variance --count 4` to reproduce the former four-channel
+variance selection.
 
 Figures are written to `docs/generated/figures/<plot>/<label>/`. Use
 `--output-dir` to choose a different figure root.

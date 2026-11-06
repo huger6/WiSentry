@@ -11,7 +11,7 @@ from ml_pipeline.visualization.shared.discovery import (
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 STATUS_FILE = PROJECT_DIR / "dataset" / "status.md"
 FIGURE_DIR = PROJECT_DIR / "docs" / "generated" / "figures"
-PLOT_NAMES = ("time_series", "heatmap", "psd", "spectrogram", "motion_energy")
+PLOT_NAMES = ("time_series", "csi_overview", "heatmap", "psd", "spectrogram", "motion_energy")
 
 
 def update_dataset_status(

@@ -27,9 +27,30 @@ class Capture:
 
 @dataclass
 class CapturePair:
+    """Processed capture and optional timestamp-aligned raw capture.
+
+    Each capture's ``subcarrier_indices`` describes its signal columns. The
+    loader assigns retained-column IDs after null subcarriers are removed;
+    visualizations map columns by these IDs instead of assuming equal offsets.
+    """
+
     processed: Capture
     raw: Capture | None = None
     warning: str | None = None
+
+    def __post_init__(self) -> None:
+        for name, capture in (("processed", self.processed), ("raw", self.raw)):
+            if capture is None:
+                continue
+            if capture.signal.ndim != 2:
+                raise ValueError(f"{name} signal must be a 2D matrix")
+            if (
+                capture.subcarrier_indices.ndim != 1
+                or len(capture.subcarrier_indices) != capture.signal.shape[1]
+            ):
+                raise ValueError(
+                    f"{name} subcarrier_indices must contain one ID per signal column"
+                )
 
 
 def _fs(timestamps: list[str]) -> float:

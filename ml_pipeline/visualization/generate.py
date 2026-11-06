@@ -1,4 +1,4 @@
-"""Generate the five CSI plots for one capture or all processed captures."""
+"""Generate CSI plots for one capture or all processed captures."""
 from __future__ import annotations
 
 import argparse
@@ -8,6 +8,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+from ml_pipeline.visualization.plots.csi_overview import plot_csi_overview
 from ml_pipeline.visualization.plots.heatmap import plot_heatmap
 from ml_pipeline.visualization.plots.motion_energy import plot_motion_energy
 from ml_pipeline.visualization.plots.psd import plot_psd
@@ -20,6 +21,7 @@ from ml_pipeline.dataset_status import FIGURE_DIR, update_dataset_status
 
 PLOTS = (
     ("time_series", plot_time_series),
+    ("csi_overview", plot_csi_overview),
     ("heatmap", plot_heatmap),
     ("psd", plot_psd),
     ("spectrogram", plot_spectrogram),
@@ -54,8 +56,10 @@ def generate_for_file(
     processed_path: Path,
     output_root: Path | None = None,
     regenerate: bool = False,
+    subcarriers: str = "auto",
+    count: int = 5,
 ) -> list[Path]:
-    """Generate missing figures, or replace all five when regenerate is true."""
+    """Generate missing figures, or replace all when regenerate is true."""
     pair = load_pair(processed_path, pair_path(processed_path))
     if pair.warning:
         print(f"Warning: {pair.warning}")
@@ -65,7 +69,10 @@ def generate_for_file(
         if expected.is_file() and not regenerate:
             print(f"Skipping existing figure: {expected}")
             continue
-        figure = build_fn(pair)
+        if build_fn in (plot_time_series, plot_csi_overview):
+            figure = build_fn(pair, subcarriers=subcarriers, count=count)
+        else:
+            figure = build_fn(pair)
         outputs.append(save_figure(figure, name, pair, output_root))
         plt.close(figure)
     return outputs
@@ -73,7 +80,7 @@ def generate_for_file(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Generate all five CSI visualizations for one capture, or all processed captures."
+        description="Generate all six CSI visualizations for one capture, or all processed captures."
     )
     parser.add_argument(
         "input", nargs="?", type=Path,
@@ -83,6 +90,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--regenerate", choices=("y", "n"), default="n",
         help="Regenerate figures even when they already exist (default: n)",
+    )
+    parser.add_argument(
+        "--subcarriers", default="auto",
+        help="For time_series and csi_overview: 'auto' spreads across valid SCs, "
+        "'variance' selects the most variable, or provide capture SC IDs such as 3,40,51",
+    )
+    parser.add_argument(
+        "--count", type=int, default=5,
+        help="Number of SCs selected by auto/variance (default: 5)",
     )
     args = parser.parse_args(argv)
     try:
@@ -94,7 +110,13 @@ def main(argv: list[str] | None = None) -> int:
     failed = 0
     for path in paths:
         try:
-            outputs = generate_for_file(path, args.output_dir, args.regenerate == "y")
+            outputs = generate_for_file(
+                path,
+                args.output_dir,
+                args.regenerate == "y",
+                args.subcarriers,
+                args.count,
+            )
             print(f"Generated {len(outputs)} figures for {path}")
             for output in outputs:
                 print(f"  {output}")

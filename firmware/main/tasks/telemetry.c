@@ -13,6 +13,7 @@
 #include "tasks/telemetry.h"
 #include "protocol_codec.h"
 #include "csi_config.h"
+#include "diagnostics.h"
 
 struct telemetry_context {
     QueueHandle_t queue;                       // Queue containing captured CSI slot indices.
@@ -56,7 +57,7 @@ static bool send_frame(protocol_type_t type, const uint8_t *payload, uint16_t le
 // ESP-IDF logging is task-context only; this callback is not an ISR transport.
 static int telemetry_vprintf(const char *fmt, va_list args)
 {
-    char line[256];                             // Temporary formatted log line.
+    char line[TELEMETRY_LOG_LINE_SIZE];         // Temporary formatted log line.
     int needed = vsnprintf(line, sizeof(line), fmt, args); // Required formatted length.
     size_t length = needed < 0 ? 0 : (size_t)needed;       // Bytes available to frame.
     if (length >= sizeof(line)) length = sizeof(line) - 1;
@@ -85,7 +86,17 @@ static void telemetry_task(void *arg)
             csi_capture_release(slot);
         }
         int64_t now=esp_timer_get_time();         // Current time used for STAT scheduling.
-        if(ctx->formatter && now>=next) { uint32_t stat[14]; for(unsigned i=0;i<14;i++)stat[i]=0; ctx->formatter(stat,s_tx_drops); for(unsigned i=0;i<14;i++)for(unsigned b=0;b<4;b++)payload[i*4+b]=(uint8_t)(stat[i]>>(8*b)); send_frame(PROTOCOL_STAT,payload,56,TELEMETRY_TX_TIMEOUT_TICKS); next=now+(int64_t)TELEMETRY_STATS_PERIOD_MS*1000; }
+        if(ctx->formatter && now>=next) {
+            uint32_t stat[14];
+            for(unsigned i=0;i<14;i++)stat[i]=0;
+            ctx->formatter(stat,s_tx_drops);
+            for(unsigned i=0;i<14;i++)for(unsigned b=0;b<4;b++)payload[i*4+b]=(uint8_t)(stat[i]>>(8*b));
+            send_frame(PROTOCOL_STAT,payload,56,TELEMETRY_TX_TIMEOUT_TICKS);
+#if CSI_FRAME_DIAGNOSTICS
+            diagnostics_log_csi_histograms();
+#endif
+            next=now+(int64_t)TELEMETRY_STATS_PERIOD_MS*1000;
+        }
     }
 }
 

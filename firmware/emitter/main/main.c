@@ -47,10 +47,25 @@ static void start_softap(void)
     config.ap.channel = CONFIG_EMITTER_WIFI_CHANNEL;
     config.ap.max_connection = 1;
     config.ap.authmode = password_len == 0 ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+    if (CONFIG_EMITTER_BEACON_INTERVAL_TU < 100 ||
+        CONFIG_EMITTER_BEACON_INTERVAL_TU > 60000 ||
+        CONFIG_EMITTER_BEACON_INTERVAL_TU % 100 != 0)
+    {
+        ESP_ERROR_CHECK(ESP_ERR_INVALID_ARG);
+    }
+    config.ap.beacon_interval = CONFIG_EMITTER_BEACON_INTERVAL_TU;
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &config));
     ESP_ERROR_CHECK(esp_wifi_start());
+    wifi_config_t applied_config = {0};
+    ESP_ERROR_CHECK(esp_wifi_get_config(WIFI_IF_AP, &applied_config));
+    ESP_LOGW(TAG,
+             "beacon_tu requested=%u applied=%u dtim requested=%u applied=%u",
+             (unsigned)config.ap.beacon_interval,
+             (unsigned)applied_config.ap.beacon_interval,
+             (unsigned)config.ap.dtim_period,
+             (unsigned)applied_config.ap.dtim_period);
     // This API requires Wi-Fi to be started. The configured AP channel (36 by
     // default) already selects 5 GHz while the AP starts.
     ESP_ERROR_CHECK(esp_wifi_set_band_mode(WIFI_BAND_MODE_5G_ONLY));

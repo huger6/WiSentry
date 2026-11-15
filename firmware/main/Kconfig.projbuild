@@ -20,6 +20,29 @@ config CSI_EXPECTED_LEN
     range 0 1024
     default 0
 
+config CSI_FRAME_DIAGNOSTICS
+    bool "Log CSI frame diagnostics"
+    default n
+    help
+        Count frame-control type/subtype, PHY rate/format, and 802.11 payload
+        lengths for frames that pass the emitter BSSID filter. Histograms are
+        emitted cumulatively with each telemetry STAT interval.
+
+config CSI_FILTER_FRAME_TYPE
+    bool "Filter CSI frames by 802.11 type/subtype"
+    default y
+    help
+        Keep only frames matching CSI_ACCEPTED_FRAME_KEY after the emitter
+        BSSID filter. Frames without a readable header are accepted.
+
+config CSI_ACCEPTED_FRAME_KEY
+    hex "Accepted 802.11 type/subtype key (type<<4 | subtype)"
+    range 0x00 0xff
+    default 0x28
+    help
+        The default 0x28 accepts QoS data frames. Frame type is still counted
+        in CSI diagnostics before this filter is applied.
+
 config PING_INTERVAL_MS
     int "SoftAP ping interval (ms)"
     range 1 60000
@@ -51,6 +74,14 @@ config TELEMETRY_LINE_BUFFER_SIZE
     int "CSI telemetry line buffer size (bytes)"
     range 512 16384
     default 4096
+
+config TELEMETRY_LOG_LINE_SIZE
+    int "ESP log line buffer size (bytes)"
+    range 258 1024
+    default 384
+    help
+        Maximum formatted log line buffer shared by ESP logging and CSI
+        diagnostics. Increase it if additional diagnostic fields are added.
 
 config TELEMETRY_STATS_PERIOD_MS
     int "Diagnostics period (ms)"

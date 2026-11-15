@@ -6,7 +6,9 @@
 #include "esp_heap_caps.h"
 #include "tasks/csi_capture.h"
 #include "tasks/csi_packet.h"
+#include "tasks/csi_frame_filter.h"
 #include "csi_config.h"
+#include "diagnostics.h"
 
 static QueueHandle_t s_csi_queue;           // Queue of pool-slot indices awaiting telemetry.
 static QueueHandle_t s_free_slots;          // Queue of pool-slot indices available for capture.
@@ -47,6 +49,30 @@ static void csi_receive_callback(void *context, wifi_csi_info_t *data)
     if (memcmp(data->mac, s_emitter_bssid, sizeof(s_emitter_bssid)) != 0)
     {
         ++s_wrong_mac;
+        return;
+    }
+    // Apply type filtering after BSSID matching but before sequence assignment
+    // and clock measurement, so rejected beacons do not create false gaps or
+    // skew the intervals used to select the timestamp clock.
+    csi_frame_classification_t frame = csi_classify_frame(
+        data->hdr, CSI_FILTER_FRAME_TYPE, CSI_ACCEPTED_FRAME_KEY);
+#if CSI_FRAME_DIAGNOSTICS
+    // Keep every BSSID match visible in histogram A before type/length/MAC
+    // filters. ESP-IDF frees callback data when this callback returns.
+    bool retry = false;
+    if (frame.hdr_valid)
+    {
+        uint8_t frame_control_1 = data->hdr[1];
+        retry = (frame_control_1 & (1U << 3)) != 0;
+    }
+    diagnostics_record_csi_frame(frame.hdr_valid, frame.type_subtype_key, retry,
+                                 (uint8_t)data->rx_ctrl.rate,
+                                 (uint8_t)data->rx_ctrl.cur_bb_format,
+                                 data->payload_len, data->payload == NULL,
+                                 !frame.accepted);
+#endif
+    if (!frame.accepted)
+    {
         return;
     }
     if (CSI_EXPECTED_LEN != 0 && data->len != CSI_EXPECTED_LEN)

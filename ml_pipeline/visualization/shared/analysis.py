@@ -95,3 +95,85 @@ def spike_coverage(amp: np.ndarray, k: float = 8.0) -> np.ndarray:
         return np.zeros(values.shape[0], dtype=float)
     z = _apply_robust_scale(values, median, scale)[:, valid]
     return np.mean(z < -k, axis=1)
+
+
+def detect_outlier_packets(
+    amp: np.ndarray,
+    z_thresh: float = 5.0,
+    min_frac: float = 0.1,
+) -> np.ndarray:
+    """Return packet row indices with robust outliers on enough subcarriers.
+
+    This packet-level detector is only reliable in a static room: movement and
+    changing multipath can make many ordinary packets look like outliers.
+    """
+    values = np.asarray(amp, dtype=float)
+    if values.ndim != 2:
+        raise ValueError("amp must be a 2D (samples, subcarriers) matrix")
+    if z_thresh <= 0:
+        raise ValueError("z_thresh must be positive")
+    if not 0 <= min_frac <= 1:
+        raise ValueError("min_frac must be between 0 and 1")
+    if values.shape[1] == 0:
+        return np.asarray([], dtype=int)
+
+    z = robust_zscore(values, axis=0)
+    valid = np.std(values, axis=0) > 0
+    if not np.any(valid):
+        return np.asarray([], dtype=int)
+    outlier_fraction = np.mean(np.abs(z[:, valid]) >= z_thresh, axis=1)
+    return np.flatnonzero(outlier_fraction >= min_frac)
+
+
+def interval_stats(
+    peak_indices: np.ndarray,
+    timestamps_us: np.ndarray,
+) -> dict[str, dict[str, float | int | None]]:
+    """Summarize consecutive peak intervals in samples and microseconds.
+
+    Each summary includes median, raw MAD, p5/p25/p75/p95, and the number of
+    intervals within 10% of twice that unit's median.
+    """
+    peaks = np.asarray(peak_indices, dtype=int)
+    times = np.asarray(timestamps_us, dtype=np.int64)
+    if peaks.ndim != 1 or times.ndim != 1:
+        raise ValueError("peak_indices and timestamps_us must be one-dimensional")
+    if np.any(peaks < 0) or np.any(peaks >= times.size):
+        raise ValueError("peak index is outside timestamps_us")
+    if peaks.size > 1 and np.any(np.diff(peaks) <= 0):
+        raise ValueError("peak_indices must be strictly increasing")
+
+    sample_intervals = np.diff(peaks).astype(float)
+    time_intervals = np.diff(times[peaks]).astype(float)
+
+    def summarize(intervals: np.ndarray) -> dict[str, float | int | None]:
+        if intervals.size == 0:
+            return {
+                "n_intervals": 0,
+                "median": None,
+                "mad": None,
+                "p5": None,
+                "p25": None,
+                "p75": None,
+                "p95": None,
+                "near_2x_median": 0,
+            }
+        median_value = float(np.median(intervals))
+        percentiles = np.percentile(intervals, (5, 25, 75, 95))
+        target = 2 * median_value
+        near_double = np.abs(intervals - target) <= 0.1 * target
+        return {
+            "n_intervals": int(intervals.size),
+            "median": median_value,
+            "mad": float(np.median(np.abs(intervals - median_value))),
+            "p5": float(percentiles[0]),
+            "p25": float(percentiles[1]),
+            "p75": float(percentiles[2]),
+            "p95": float(percentiles[3]),
+            "near_2x_median": int(np.count_nonzero(near_double)),
+        }
+
+    return {
+        "samples": summarize(sample_intervals),
+        "microseconds": summarize(time_intervals),
+    }

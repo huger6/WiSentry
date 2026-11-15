@@ -51,6 +51,26 @@ tune the static pool based on the STAT free-heap and pool exhaustion counters.
 Use `CONFIG_TELEMETRY_INTERRUPT_TX` to select the buffered interrupt-driven USB
 transmit path or the default busy-wait path for hardware comparison.
 
+`CONFIG_CSI_FRAME_DIAGNOSTICS` is disabled by default. Enable it in menuconfig
+to count BSSID-matched frame-control, PHY rate/format, and payload-length
+histograms. The Wi-Fi callback runs around 100 times per second; this option
+adds only bounded table lookups and counter increments there, with no logging,
+locks, or packet copies. The three cumulative WARN lines are emitted beside
+each STAT (1000 ms by default). Its fixed tables and special counters use about
+232 bytes of static RAM; when disabled, the histogram code and storage are
+compiled out.
+
+`CONFIG_CSI_FILTER_FRAME_TYPE` defaults to enabled and accepts only the
+`CONFIG_CSI_ACCEPTED_FRAME_KEY` (default `0x28`, type 2/subtype 8 QoS data).
+The classifier runs after the emitter BSSID check and before sequence
+assignment and timestamp jitter measurement. Histogram A is updated before
+this filter, so rejected frame types remain visible; a missing header is
+counted as `hdr_null` when diagnostics are enabled and is accepted fail-open.
+`rx` still counts every driver callback before all filters. Consequently,
+`rx - ping_ok` includes about 0.9 beacon/s, while the post-filter health check
+is `queued - ping_ok`, which should stay near zero. The type-rejected counter
+is logged only with CSI diagnostics and is not part of STAT or protocol v1.
+
 ## Cleaning
 
 ```powershell

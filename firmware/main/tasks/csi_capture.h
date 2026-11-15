@@ -9,7 +9,7 @@
 // Counters and timing measurements exported to the diagnostics formatter.
 typedef struct
 {
-    uint32_t callbacks_received; // CSI callbacks received from the Wi-Fi driver.
+    uint32_t callbacks_received; // All driver callbacks, before BSSID/type/length filters.
     uint32_t wrong_mac;          // Packets rejected by MAC filtering.
     uint32_t wrong_len;           // Packets rejected by length filtering.
     uint32_t queued;              // Packets handed to the telemetry queue.

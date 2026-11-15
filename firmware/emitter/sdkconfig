@@ -1209,6 +1209,8 @@ CONFIG_EMITTER_WIFI_SSID="WiSentry-Emitter"
 # default:
 CONFIG_EMITTER_WIFI_PASSWORD="wisentry-csi"
 CONFIG_EMITTER_WIFI_CHANNEL=36
+# default:
+CONFIG_EMITTER_BEACON_INTERVAL_TU=100
 # end of CSI emitter configuration
 
 #

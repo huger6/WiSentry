@@ -93,3 +93,26 @@ Live status reports frame rate, effective CSI sampling rate, CRC errors,
 resynchronizations, sequence gaps, device loss counters, and the unexplained
 sequence-gap remainder. `tx_drops` is the firmware's aggregate transmit-drop
 counter and can include dropped STAT/LOG frames as well as CSI.
+
+The frame analyzer reports both `rx - ping_ok` (all driver callbacks before
+filters) and `queued - ping_ok` (post-filter CSI frames). With the default
+beacon filter, the first may remain near 0.9 frames/s while the second should
+be near zero. The analyzer also reports `type_rejected` from new `csi_diag A`
+lines; older logs without that counter are shown as unavailable.
+
+## Analyze periodic CSI frames
+
+The read-only analyzer selects the longest timestamp segment and detects
+packet-level robust-z outliers. It can also summarize the companion STAT and
+LOG files:
+
+```powershell
+python -m ml_pipeline.data_collection.analyze_frames `
+  dataset\raw\empty_room\test1_20261105_155442_111950.csv `
+  --log dataset\raw\empty_room\logs\test1_20261105_155442_111950\test1_20261105_155442_111950.log
+```
+
+Pass `--stats <capture-stem>.stats.csv` when that companion file is available.
+The outlier detector is intended for static-room captures; movement and
+changing multipath reduce its reliability. The command reads inputs and prints
+results without creating output files.

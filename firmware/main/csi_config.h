@@ -1,4 +1,5 @@
 #pragma once
+#include "freertos/FreeRTOS.h"
 
 // Shared firmware configuration. User-specific credentials live in Kconfig.
 // Queue items are pool-slot indices rather than complete CSI packets.
@@ -15,3 +16,6 @@
 #define TELEMETRY_TASK_STACK_SIZE 4096
 #define TELEMETRY_TASK_PRIORITY 5
 #define TELEMETRY_INTERRUPT_TX CONFIG_TELEMETRY_INTERRUPT_TX
+#define TELEMETRY_TX_TIMEOUT_MS 2
+#define TELEMETRY_TX_TIMEOUT_TICKS ((pdMS_TO_TICKS(TELEMETRY_TX_TIMEOUT_MS) > 0) ? pdMS_TO_TICKS(TELEMETRY_TX_TIMEOUT_MS) : 1)
+_Static_assert(TELEMETRY_TX_TIMEOUT_TICKS >= 1, "telemetry TX timeout must be at least one tick");

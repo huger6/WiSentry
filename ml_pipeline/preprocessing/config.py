@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ml_pipeline.data_collection.csi_reader import DEFAULT_MAX_DISCARDED_FRACTION
+from .sampling import DEFAULT_SEGMENT_GAP_FACTOR
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ class PreprocessConfig:
     pca_components: int = 3
     pca_skip: int = 1
     max_discarded_fraction: float = DEFAULT_MAX_DISCARDED_FRACTION
+    segment_gap_factor: float = DEFAULT_SEGMENT_GAP_FACTOR
 
 
 # Base preset; capture processing derives the effective fs for each CSV file.

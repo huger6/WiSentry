@@ -3,6 +3,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from ml_pipeline.visualization.shared.data import CapturePair
 from ml_pipeline.visualization.shared.style import mark_events, title
+from ml_pipeline.visualization.shared.time_axis import time_extent_s
 def plot_heatmap(pair: CapturePair, processed_percentiles: bool = False) -> plt.Figure:
     mats=[pair.processed.signal]; names=["Processed"]
     if pair.raw is not None: mats.insert(0,pair.raw.signal); names.insert(0,"Raw")
@@ -15,7 +16,8 @@ def plot_heatmap(pair: CapturePair, processed_percentiles: bool = False) -> plt.
     axes=[fig.add_subplot(grid[0,i]) for i in range(len(mats))]
     cax=fig.add_subplot(grid[0,-1])
     for ax,m,name,lim in zip(axes,centered,names,lims):
-        im=ax.imshow(m.T,aspect="auto",origin="lower",cmap="RdBu_r",vmin=-lim,vmax=lim,extent=(0,(m.shape[0]-1)/pair.processed.fs,-.5,m.shape[1]-.5))
+        timestamps = pair.processed.timestamps if name == "Processed" or pair.raw is None else pair.raw.timestamps
+        im=ax.imshow(m.T,aspect="auto",origin="lower",cmap="RdBu_r",vmin=-lim,vmax=lim,extent=(*time_extent_s(timestamps),-.5,m.shape[1]-.5))
         ax.set_title(name); ax.set_xlabel("Time (s)"); ax.set_ylabel("Subcarrier index")
     mark_events(axes, pair)
     fig.colorbar(im,cax=cax,label="Mean-removed amplitude"); fig.suptitle(title(pair)); return fig

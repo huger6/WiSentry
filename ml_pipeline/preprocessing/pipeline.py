@@ -18,7 +18,7 @@ from ml_pipeline.data_collection.csi_reader import (
     CaptureReadResult,
     read_csi_capture,
 )
-from .sampling import SamplingStats, estimate_sampling
+from .sampling import SamplingStats, Segment, TimestampJump, capture_segments, estimate_sampling
 from ml_pipeline.dataset_status import update_dataset_status
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -89,7 +89,7 @@ def _write_processed(path: Path, metadata: list[list[str]], values: np.ndarray) 
 
 def _report_text(
     cfg: PreprocessConfig,
-    files: list[tuple[Path, Path, CaptureReadResult, SamplingStats]],
+    files: list[tuple[Path, Path, CaptureReadResult, SamplingStats, Segment, list[TimestampJump]]],
 ) -> str:
     steps = [
         f"- Hampel outlier filter: {'enabled' if cfg.hampel_window else 'disabled'}"
@@ -122,7 +122,10 @@ def _report_text(
         + f"{read.quality.mean_interval_ms if read.quality.mean_interval_ms is not None else 'n/a'} ms; "
         + f"gaps {read.quality.gap_percentage if read.quality.gap_percentage is not None else 'n/a'}%; "
         + f"rows {read.quality.row_count}; dominant CSV width {read.quality.dominant_row_width} columns"
-        for source, target, read, stats in files
+        + f"; selected segment rows {segment.rows} ({segment.duration_s:.6g} s, CSV rows {segment.start + 1}–{segment.end}); "
+        + f"discarded outside selected segment {read.kept_rows - segment.rows}; timestamp jumps {len(jumps)}"
+        + (f"\n  - Jumps: {[(jump.index, jump.before_us, jump.after_us, jump.duration_s) for jump in jumps]}" if jumps else "\n  - Jumps: none")
+        for source, target, read, stats, segment, jumps in files
     )
     return (
         "# Processed CSI report\n\n"
@@ -147,7 +150,7 @@ def process_captures(
     )
     if not sources:
         raise FileNotFoundError(f"No CSV captures found under {input_dir}")
-    completed: list[tuple[Path, Path, CaptureReadResult, SamplingStats]] = []
+    completed: list[tuple[Path, Path, CaptureReadResult, SamplingStats, Segment, list[TimestampJump]]] = []
     processed_count = 0
     skipped_count = 0
     try:
@@ -158,14 +161,19 @@ def process_captures(
                 print(f"Skipping existing processed capture: {destination}")
                 continue
             read = read_csi_capture(source, cfg.max_discarded_fraction)
-            metadata, signal_matrix = read.metadata, read.amplitudes
-            # Use the retained device timestamps to derive the actual rate per capture.
+            all_metadata = read.metadata
+            try:
+                segments, jumps, segment = capture_segments((item[1] for item in all_metadata), cfg.segment_gap_factor)
+            except ValueError as exc:
+                raise ValueError(f"Invalid capture timestamps in {source}: {exc}") from exc
+            metadata = all_metadata[segment.start:segment.end]
+            signal_matrix = read.amplitudes[segment.start:segment.end]
             sampling = estimate_sampling(item[1] for item in metadata)
             capture_cfg = replace(cfg, fs=sampling.frequency_hz)
             capture_pipeline = build_pipeline(capture_cfg)
             processed, _ = capture_pipeline.run(signal_matrix)
             _write_processed(destination, metadata, processed)
-            completed.append((source, destination, read, sampling))
+            completed.append((source, destination, read, sampling, segment, jumps))
             processed_count += 1
 
         report_dir.mkdir(parents=True, exist_ok=True)

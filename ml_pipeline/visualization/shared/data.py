@@ -8,9 +8,10 @@ from pathlib import Path
 
 import numpy as np
 
-from ml_pipeline.preprocessing.config import MOVEMENT
 from ml_pipeline.data_collection.csi_reader import read_csi_capture
-from ml_pipeline.preprocessing.sampling import estimate_sampling
+from ml_pipeline.preprocessing.config import MOVEMENT
+from ml_pipeline.preprocessing.sampling import capture_segments, estimate_sampling, timestamp_us
+from .time_axis import marker_time_s
 
 
 @dataclass
@@ -21,7 +22,6 @@ class Capture:
     signal: np.ndarray
     subcarrier_indices: np.ndarray
     fs: float
-    rssi: np.ndarray | None = None
     ping_timeout_times: np.ndarray | None = None
 
 
@@ -55,14 +55,8 @@ class CapturePair:
 
 
 def _fs(timestamps: list[str]) -> float:
-    try:
-        fs = estimate_sampling(timestamps).frequency_hz
-        if abs(fs - MOVEMENT.fs) / MOVEMENT.fs > 0.05:
-            warnings.warn(f"Estimated sampling rate {fs:.3g} Hz differs from configured {MOVEMENT.fs:.3g} Hz by more than 5%.", RuntimeWarning)
-        return fs
-    except (ValueError, OverflowError):
-        warnings.warn(f"Could not estimate sampling rate; using configured {MOVEMENT.fs:g} Hz.", RuntimeWarning)
-        return MOVEMENT.fs
+    """Single bridge from visualization data loading to shared sampling logic."""
+    return estimate_sampling(timestamps).frequency_hz
 
 
 def read_processed(path: Path, label: str | None = None) -> Capture:
@@ -89,6 +83,9 @@ def read_processed(path: Path, label: str | None = None) -> Capture:
     if not rows or not columns:
         raise ValueError(f"No processed CSI samples found in {path}")
     signal = np.asarray(rows, dtype=float)
+    _, _, selected = capture_segments(timestamps, MOVEMENT.segment_gap_factor)
+    timestamps = timestamps[selected.start:selected.end]
+    signal = signal[selected.start:selected.end]
     return Capture(path, label or path.parent.name, timestamps, signal, indices, _fs(timestamps))
 
 
@@ -100,6 +97,9 @@ def load_pair(processed_path: Path, raw_path: Path | None = None, label: str | N
     try:
         raw_capture = read_csi_capture(raw_path)
         metadata, raw_values = raw_capture.metadata, raw_capture.amplitudes
+        _, _, selected = capture_segments((row[1] for row in metadata), MOVEMENT.segment_gap_factor)
+        metadata = metadata[selected.start:selected.end]
+        raw_values = raw_values[selected.start:selected.end]
         raw_times = [row[1] for row in metadata]
         # _read_capture has already applied preprocessing's null-subcarrier mask.
         raw_rows = {timestamp: row for timestamp, row in zip(raw_times, raw_values, strict=True)}
@@ -123,30 +123,18 @@ def load_pair(processed_path: Path, raw_path: Path | None = None, label: str | N
                         stamp = (event.get("device_timestamp_us") or "").strip()
                         if not stamp:
                             continue
-                        # Plot x axes are sample-index / estimated-fs, not raw device
-                        # clock deltas. Map the device event to the nearest CSI row
-                        # first, then use that same plotted time coordinate.
-                        event_us = int(stamp)
-                        sample_us = np.asarray([int(value) for value in processed.timestamps], dtype=np.int64)
-                        nearest = int(np.argmin(np.abs(sample_us - event_us)))
-                        seconds = nearest / processed.fs
+                        t0 = processed.timestamps[0]
+                        sample_us = np.asarray([timestamp_us(value) for value in processed.timestamps], dtype=np.int64)
+                        event_us = timestamp_us(stamp)
+                        if event_us < sample_us.min() or event_us > sample_us.max():
+                            warnings.warn(f"Marker at {stamp} is outside the selected capture segment; it will not be drawn.", RuntimeWarning)
+                            continue
+                        seconds = marker_time_s(stamp, t0)
                         name = (event.get("event") or "event").strip()
                         segment = (event.get("segment") or "").strip()
                         aligned_events.append((seconds, f"{name}: {segment}" if segment else name))
             except (OSError, ValueError):
                 aligned_events = []
-        # Processed columns are the retained raw columns, numbered by the writer.
-        # Recover RSSI from the raw CSV's fourth field (CSI,timestamp,channel,rssi,...)
-        # and align it to the same retained timestamps as the signal data.
-        rssi_by_timestamp: dict[str, float] = {}
-        with raw_path.open("r", newline="", encoding="utf-8-sig") as source:
-            for row in csv.reader(source):
-                if len(row) > 3 and row[0].strip() == "CSI":
-                    try:
-                        rssi_by_timestamp[row[1]] = float(row[3])
-                    except ValueError:
-                        continue
-        rssi = np.asarray([rssi_by_timestamp.get(ts, np.nan) for ts in processed.timestamps])
         stats_path = raw_path.parent / "logs" / raw_path.stem / f"{raw_path.stem}.stats.csv"
         ping_times = None
         if stats_path.is_file():
@@ -164,7 +152,7 @@ def load_pair(processed_path: Path, raw_path: Path | None = None, label: str | N
             except (KeyError, TypeError, ValueError):
                 ping_times = None
         raw = Capture(raw_path, processed.label, processed.timestamps.copy(), aligned_r,
-                      np.arange(aligned_r.shape[1]), _fs(processed.timestamps), rssi, ping_times)
+                      np.arange(aligned_r.shape[1]), _fs(processed.timestamps), ping_times)
         note = None
         if raw_capture.discarded_rows:
             note = (f"Raw capture {raw_path.name}: shared reader kept {raw_capture.kept_rows} rows, "

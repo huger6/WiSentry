@@ -1,4 +1,4 @@
-"""Median Welch power spectral density across CSI subcarriers."""
+"""Median Welch PSD; Welch uses segment fs and assumes uniform sample spacing."""
 import numpy as np
 import matplotlib.pyplot as plt
 from ml_pipeline.preprocessing.config import MOVEMENT

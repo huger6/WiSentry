@@ -3,11 +3,6 @@ from __future__ import annotations
 import numpy as np
 from scipy import signal
 
-def estimate_fs(timestamps: list[str], fallback: float) -> float:
-    from ml_pipeline.preprocessing.sampling import estimate_sampling
-    try: return estimate_sampling(timestamps).frequency_hz
-    except (ValueError, OverflowError): return fallback
-
 def median_psd(matrix: np.ndarray, fs: float, nperseg: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Return frequency, median PSD, and its 25th/75th percentile across columns."""
     nperseg = max(2, min(int(nperseg), matrix.shape[0]))

@@ -6,6 +6,7 @@ from ml_pipeline.preprocessing.config import MOVEMENT
 from ml_pipeline.visualization.shared.data import CapturePair
 from ml_pipeline.visualization.shared.style import mark_events, title
 def plot_spectrogram(pair:CapturePair,window_seconds=2.0,overlap=.75,fmax=20.0)->plt.Figure:
+    """Plot spectrograms with segment fs; scipy assumes uniformly sampled data."""
     if not 0<=overlap<1: raise ValueError("overlap must be in [0, 1)")
     caps=[c for c in (pair.raw,pair.processed) if c is not None]; nrows=len(caps)
     specs=[]

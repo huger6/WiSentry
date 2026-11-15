@@ -7,6 +7,7 @@ import numpy as np
 from ml_pipeline.visualization.shared.data import CapturePair
 from ml_pipeline.visualization.shared.style import mark_events, title
 from ml_pipeline.visualization.shared.subcarriers import columns_for, select_subcarriers
+from ml_pipeline.visualization.shared.time_axis import time_axis_s
 
 
 def plot_time_series(
@@ -32,7 +33,7 @@ def plot_time_series(
         figsize=(11, max(3, 2.2 * len(selected))),
         squeeze=False,
     )
-    t = np.arange(len(x)) / processed.fs
+    t = time_axis_s(processed.timestamps)
     for i, (ax, column) in enumerate(zip(axes[:, 0], selected, strict=True)):
         if pair.raw is not None and raw_columns is not None:
             raw_column = raw_columns[i]

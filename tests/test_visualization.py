@@ -8,13 +8,14 @@ from ml_pipeline.visualization.shared.analysis import (
     spike_coverage,
     spike_times,
 )
-from ml_pipeline.visualization.shared.data import Capture, CapturePair
+from ml_pipeline.visualization.shared.data import Capture, CapturePair, load_pair
 from ml_pipeline.visualization.shared.subcarriers import columns_for, select_subcarriers
+from ml_pipeline.visualization.shared.time_axis import marker_time_s, time_axis_s
 from ml_pipeline.visualization.generate import PLOTS, _processed_paths
 
 def pair(tmp_path):
     fs=100.; t=np.arange(500)/fs; x=np.column_stack([np.sin(2*np.pi*2*t),np.sin(2*np.pi*4*t)])
-    p=tmp_path/"sample.csv"; cap=Capture(p,"fall",[str(v) for v in t],x,np.arange(2),fs)
+    p=tmp_path/"sample.csv"; cap=Capture(p,"fall",[str(round(v*1_000_000)) for v in t],x,np.arange(2),fs)
     raw=Capture(p,"fall",cap.timestamps,x.copy(),np.arange(2),fs)
     return CapturePair(cap,raw)
 
@@ -63,3 +64,31 @@ def test_discovery(tmp_path):
     processed=tmp_path/"processed"/"fall"; processed.mkdir(parents=True)
     capture=processed/"a.csv"; capture.touch()
     assert _processed_paths(processed)==[capture]
+
+
+def test_device_time_axis_and_marker_inside_or_outside_segment():
+    timestamps = [1_000_000, 1_010_000, 1_030_000]
+    assert time_axis_s(timestamps).tolist() == pytest.approx([0, .01, .03])
+    assert marker_time_s(1_020_000, timestamps[0]) == pytest.approx(.02)
+    assert marker_time_s(1_100_000, timestamps[0]) == pytest.approx(.1)
+
+
+def test_out_of_segment_marker_warns_and_is_not_loaded(tmp_path):
+    raw = tmp_path / "capture.csv"
+    processed = tmp_path / "processed.csv"
+    raw.write_text(
+        "CSI,100000,1,2,0\nCSI,110000,1,2,0\nCSI,120000,1,2,0\n"
+        "CSI,220000,1,2,0\nCSI,230000,1,2,0\nCSI,240000,1,2,0\nCSI,250000,1,2,0\n",
+        encoding="utf-8",
+    )
+    processed.write_text(
+        "CSI,timestamp,channel,subcarrier_0\n"
+        "CSI,100000,1,1\nCSI,110000,1,1\nCSI,120000,1,1\n"
+        "CSI,220000,1,1\nCSI,230000,1,1\nCSI,240000,1,1\nCSI,250000,1,1\n",
+        encoding="utf-8",
+    )
+    events = tmp_path / "capture.events.csv"
+    events.write_text("host_time,device_timestamp_us,event,segment\n2026-01-01T00:00:00,120000,marker,\n", encoding="utf-8")
+    with pytest.warns(RuntimeWarning, match="outside the selected capture segment"):
+        pair = load_pair(processed, raw)
+    assert pair.events == []

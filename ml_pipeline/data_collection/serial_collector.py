@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from array import array
 import csv
 import ctypes
 import ctypes.wintypes
@@ -17,6 +18,9 @@ from pathlib import Path
 import serial
 from ml_pipeline.data_collection.protocol import FrameDecoder, csi_fields
 from ml_pipeline.dataset_status import update_dataset_status
+from ml_pipeline.preprocessing.config import DEFAULT_SEGMENT_GAP_FACTOR
+from ml_pipeline.preprocessing.sampling import (capture_segments, estimate_sampling,
+    gap_threshold_us, is_timestamp_gap)
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_DIR / 'dataset' / 'raw'
@@ -303,6 +307,38 @@ def _counter_delta(previous: list[int] | None, current: list[int]) -> list[int]:
     return [(new - old) & 0xFFFFFFFF for old, new in zip(previous, current)]
 
 
+def _update_csi_baseline(previous_seq: int | None, previous_counters: list[int] | None,
+                         previous_timestamp: int | None, seq: int, timestamp: int,
+                         max_gap_us: float, row: int = 0) -> tuple[int | None, list[int] | None, int, dict | None]:
+    """Reset sequence/stat baselines across a timestamp discontinuity."""
+    jump = None
+    missing = 0
+    if previous_timestamp is not None and is_timestamp_gap(previous_timestamp, timestamp, max_gap_us):
+        seq_missing = ((seq - previous_seq - 1) & 0xFFFFFFFF) if previous_seq is not None else 0
+        if seq_missing >= 0x80000000:
+            seq_missing = 0
+        jump = {'before_us': previous_timestamp, 'after_us': timestamp,
+                'duration_s': (timestamp - previous_timestamp) / 1_000_000,
+                'row': row, 'seq_missing': seq_missing}
+        previous_seq = previous_counters = None
+    elif previous_seq is not None:
+        missing = (seq - previous_seq - 1) & 0xFFFFFFFF
+        if missing >= 0x80000000:
+            missing = 0
+    return seq, previous_counters, missing, jump
+
+
+def _capture_sampling_metadata(timestamps: array) -> tuple[float | None, dict]:
+    if len(timestamps) < 2:
+        return None, {'rows': len(timestamps), 'duration_s': 0.0,
+                      'start_timestamp_us': int(timestamps[0]) if timestamps else None}
+    _, _, segment = capture_segments(timestamps, DEFAULT_SEGMENT_GAP_FACTOR)
+    selected = timestamps[segment.start:segment.end]
+    stats = estimate_sampling(selected)
+    return stats.frequency_hz, {'rows': segment.rows, 'duration_s': segment.duration_s,
+                                'start_timestamp_us': int(selected[0])}
+
+
 def main():
     args = parse_args()
     if args.start_delay < 0 or (args.duration is not None and args.duration <= 0):
@@ -341,6 +377,7 @@ def main():
         'session': _session_context(args),
         'firmware_config': {'path': str(firmware_path), 'declared': declared},
         'start_time': started_at,
+        'start_delay_seconds': args.start_delay,
         'disconnect_gaps': [],
     }
     _write_metadata(metadata_path, metadata)
@@ -374,7 +411,8 @@ def main():
     last_device_timestamp = ''
     last_channel = last_rssi = None
     summaries = {}
-    csi_timestamp_values = []
+    csi_timestamp_values = array('Q')
+    timestamp_jumps = []
     csi_lengths = {}
     stat_samples = []
     segment_index = 0
@@ -403,6 +441,8 @@ def main():
             reader_result: dict = {}
             try:
                 connection = open_serial_port(args.port)
+                metadata['serial_port_opened_at'] = iso_now()
+                _write_metadata(metadata_path, metadata)
                 if disconnect_start is not None:
                     end = iso_now()
                     metadata['disconnect_gaps'].append({'start': disconnect_start, 'end': end})
@@ -441,11 +481,16 @@ def main():
                                 seq, timestamp_us, channel, rssi, csi = csi_fields(frame.payload)
                             except ValueError:
                                 continue
-                            if previous_seq is not None:
-                                missing = (seq - previous_seq - 1) & 0xFFFFFFFF
-                                if missing < 0x80000000:
-                                    sequence_gaps += missing
-                            previous_seq = seq
+                            max_timestamp_gap_us = gap_threshold_us(declared['ping_interval_ms'] * 1000,
+                                                                     DEFAULT_SEGMENT_GAP_FACTOR)
+                            previous_seq, previous_counters, missing, jump = _update_csi_baseline(
+                                previous_seq, previous_counters,
+                                int(last_device_timestamp) if last_device_timestamp else None,
+                                seq, int(timestamp_us), max_timestamp_gap_us, total_samples + 1)
+                            if jump is not None:
+                                timestamp_jumps.append(jump)
+                            else:
+                                sequence_gaps += missing
                             last_device_timestamp = timestamp_us
                             csi_timestamp_values.append(int(timestamp_us))
                             csi_lengths[len(csi)] = csi_lengths.get(len(csi), 0) + 1
@@ -511,9 +556,7 @@ def main():
             metadata['disconnect_gaps'].append({'start': disconnect_start, 'end': None})
         writes.put(STOP)
         writer_done.wait()
-        csi_intervals = [b - a for a, b in zip(csi_timestamp_values, csi_timestamp_values[1:]) if b > a]
-        measured_sampling_hz = (len(csi_intervals) / (sum(csi_intervals) / 1_000_000)
-                                if csi_intervals else None)
+        measured_sampling_hz, segment_meta = _capture_sampling_metadata(csi_timestamp_values)
         stat_elapsed = 0.0
         ping_delta = 0
         for previous, current in zip(stat_samples, stat_samples[1:]):
@@ -547,6 +590,8 @@ def main():
             'crc_errors': crc_errors,
             'resyncs': resyncs,
             'sequence_gaps': sequence_gaps,
+            'timestamp_jumps': timestamp_jumps,
+            'segment': segment_meta,
             'device_loss_counters': device_loss,
             'device_loss_explained': min(sequence_gaps, device_loss),
             'unexplained_sequence_gaps': sequence_gaps - min(sequence_gaps, device_loss),

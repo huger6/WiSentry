@@ -8,6 +8,7 @@ from ml_pipeline.visualization.shared.analysis import robust_zscore
 from ml_pipeline.visualization.shared.data import CapturePair
 from ml_pipeline.visualization.shared.style import mark_events, title
 from ml_pipeline.visualization.shared.subcarriers import select_subcarriers
+from ml_pipeline.visualization.shared.time_axis import time_axis_s, time_extent_s
 
 
 def plot_csi_overview(
@@ -24,7 +25,7 @@ def plot_csi_overview(
     valid_signal = x[:, valid_columns]
     valid_ids = sc_ids[valid_columns]
     selected = select_subcarriers(sc_ids, x, subcarriers, count)
-    t = np.arange(x.shape[0], dtype=float) / capture.fs
+    t = time_axis_s(capture.timestamps)
 
     fig, axes = plt.subplots(3, 1, sharex=True, figsize=(12, 10))
     heatmap = robust_zscore(valid_signal, axis=0)
@@ -33,7 +34,7 @@ def plot_csi_overview(
         origin="lower",
         aspect="auto",
         interpolation="nearest",
-        extent=(-0.5 / capture.fs, (x.shape[0] - 0.5) / capture.fs,
+        extent=(*time_extent_s(capture.timestamps),
                 -0.5, valid_signal.shape[1] - 0.5),
         vmin=-k,
         vmax=k,

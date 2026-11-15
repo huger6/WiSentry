@@ -23,12 +23,13 @@ static SemaphoreHandle_t s_tx_mutex;           // Serializes CSI, STAT, and LOG 
 
 // Encode and write one protocol frame, recording transport backpressure as a
 // drop so it remains visible in subsequent STAT frames.
-static bool send_frame(protocol_type_t type, const uint8_t *payload, uint16_t len)
+static bool send_frame(protocol_type_t type, const uint8_t *payload, uint16_t len,
+                       TickType_t timeout_ticks)
 {
     uint8_t frame[PROTOCOL_FRAME_OVERHEAD + PROTOCOL_MAX_PAYLOAD]; // Encoded frame buffer.
     size_t size = protocol_encode(type, payload, len, frame, sizeof(frame)); // Encoded size.
     if (!size || s_tx_mutex == NULL ||
-        xSemaphoreTake(s_tx_mutex, pdMS_TO_TICKS(2)) != pdTRUE)
+        xSemaphoreTake(s_tx_mutex, timeout_ticks) != pdTRUE)
     {
         ++s_tx_drops;
         return false;
@@ -37,7 +38,7 @@ static bool send_frame(protocol_type_t type, const uint8_t *payload, uint16_t le
     while (offset < size)
     {
         int written = usb_serial_jtag_write_bytes((const char *)frame + offset,
-                                                  size - offset, pdMS_TO_TICKS(2));
+                                                  size - offset, timeout_ticks);
         if (written <= 0 || (size_t)written > size - offset)
         {
             ++s_tx_drops;
@@ -50,7 +51,9 @@ static bool send_frame(protocol_type_t type, const uint8_t *payload, uint16_t le
     return true;
 }
 
-// Redirect ESP-IDF log output into LOG frames on the same transport.
+// Redirect logs from arbitrary task contexts. Keep this path zero-wait: taking
+// the one-tick data timeout here could block a non-telemetry task for 10 ms.
+// ESP-IDF logging is task-context only; this callback is not an ISR transport.
 static int telemetry_vprintf(const char *fmt, va_list args)
 {
     char line[256];                             // Temporary formatted log line.
@@ -58,7 +61,7 @@ static int telemetry_vprintf(const char *fmt, va_list args)
     size_t length = needed < 0 ? 0 : (size_t)needed;       // Bytes available to frame.
     if (length >= sizeof(line)) length = sizeof(line) - 1;
     size_t offset = 0;                          // Current offset while splitting a log line.
-    while (offset < length) { uint16_t n = (uint16_t)((length-offset) > PROTOCOL_MAX_PAYLOAD ? PROTOCOL_MAX_PAYLOAD : length-offset); send_frame(PROTOCOL_LOG,(const uint8_t *)line+offset,n); offset += n; }
+    while (offset < length) { uint16_t n = (uint16_t)((length-offset) > PROTOCOL_MAX_PAYLOAD ? PROTOCOL_MAX_PAYLOAD : length-offset); send_frame(PROTOCOL_LOG,(const uint8_t *)line+offset,n,0); offset += n; }
     return needed;
 }
 
@@ -77,12 +80,12 @@ static void telemetry_task(void *arg)
                 payload[0]=(uint8_t)p->sequence; payload[1]=(uint8_t)(p->sequence>>8); payload[2]=(uint8_t)(p->sequence>>16); payload[3]=(uint8_t)(p->sequence>>24);
                 for (unsigned i=0;i<8;i++) payload[4+i]=(uint8_t)(p->timestamp_us>>(8*i));
                 payload[12]=p->channel; payload[13]=(uint8_t)p->rssi; payload[14]=(uint8_t)p->len; payload[15]=(uint8_t)(p->len>>8);
-                memcpy(payload+16,p->csi_data,p->len); send_frame(PROTOCOL_CSI,payload,(uint16_t)(16+p->len));
+                memcpy(payload+16,p->csi_data,p->len); send_frame(PROTOCOL_CSI,payload,(uint16_t)(16+p->len),TELEMETRY_TX_TIMEOUT_TICKS);
             }
             csi_capture_release(slot);
         }
         int64_t now=esp_timer_get_time();         // Current time used for STAT scheduling.
-        if(ctx->formatter && now>=next) { uint32_t stat[14]; for(unsigned i=0;i<14;i++)stat[i]=0; ctx->formatter(stat,s_tx_drops); for(unsigned i=0;i<14;i++)for(unsigned b=0;b<4;b++)payload[i*4+b]=(uint8_t)(stat[i]>>(8*b)); send_frame(PROTOCOL_STAT,payload,56); next=now+(int64_t)TELEMETRY_STATS_PERIOD_MS*1000; }
+        if(ctx->formatter && now>=next) { uint32_t stat[14]; for(unsigned i=0;i<14;i++)stat[i]=0; ctx->formatter(stat,s_tx_drops); for(unsigned i=0;i<14;i++)for(unsigned b=0;b<4;b++)payload[i*4+b]=(uint8_t)(stat[i]>>(8*b)); send_frame(PROTOCOL_STAT,payload,56,TELEMETRY_TX_TIMEOUT_TICKS); next=now+(int64_t)TELEMETRY_STATS_PERIOD_MS*1000; }
     }
 }
 

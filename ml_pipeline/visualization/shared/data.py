@@ -37,6 +37,7 @@ class CapturePair:
     processed: Capture
     raw: Capture | None = None
     warning: str | None = None
+    events: list[tuple[float, str]] | None = None
 
     def __post_init__(self) -> None:
         for name, capture in (("processed", self.processed), ("raw", self.raw)):
@@ -113,6 +114,27 @@ def load_pair(processed_path: Path, raw_path: Path | None = None, label: str | N
         processed.timestamps = [item[0] for item in common]
         processed.signal = aligned_p
         processed.fs = _fs(processed.timestamps)
+        event_path = raw_path.with_name(f"{raw_path.stem}.events.csv")
+        aligned_events: list[tuple[float, str]] = []
+        if event_path.is_file():
+            try:
+                with event_path.open("r", newline="", encoding="utf-8-sig") as source:
+                    for event in csv.DictReader(source):
+                        stamp = (event.get("device_timestamp_us") or "").strip()
+                        if not stamp:
+                            continue
+                        # Plot x axes are sample-index / estimated-fs, not raw device
+                        # clock deltas. Map the device event to the nearest CSI row
+                        # first, then use that same plotted time coordinate.
+                        event_us = int(stamp)
+                        sample_us = np.asarray([int(value) for value in processed.timestamps], dtype=np.int64)
+                        nearest = int(np.argmin(np.abs(sample_us - event_us)))
+                        seconds = nearest / processed.fs
+                        name = (event.get("event") or "event").strip()
+                        segment = (event.get("segment") or "").strip()
+                        aligned_events.append((seconds, f"{name}: {segment}" if segment else name))
+            except (OSError, ValueError):
+                aligned_events = []
         # Processed columns are the retained raw columns, numbered by the writer.
         # Recover RSSI from the raw CSV's fourth field (CSI,timestamp,channel,rssi,...)
         # and align it to the same retained timestamps as the signal data.
@@ -149,7 +171,7 @@ def load_pair(processed_path: Path, raw_path: Path | None = None, label: str | N
                     f"discarded {raw_capture.discarded_rows} ({raw_capture.discarded_by_reason}); "
                     "comparing the retained timestamp-aligned rows.")
             warnings.warn(note, RuntimeWarning)
-        return CapturePair(processed, raw, note)
+        return CapturePair(processed, raw, note, aligned_events)
     except Exception as exc:
         message = f"Raw capture {raw_path.name} could not be aligned/read ({exc}); showing processed data only."
         warnings.warn(message, RuntimeWarning)

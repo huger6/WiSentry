@@ -1,5 +1,18 @@
 """Shared plot labels, styling, and file output."""
 from __future__ import annotations
+
+def mark_events(axes, pair):
+    """Mark logged event times on one or more time-domain axes."""
+    events = pair.events or []
+    for ax in axes:
+        for index, (seconds, name) in enumerate(events):
+            if seconds < 0:
+                continue
+            ax.axvline(seconds, color="tab:red", ls="--", lw=1.2, alpha=0.85)
+            if ax is axes[0]:
+                ax.text(seconds, 0.99 - 0.07 * (index % 4), name,
+                        transform=ax.get_xaxis_transform(), rotation=90,
+                        va="top", ha="right", color="darkred", fontsize=8)
 from pathlib import Path
 import matplotlib.pyplot as plt
 from ml_pipeline.preprocessing.config import MOVEMENT

@@ -3,7 +3,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from ml_pipeline.visualization.shared.analysis import rolling_variance
 from ml_pipeline.visualization.shared.data import CapturePair
-from ml_pipeline.visualization.shared.style import title
+from ml_pipeline.visualization.shared.style import mark_events, title
 def plot_motion_energy(pair:CapturePair,window_seconds=1.0,k=5.0,mark=None)->plt.Figure:
     fig,ax=plt.subplots(figsize=(11,5)); series=[]
     for cap,name in ((pair.raw,"Raw reference"),(pair.processed,"Processed")):
@@ -17,6 +17,7 @@ def plot_motion_energy(pair:CapturePair,window_seconds=1.0,k=5.0,mark=None)->plt
     med=float(np.median(values)); mad=float(np.median(np.abs(values-med))); threshold=med+k*1.4826*mad
     ax.axhline(max(med,1e-12),ls="--",label="Processed median baseline"); ax.axhline(max(threshold,1e-12),ls=":",label=f"Exploratory median + {k:g}×MAD")
     for mark_s in mark or []: ax.axvline(mark_s,color="black",ls="--",alpha=.6)
+    mark_events([ax], pair)
     positive=values[np.isfinite(values)&(values>0)]
     if positive.size:
         low,high=np.percentile(positive,[5,99.5])

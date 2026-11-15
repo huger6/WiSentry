@@ -6,7 +6,7 @@ import numpy as np
 
 from ml_pipeline.visualization.shared.analysis import robust_zscore
 from ml_pipeline.visualization.shared.data import CapturePair
-from ml_pipeline.visualization.shared.style import title
+from ml_pipeline.visualization.shared.style import mark_events, title
 from ml_pipeline.visualization.shared.subcarriers import select_subcarriers
 
 
@@ -60,6 +60,7 @@ def plot_csi_overview(
     axes[2].set_xlabel("Time (s)")
     axes[2].set_title("Aggregate across valid subcarriers")
     axes[2].legend(loc="upper right")
+    mark_events(axes, pair)
 
     fig.suptitle(title(pair))
     fig.tight_layout()

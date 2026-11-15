@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from ml_pipeline.visualization.shared.data import CapturePair
-from ml_pipeline.visualization.shared.style import title
+from ml_pipeline.visualization.shared.style import mark_events, title
 from ml_pipeline.visualization.shared.subcarriers import columns_for, select_subcarriers
 
 
@@ -43,6 +43,7 @@ def plot_time_series(
         ax.legend(loc="upper right")
 
     axes[-1, 0].set_xlabel("Time (s)")
+    mark_events(axes[:, 0], pair)
     fig.suptitle(title(pair))
     fig.tight_layout()
     return fig

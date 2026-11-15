@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from scipy import signal
 from ml_pipeline.preprocessing.config import MOVEMENT
 from ml_pipeline.visualization.shared.data import CapturePair
-from ml_pipeline.visualization.shared.style import title
+from ml_pipeline.visualization.shared.style import mark_events, title
 def plot_spectrogram(pair:CapturePair,window_seconds=2.0,overlap=.75,fmax=20.0)->plt.Figure:
     if not 0<=overlap<1: raise ValueError("overlap must be in [0, 1)")
     caps=[c for c in (pair.raw,pair.processed) if c is not None]; nrows=len(caps)
@@ -20,4 +20,4 @@ def plot_spectrogram(pair:CapturePair,window_seconds=2.0,overlap=.75,fmax=20.0)-
     for ax,(cap,f,t,v) in zip(axes[:,0],specs):
         sel=f<=min(fmax,cap.fs/2); mesh=ax.pcolormesh(t,f[sel],v[sel],shading="auto",vmin=lim[0],vmax=lim[1]); ax.set_ylabel("Frequency (Hz)"); ax.set_title("Processed" if cap is pair.processed else "Raw")
         ax.axhline(MOVEMENT.band.low_hz,color="white",ls="--"); ax.axhline(MOVEMENT.band.high_hz,color="white",ls="--")
-    axes[-1,0].set_xlabel("Time (s)"); fig.colorbar(mesh,cax=cax,label="Power (dB)"); fig.suptitle(title(pair)); return fig
+    axes[-1,0].set_xlabel("Time (s)"); mark_events(axes[:, 0], pair); fig.colorbar(mesh,cax=cax,label="Power (dB)"); fig.suptitle(title(pair)); return fig

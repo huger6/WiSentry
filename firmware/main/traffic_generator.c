@@ -4,23 +4,31 @@
 #include "ping/ping_sock.h"
 #include "csi_config.h"
 #include "traffic_generator.h"
+#include "freertos/portmacro.h"
+#include <stdbool.h>
 
 static esp_ping_handle_t s_session;
 static volatile uint32_t s_ping_ok;
 static volatile uint32_t s_ping_timeout;
+static volatile bool s_counting_enabled;
+static portMUX_TYPE s_counter_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static void ping_succeeded(esp_ping_handle_t handle, void *arg)
 {
     (void)handle;
     (void)arg;
-    ++s_ping_ok;
+    portENTER_CRITICAL(&s_counter_mux);
+    if (s_counting_enabled) ++s_ping_ok;
+    portEXIT_CRITICAL(&s_counter_mux);
 }
 
 static void ping_timed_out(esp_ping_handle_t handle, void *arg)
 {
     (void)handle;
     (void)arg;
-    ++s_ping_timeout;
+    portENTER_CRITICAL(&s_counter_mux);
+    if (s_counting_enabled) ++s_ping_timeout;
+    portEXIT_CRITICAL(&s_counter_mux);
 }
 
 esp_err_t traffic_generator_start(const esp_ip4_addr_t *target)
@@ -74,4 +82,22 @@ traffic_generator_stats_t traffic_generator_get_stats(void)
         .replies = s_ping_ok,
         .timeouts = s_ping_timeout,
     };
+}
+
+void traffic_generator_reset_stats(void)
+{
+    portENTER_CRITICAL(&s_counter_mux);
+    s_ping_ok = 0;
+    s_ping_timeout = 0;
+    portEXIT_CRITICAL(&s_counter_mux);
+}
+
+void traffic_generator_pause_counting(void)
+{
+    portENTER_CRITICAL(&s_counter_mux); s_counting_enabled = false; portEXIT_CRITICAL(&s_counter_mux);
+}
+
+void traffic_generator_resume_counting(void)
+{
+    portENTER_CRITICAL(&s_counter_mux); s_counting_enabled = true; portEXIT_CRITICAL(&s_counter_mux);
 }

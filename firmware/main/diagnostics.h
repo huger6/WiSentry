@@ -22,4 +22,7 @@ void diagnostics_record_csi_frame(bool hdr_valid, uint8_t type_subtype,
 
 // Emit the three cumulative histograms from task context, never from Wi-Fi RX.
 void diagnostics_log_csi_histograms(void);
+void diagnostics_reset_csi_histograms(void);
+#else
+static inline void diagnostics_reset_csi_histograms(void) {}
 #endif

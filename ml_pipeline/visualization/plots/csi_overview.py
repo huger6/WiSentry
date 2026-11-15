@@ -4,7 +4,7 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
-from ml_pipeline.visualization.shared.analysis import robust_zscore
+from ml_pipeline.shared.stats import robust_zscore
 from ml_pipeline.visualization.shared.data import CapturePair
 from ml_pipeline.visualization.shared.style import mark_events, title
 from ml_pipeline.visualization.shared.subcarriers import select_subcarriers

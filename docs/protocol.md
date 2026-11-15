@@ -1,75 +1,84 @@
-# CSI USB telemetry protocol
+# CSI USB protocol
 
-This document defines protocol version 1. All multibyte integers are serialized
-explicitly in little-endian byte order. The wire format is independent of C
-structure layout and host endianness.
+This is the sole protocol document. The machine-readable IDs and limits live in
+`protocol_spec.json`; Python reads it directly and tests verify the matching C
+header constants and Kconfig defaults. It records payload layouts, status
+codes, default timeout/retry values and frame limits. All multibyte values are
+little-endian.
 
-## Frame format
-
-Every frame has this layout:
-
-| Offset | Size | Field | Version 1 value / meaning |
-|---:|---:|---|---|
-| 0 | 2 | Sync | `0xC3 0x5A` |
-| 2 | 1 | Version | `1` |
-| 3 | 1 | Type | `1` CSI, `2` STAT, `3` LOG |
-| 4 | 2 | Length | Payload length in bytes, unsigned LE; excludes header and CRC |
-| 6 | Length | Payload | Type-specific bytes |
-| 6 + Length | 4 | CRC | CRC-32/ISO-HDLC, unsigned LE |
-
-The CRC uses reflected polynomial `0xEDB88320`, initial value `0xFFFFFFFF`,
-final XOR `0xFFFFFFFF`, and covers bytes from Version through the final payload
-byte. Sync and the CRC field are excluded. The maximum payload is 1024 bytes.
-Receivers must reject unsupported versions/types, oversized payloads, and CRC
-failures, then search subsequent bytes for the next sync pattern.
-
-## CSI payload (type 1)
+## Frame envelope
 
 | Offset | Size | Field |
 |---:|---:|---|
-| 0 | 4 | Sequence number, unsigned LE; assigned after filtering and before queue insertion |
-| 4 | 8 | Device timestamp in microseconds, unsigned LE, from the lower-jitter source selected at runtime |
-| 12 | 1 | Wi-Fi channel, unsigned |
-| 13 | 1 | RSSI in dBm, signed two's-complement |
-| 14 | 2 | CSI byte count, unsigned LE |
-| 16 | N | CSI bytes, signed 8-bit I/Q components in driver order |
+| 0 | 2 | Sync `C3 5A` |
+| 2 | 1 | Version `2` |
+| 3 | 1 | Type ID |
+| 4 | 2 | Payload length, excluding envelope and CRC |
+| 6 | N | Payload |
+| 6+N | 4 | CRC-32/ISO-HDLC over version through payload |
 
-The frame Length is `16 + N`; the CSI byte count must equal `N`. Sequence
-numbers advance for every packet accepted by the MAC/length filters, even if
-the fixed pool or queue is full. Therefore any later capture or transmit loss
-appears as a sequence gap. Sequence wrap from `0xFFFFFFFF` to zero is allowed.
-The firmware measures 63 accepted-packet intervals from both `esp_timer_get_time()`
-and `rx_ctrl.timestamp` against the configured ping interval. It uses the
-source with lower mean absolute interval error for subsequent CSI frames. The
-hardware RX timestamp is 32-bit and is extended across wrap. Until the on-device
-measurement finishes, timestamps use `esp_timer_get_time()`.
+Maximum payload is 1024 bytes. The opaque START configuration maximum is 64
+bytes (`CSI_SESSION_MAX_CONFIG` Kconfig); the receiver stores and returns its
+length but does not interpret it. Stream decoders retain at most one maximum
+frame and resynchronize on the sync word. A CRC-valid unsupported version is a
+version error; version 1 requires reflashing the receiver with v2 firmware.
 
-## STAT payload (type 2)
+## Types and payloads
 
-All fields are unsigned 32-bit LE values in this order: timestamp in
-microseconds truncated to 32 bits, callbacks received, wrong MAC, wrong length,
-queued, queue full, pool exhausted, traffic replies, traffic timeouts, transmit
-drops, selected timestamp source (`0` ESP timer, `1` Wi-Fi RX clock), mean
-absolute inter-arrival error for ESP timer in microseconds, and the same error
-for the Wi-Fi RX clock, and free heap in bytes sampled when CSI capture starts.
-Payload size is 56 bytes. Jitter is measured over the
-first 63 accepted-packet intervals after boot against `PING_INTERVAL_MS`; the
-timestamp source is switched to whichever clock has lower mean absolute error.
-Until the measurement is complete CSI timestamps use `esp_timer_get_time()`.
-The STAT timestamp wraps approximately every 71.6 minutes; CSI timestamps do
-not have this limitation.
+IDs are CSI=1, STAT=2, LOG=3, START=4, STOP=5, HEARTBEAT=6, START_ACK=7,
+STATUS=8. CSI, STAT and LOG payload layouts remain unchanged from v1. CSI has
+sequence `u32`, monotonic device timestamp `u64` in microseconds, channel `u8`,
+RSSI `i8`, data length `u16`, then signed I/Q bytes. STAT is the existing 14
+`u32` counters; LOG is UTF-8 log bytes and can be split across frames.
 
-## LOG payload (type 3)
+| Frame | Direction | Payload |
+|---|---|---|
+| START | Host → ESP | `session_id:u32`, `heartbeat_timeout_ms:u16`, `config_len:u8`, opaque config bytes |
+| STOP | Host → ESP | `session_id:u32` |
+| HEARTBEAT | Host → ESP | `session_id:u32` |
+| START_ACK | ESP → Host | `session_id:u32`, status `u8`, protocol version `u8`, firmware ID length `u8`, device timestamp `u64`, firmware ID UTF-8 bytes, echoed config length `u8` |
+| STATUS | ESP → Host | state `u8`, Wi-Fi connected `u8`, uptime `u64` microseconds, reason `u8`, active `session_id:u32` (0 in IDLE), lifetime `commands_dropped:u32` |
 
-LOG payload is a sequence of bytes from an ESP-IDF log line, without an
-additional terminator. Firmware may split long log lines across LOG frames.
-The receiver should treat payloads as UTF-8 with replacement for invalid byte
-sequences. LOG frames share the same transport and can be dropped under USB
-backpressure.
+START status values: OK=0, NOT_READY=1 (Wi-Fi disconnected), BUSY=2,
+BAD_CONFIG=3. A successful START_ACK timestamp marks the session's device time
+baseline. Firmware ID uses the ESP-IDF app descriptor version. Duplicate START
+with the same session ID, timeout and config is idempotent; reusing that ID with
+changed parameters returns BAD_CONFIG. A new session ID while RUNNING restarts
+the session. STOP is accepted only for a matching active session ID.
+HEARTBEAT is answered with STATUS in either state. STATUS also reports the
+number of host commands dropped because the control queue was full.
 
-## Shared golden vectors
+Device state values are IDLE=0 and RUNNING=1. STATUS reason values are NONE=0,
+HOST_STOP=1, HEARTBEAT_TIMEOUT=2, WIFI_LOST=3. The watchdog is renewed only
+when processing an accepted START or a HEARTBEAT whose session ID matches the
+active session. A mismatched HEARTBEAT still receives STATUS but does not renew
+the watchdog. Other frame types, STOP, and commands discarded because the
+control queue is full never renew it. STAT/CSI/LOG are emitted only while
+RUNNING. Boot logs before START are not retained for later delivery. RX counters
+include packets before filters; session counters are reset on START. The host
+baseline is the successful ACK so CSI sequence gaps report only loss downstream
+of filtering.
 
-`protocol_golden_vectors.json` contains complete encoded frames used by both
-the pure-C host codec test and the Python codec tests. Hex strings contain no
-spaces. Tests must compare complete frames, including CRC and little-endian
-fields.
+## Runtime rules
+
+The receiver starts IDLE while Wi-Fi connects. START while disconnected returns
+NOT_READY. On accepted START, the receiver stops CSI callback admission, waits
+for in-flight callback work, drains queued slots, resets sequence, statistics,
+and clock-selection state without resetting the monotonic device clock, then
+sends START_ACK before enabling the new session. STOP or heartbeat timeout
+returns to IDLE. A new START resets a running session. Host capture duration
+starts at the matching OK ACK; reconnects use a new session ID and increment
+`session_restarts`. The receiver's host command task uses a 6144-byte stack at
+priority 4 (below Wi-Fi); both values and its USB RX buffer/poll interval are
+Kconfig settings. The 1024-byte default RX buffer and two-entry control queue
+consume several kilobytes including decoder/task scratch space.
+
+The STATUS payload grew from 15 to 19 bytes inside protocol v2. There is no
+deployed compatibility issue while v2 is still unreleased; a v2 implementation
+that expects the old fixed 15-byte payload must be updated before it interoperates
+with this revision. Protocol v1 remains rejected with a clear version error.
+
+## Golden vectors
+
+`protocol_golden_vectors.json` contains complete encoded frames used by Python
+and pure-C codec tests, including the CRC.

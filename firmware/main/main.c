@@ -46,6 +46,7 @@ void app_main(void)
     ESP_ERROR_CHECK(wifi_connection_get_gateway(&gateway));
     ESP_ERROR_CHECK(csi_capture_start(csi_queue, bssid));
     ESP_ERROR_CHECK(traffic_generator_start(&gateway));
+    telemetry_set_ready(true);
 
     // FreeRTOS tasks and the Wi-Fi driver keep the application running.
     vTaskDelete(NULL);

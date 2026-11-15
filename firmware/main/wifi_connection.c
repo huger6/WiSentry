@@ -137,3 +137,8 @@ esp_err_t wifi_connection_get_gateway(esp_ip4_addr_t *gateway)
     *gateway = s_gateway;
     return ESP_OK;
 }
+
+bool wifi_connection_is_connected(void)
+{
+    return s_wifi_events != NULL && (xEventGroupGetBits(s_wifi_events) & WIFI_CONNECTED_BIT) != 0;
+}

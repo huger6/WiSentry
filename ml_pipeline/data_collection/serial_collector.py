@@ -16,7 +16,8 @@ from datetime import datetime
 from pathlib import Path
 
 import serial
-from ml_pipeline.data_collection.protocol import FrameDecoder, csi_fields
+from ml_pipeline.data_collection.protocol import VERSION, FrameDecoder, UnsupportedProtocolVersion, csi_fields
+from ml_pipeline.data_collection.host_session import HostSession
 from ml_pipeline.dataset_status import update_dataset_status
 from ml_pipeline.preprocessing.config import DEFAULT_SEGMENT_GAP_FACTOR
 from ml_pipeline.preprocessing.sampling import (capture_segments, estimate_sampling,
@@ -67,7 +68,8 @@ def parse_args():
 
 
 def _read_firmware_config(path: Path) -> dict[str, int]:
-    keys = ('WIFI_CONNECT_TIMEOUT_MS', 'PING_INTERVAL_MS', 'PING_TIMEOUT_MS',
+    keys = ('WIFI_CONNECT_TIMEOUT_MS', 'CSI_SESSION_HEARTBEAT_TIMEOUT_MS',
+            'CSI_SESSION_MAX_CONFIG', 'PING_INTERVAL_MS', 'PING_TIMEOUT_MS',
             'PING_PAYLOAD_SIZE', 'CSI_EXPECTED_LEN', 'TELEMETRY_STATS_PERIOD_MS')
     values = {}
     for line in path.read_text(encoding='utf-8-sig').splitlines():
@@ -371,7 +373,12 @@ def main():
     events_path = output_path.with_name(f'{output_path.stem}.events.csv')
     started_at = iso_now()
     metadata = {
-        'protocol_version': 1,
+        'protocol_version': VERSION,
+        'session_id': None,
+        'firmware_id': None,
+        'start_ack': None,
+        'discarded_before_ack': 0,
+        'session_restarts': 0,
         'port': args.port,
         'subcarrier_mask': args.subcarrier_mask,
         'session': _session_context(args),
@@ -431,8 +438,11 @@ def main():
     rate_window = session_started
     window_frames = window_samples = 0
     disconnect_start = None
+    capture_start_monotonic = None
     try:
         while True:
+            if session_deadline is not None and time.monotonic() >= session_deadline:
+                break
             drain_markers()
             connection = None
             reader_thread = None
@@ -441,6 +451,7 @@ def main():
             reader_result: dict = {}
             try:
                 connection = open_serial_port(args.port)
+                connection.reset_input_buffer()
                 metadata['serial_port_opened_at'] = iso_now()
                 _write_metadata(metadata_path, metadata)
                 if disconnect_start is not None:
@@ -451,12 +462,57 @@ def main():
                     # Device counters and sequence numbers can restart after reset.
                     previous_seq = previous_counters = None
                 decoder = FrameDecoder()
+                pending_frames = []
                 reader_thread = threading.Thread(target=_reader,
                     args=(connection, chunks, reader_stop, reader_result), daemon=True)
                 reader_thread.start()
                 print(f'Connected to {args.port}.')
+                def receive_session_frame(timeout):
+                    while not pending_frames:
+                        try:
+                            chunk = chunks.get(timeout=max(.01, timeout))
+                        except queue.Empty:
+                            if reader_result.get('error'):
+                                raise reader_result['error']
+                            return None
+                        if chunk is STOP:
+                            raise reader_result.get('error') or serial.SerialException('serial reader stopped')
+                        pending_frames.extend(decoder.feed(chunk))
+                    return pending_frames.pop(0)
+
+                host_session = HostSession(
+                    connection.write, receive_session_frame,
+                    heartbeat_timeout_ms=declared['csi_session_heartbeat_timeout_ms'],
+                    start_timeout_s=declared['wifi_connect_timeout_ms'] / 1000,
+                )
+                ack = host_session.start()
+                ack_host_time = iso_now('milliseconds')
+                first_start_ack = metadata['start_ack'] is None
+                metadata.update({
+                    'session_id': host_session.session_id,
+                    'firmware_id': host_session.firmware_id,
+                    'start_ack': {'host_time': ack_host_time,
+                                  'device_timestamp_us': ack['device_timestamp_us'],
+                                  'status': ack['status']},
+                    'discarded_before_ack': metadata['discarded_before_ack'] + host_session.discarded_before_ack,
+                    'session_restarts': metadata['session_restarts'] + (0 if first_start_ack else 1),
+                })
+                _write_metadata(metadata_path, metadata)
+                if first_start_ack:
+                    metadata['start_time'] = ack_host_time
+                    _write_metadata(metadata_path, metadata)
+                # The ACK establishes a fresh sequence/counter epoch and starts planned duration.
+                previous_seq = previous_counters = None
+                last_device_timestamp = str(ack['device_timestamp_us'])
+                if first_start_ack:
+                    capture_start_monotonic = time.monotonic()
+                    session_started = capture_start_monotonic
+                    session_deadline = session_started + capture_duration if capture_duration is not None else None
+                    segment_deadline = session_started + segments[0][1] if segments else None
+                    rate_window = session_started
                 while True:
                     now = time.monotonic()
+                    host_session.heartbeat_if_due()
                     if session_deadline is not None and now >= session_deadline:
                         raise StopIteration
                     if segments and segment_index + 1 < len(segments) and now >= segment_deadline:
@@ -465,15 +521,19 @@ def main():
                         _beep()
                         events.write('segment_start', segments[segment_index][0], last_device_timestamp)
                     drain_markers()
-                    try:
-                        data = chunks.get(timeout=min(.2, max(.01, session_deadline - now)) if session_deadline else .2)
-                    except queue.Empty:
-                        if reader_result.get('error'):
-                            raise reader_result['error']
-                        continue
-                    if data is STOP:
-                        raise reader_result.get('error') or serial.SerialException('serial reader stopped')
-                    for frame in decoder.feed(data):
+                    if pending_frames:
+                        frames, pending_frames = pending_frames, []
+                    else:
+                        try:
+                            data = chunks.get(timeout=min(.2, max(.01, session_deadline - now)) if session_deadline else .2)
+                        except queue.Empty:
+                            if reader_result.get('error'):
+                                raise reader_result['error']
+                            continue
+                        if data is STOP:
+                            raise reader_result.get('error') or serial.SerialException('serial reader stopped')
+                        frames = decoder.feed(data)
+                    for frame in frames:
                         total_frames += 1
                         window_frames += 1
                         if frame.type == 'CSI':
@@ -518,6 +578,8 @@ def main():
                             previous_counters = row
                         elif frame.type == 'LOG':
                             writes.put(('LOG', frame.payload.decode('utf-8', errors='replace')))
+                        elif frame.type == 'STATUS':
+                            host_session.check_status(frame.payload)
                     now = time.monotonic()
                     if now - rate_window >= 1:
                         elapsed = now - rate_window
@@ -534,6 +596,17 @@ def main():
                     decoder.crc_errors = decoder.resyncs = 0
             except (KeyboardInterrupt, StopIteration):
                 break
+            except UnsupportedProtocolVersion as exc:
+                print(str(exc))
+                break
+            except TimeoutError as exc:
+                if metadata['start_ack'] is None:
+                    print(f'Session handshake timed out ({exc}); capture was not started.')
+                    break
+                if disconnect_start is None:
+                    disconnect_start = iso_now()
+                print(f'Session handshake timed out ({exc}); retrying in 2 seconds.')
+                time.sleep(2)
             except (serial.SerialException, OSError) as exc:
                 if disconnect_start is None:
                     disconnect_start = iso_now()
@@ -541,6 +614,11 @@ def main():
                 time.sleep(2)
             finally:
                 if connection is not None:
+                    if 'host_session' in locals() and host_session.session_id is not None:
+                        try:
+                            host_session.stop()
+                        except (serial.SerialException, OSError):
+                            pass
                     reader_stop.set()
                     try:
                         connection.close()

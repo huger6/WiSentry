@@ -3,6 +3,7 @@
 #include "tasks/telemetry.h"
 #include "traffic_generator.h"
 #include "diagnostics.h"
+#include <string.h>
 #if CONFIG_CSI_FRAME_DIAGNOSTICS
 #include <inttypes.h>
 #include <stdarg.h>
@@ -30,6 +31,14 @@ static volatile uint32_t s_hdr_null;
 static volatile uint32_t s_retry;
 static volatile uint32_t s_payload_null;
 static volatile uint32_t s_type_rejected;
+
+void diagnostics_reset_csi_histograms(void)
+{
+    memset(&s_histogram_a, 0, sizeof(s_histogram_a));
+    memset(&s_histogram_b, 0, sizeof(s_histogram_b));
+    memset(&s_histogram_c, 0, sizeof(s_histogram_c));
+    s_hdr_null = s_retry = s_payload_null = s_type_rejected = 0;
+}
 
 // telemetry_vprintf() stores the entire ESP_LOG line in this configured size.
 // Bound each emitted message, including a conservative logger-prefix budget.

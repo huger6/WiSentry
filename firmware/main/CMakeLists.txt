@@ -8,6 +8,8 @@ idf_component_register(
         "tasks/csi_capture.c"
         "tasks/telemetry.c"
         "protocol_codec.c"
+        "session_fsm.c"
+        "host_session.c"
     INCLUDE_DIRS "." "tasks"
-    REQUIRES esp_event esp_netif esp_timer esp_wifi nvs_flash lwip esp_driver_usb_serial_jtag
+    REQUIRES esp_event esp_netif esp_timer esp_wifi nvs_flash lwip esp_driver_usb_serial_jtag esp_app_format
 )

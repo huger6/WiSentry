@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "sync": [195, 90],
+  "max_payload": 1024,
+  "max_config": 64,
+  "min_heartbeat_timeout_ms": 1000,
+  "default_heartbeat_timeout_ms": 5000,
+  "host_defaults": {"start_ack_timeout_ms": 1000, "start_retry_interval_ms": 500, "heartbeat_divisor": 4},
+  "payloads": {
+    "START": ["session_id:u32", "heartbeat_timeout_ms:u16", "config_len:u8", "config:bytes[config_len]"],
+    "STOP": ["session_id:u32"],
+    "HEARTBEAT": ["session_id:u32"],
+    "START_ACK": ["session_id:u32", "status:u8", "protocol_version:u8", "firmware_id_len:u8", "device_timestamp_us:u64", "firmware_id:utf8[firmware_id_len]", "config_len:u8"],
+    "STATUS": ["state:u8", "wifi_connected:u8", "uptime_us:u64", "reason:u8", "session_id:u32", "commands_dropped:u32"]
+  },
+  "types": {"CSI": 1, "STAT": 2, "LOG": 3, "START": 4, "STOP": 5, "HEARTBEAT": 6, "START_ACK": 7, "STATUS": 8},
+  "start_status": {"OK": 0, "NOT_READY": 1, "BUSY": 2, "BAD_CONFIG": 3},
+  "device_state": {"IDLE": 0, "RUNNING": 1},
+  "status_reason": {"NONE": 0, "HOST_STOP": 1, "HEARTBEAT_TIMEOUT": 2, "WIFI_LOST": 3}
+}

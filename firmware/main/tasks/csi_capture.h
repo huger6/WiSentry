@@ -33,3 +33,8 @@ const csi_packet_t *csi_capture_packet(uint8_t slot); // Pool slot index to reso
 
 // Return a pool slot after telemetry has finished transmitting its packet.
 void csi_capture_release(uint8_t slot); // Pool slot index to return.
+
+// Session gate and reset are called by telemetry task context, never from ISR.
+void csi_capture_pause(void);
+void csi_capture_resume(void);
+void csi_capture_reset_session(void);

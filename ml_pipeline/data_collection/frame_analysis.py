@@ -9,7 +9,7 @@ import numpy as np
 
 from ml_pipeline.data_collection.csi_reader import read_csi_capture
 from ml_pipeline.preprocessing.sampling import capture_segments, timestamp_us
-from ml_pipeline.visualization.shared.analysis import detect_outlier_packets, interval_stats
+from ml_pipeline.shared.stats import detect_outlier_packets, interval_stats
 
 
 @dataclass(frozen=True)

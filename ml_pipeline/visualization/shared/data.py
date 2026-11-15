@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ml_pipeline.data_collection.csi_reader import read_csi_capture
+from ml_pipeline.shared.csi_reader import read_csi_capture
 from ml_pipeline.preprocessing.config import MOVEMENT
 from ml_pipeline.preprocessing.sampling import capture_segments, estimate_sampling, timestamp_us
 from .time_axis import marker_time_s

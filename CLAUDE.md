@@ -1,0 +1,151 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project goals and status
+
+WiSentry is a research project: **fall detection from Wi-Fi CSI (Channel State Information) captured by an ESP32-C5**. The aim is to study the problem and reach a model that performs at least reasonably well, not to ship a polished product. Reproducible datasets, documented findings and measured trade-offs matter as much as the final accuracy.
+
+| Goal | Priority | Status |
+|---|---|---|
+| Fall detection from CSI | Primary | Capture, protocol, preprocessing and visualization are done. Datasets are being collected. `ml_pipeline/training/` and `firmware/main/model/` are empty placeholders. |
+| Two-board test setup | Infrastructure | Done. A second ESP32-C5 (`firmware/emitter`) acts as a SoftAP that stands in for a real router/AP. |
+| Wake-on-motion | Secondary | Not implemented. The receiver currently pings and captures all the time at about 100 Hz. |
+| Power efficiency | Secondary | Not implemented. |
+| Mobile app to provision the receiver (send the AP's SSID and password) | Secondary | Not implemented. The receiver's credentials are compile-time Kconfig values (`CONFIG_WIFI_SSID` / `CONFIG_WIFI_PASSWORD`). Provisioning will need runtime credential storage (NVS is already initialized in `main.c`) and a transport that has not been chosen yet. |
+| Room-aware dynamic models | Secondary (new idea) | Not implemented. The user would enter a 2D room map with estimated measurements (input method TBD), and the system would pick a model trained on datasets from similar rooms. Each recorded dataset therefore needs its room data stored with it, including the 2D shape. |
+| Breathing detection after a fall | Optional, only if time allows | Not implemented. Breathing (~0.1–0.5 Hz) falls mostly below the current 0.5 Hz high-pass in `preprocessing/config.py`, so it will need its own band preset. |
+
+### Room metadata today
+
+Room metadata is limited to free-text/scalar session fields: `room`, `esp32_position`, `router_position`, `esp32_router_distance`, `person_id`, `person_position`, `activity` and `notes`. These come from `SESSION_FIELDS` in `serial_collector.py` and are written to `.meta.json`.
+
+`_session_context()` drops every `--session-file` key that is not in `SESSION_FIELDS`. A room-geometry schema or a room registry therefore needs explicit support; extra JSON keys are silently lost.
+
+## Hardware topology
+
+```
+[Emitter ESP32-C5]  SoftAP, 5 GHz only, ch 36 by default
+        ^  ICMP echo requests every PING_INTERVAL_MS (10 ms)
+        |  echo replies = QoS data frames -> CSI at about 100 Hz
+[Receiver ESP32-C5] firmware/  --USB Serial/JTAG, binary protocol v2-->  host PC (Python collector)
+```
+
+- Flash and start the emitter before the receiver. The receiver joins the emitter's SSID and channel automatically, so both must use the same SSID and password.
+- The collector holds the COM port (default `COM19`). Stop it before running `idf.py flash`.
+- The collector reads declared values (ping interval, timeouts and so on) from the tracked `firmware/sdkconfig`. That file must match what is flashed, or the declared-vs-measured warnings in the metadata are wrong.
+
+## Commands
+
+All commands are PowerShell, run from the repository root unless noted otherwise. The Python venv is `.venv` (Python 3.14). There is no linter or formatter configuration.
+
+```powershell
+# Python setup (pytest is used for the tests but is not listed in requirements.txt)
+python -m venv .venv; .\.venv\Scripts\Activate.ps1
+python -m pip install -r ml_pipeline\requirements.txt pytest
+
+# Tests (run from the repo root: they import ml_pipeline.* and read protocol_spec.json and the firmware sources)
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m pytest tests/test_protocol.py
+.\.venv\Scripts\python.exe -m pytest tests/test_protocol.py::test_decoder_resynchronizes_after_corruption
+```
+
+The 5 C tests in `tests/test_protocol.py` compile `firmware/main/protocol_codec.c` and `session_fsm.c` into a shared library and call them with ctypes. They are skipped unless `clang`, `gcc` or `mingw32-gcc` is on PATH, or `WISENTRY_C_COMPILER` points to a compiler.
+
+### Firmware
+
+**AI agents (Claude Code or any other) must not compile the firmware or run any ESP-IDF command** (`idf.py` in any form: build, flash, monitor, menuconfig, set-target, clean, fullclean, and so on). The user builds and flashes the firmware. After editing firmware code, stop and ask the user to build, flash and test it. Then work from the output or logs they report back. Running the Python test suite is still allowed, even though its C tests compile `protocol_codec.c` and `session_fsm.c` with a host compiler, because that does not touch ESP-IDF. The commands below are listed for reference only.
+
+ESP-IDF v6.1 is installed at `C:\esp\v6.1\esp-idf`, as configured in `.vscode/settings.json`. The ESP-IDF environment must be active for `idf.py`.
+
+```powershell
+cd firmware            # receiver; use firmware\emitter for the emitter
+idf.py set-target esp32c5   # first time only, or after switching chips
+idf.py build
+idf.py flash monitor   # Ctrl+] exits the monitor
+idf.py menuconfig      # receiver: "CSI capture configuration"; emitter: "CSI emitter configuration"
+```
+
+### Data pipeline
+
+```powershell
+python -m ml_pipeline.data_collection.serial_collector --port COM19 --label fall_forward [--duration 60 --start-delay 5 --segment-plan plan.csv --session-file room.json --form]
+python -m ml_pipeline.preprocessing.pipeline [--regenerate y]
+python -m ml_pipeline.visualization.generate [path\to.csv] [--regenerate y] [--subcarriers variance --count 4]
+python -m ml_pipeline.data_collection.analyze_frames <capture.csv> --log <capture.log> [--stats <capture.stats.csv>]
+python -m ml_pipeline.preprocessing.sampling <capture.csv>        # sampling-rate / jitter / gap report
+python ml_pipeline\preprocessing\check_csv.py <capture.csv> [--remove-anomalies]
+.\clear_generation.ps1 [N] [-WhatIf]   # delete the latest N capture generations and everything derived from them
+```
+
+Labels must come from `dataset/labels.md`, which defines discrete events (`fall_*`, `sit_abrupt`, ...) and continuous states (`empty_room`, `walking`, ...). During capture, the global hotkey (F9 by default) writes event markers to `<capture>.events.csv`. `map_buds.ahk` maps the play/pause button on earbuds to F9.
+
+## Architecture
+
+### Receiver firmware (`firmware/main`)
+
+`app_main` creates a queue of **pool slot indices**, not packets, and then starts the services in order: telemetry (USB) → Wi-Fi → CSI capture → traffic generator.
+
+- **`tasks/csi_capture.c`**: the Wi-Fi CSI callback, which runs about 100 times per second in driver context and must stay cheap: no logging, no locks, no copies through the queue. It applies its steps in this order:
+  1. emitter BSSID filter
+  2. 802.11 type/subtype filter (`csi_frame_filter.h`; default `0x28` QoS data, which drops beacons)
+  3. length filter
+  4. optional own-MAC filter
+  5. **sequence assignment**
+  6. timestamp handling: during the first accepted intervals it measures jitter on both `esp_timer` and the RX hardware clock, then uses whichever is steadier
+  7. copy into a static pool slot (`CONFIG_CSI_POOL_SLOTS`), then enqueue the slot index
+
+  The filters run before step 5 on purpose, so rejected frames do not show up as false sequence gaps or distort the clock comparison.
+- **`tasks/telemetry.c`**: the single consumer task. It drains slots, encodes CSI/STAT/LOG frames and writes them to USB Serial/JTAG. It also emits STAT every `TELEMETRY_STATS_PERIOD_MS` and redirects ESP-IDF logging into LOG frames. It owns session state, applying host commands through `session_fsm.c`.
+- **`host_session.c`**: reads USB RX, decodes host commands (START/STOP/HEARTBEAT) and hands them to telemetry through a small control queue.
+- **`session_fsm.c`**: a **pure** IDLE/RUNNING transition function with no hidden state, so it can be unit-tested from Python. CSI, STAT and LOG are only emitted while RUNNING. A heartbeat timeout or Wi-Fi loss returns the device to IDLE.
+- **`protocol_codec.c`**: a pure-C frame codec and stream decoder (CRC-32, bounded resync), also tested from Python.
+- **`traffic_generator.c`**: pings the gateway (the emitter) every `PING_INTERVAL_MS`. The replies are the CSI source.
+- **`diagnostics.c`**: assembles the 14 STAT counters. It also holds optional frame histograms (`CONFIG_CSI_FRAME_DIAGNOSTICS`), which are compiled out by default.
+
+Firmware style: static RAM, no heap in hot paths, and a trailing `//` comment on almost every variable and field declaration. Follow that style when editing.
+
+### Wire protocol (v2): one spec, three implementations
+
+`protocol_spec.json` is the **source of truth**. Python (`ml_pipeline/data_collection/protocol.py`) loads it at import time. The tests check that the constants in `firmware/main/protocol_codec.h` match the spec. `docs/protocol_golden_vectors.json` holds complete encoded frames that both the Python and the C codecs must reproduce exactly.
+
+A protocol change must update all of these together:
+
+- `protocol_spec.json`
+- `protocol_codec.h` and `protocol_codec.c`
+- `protocol.py`
+- `docs/protocol.md`
+- the golden vectors
+
+Read `docs/protocol.md` for the session semantics: START idempotency, which commands renew the watchdog, and STATUS counters.
+
+### Host pipeline (`ml_pipeline/`)
+
+- **`data_collection/serial_collector.py`** has three stages:
+  1. a reader thread that pulls serial chunks
+  2. `FrameDecoder` on the main loop, with `HostSession` handling the START → START_ACK handshake, periodic HEARTBEAT and STOP
+  3. a disk-writer thread
+
+  When the port disappears, the collector records the gap, reconnects and starts a **new session ID** without truncating the files. It writes:
+  - `dataset/raw/<label>/test<gen>_<ts>.csv`, with rows `CSI,timestamp_us,channel,<interleaved int8 IQ...>`
+  - `<capture>.events.csv` next to the capture
+  - `.stats.csv`, `.log` and `.meta.json` under `dataset/raw/<label>/logs/<stem>/`
+
+  The generation counter is kept in `generation.txt`.
+- **`preprocessing/pipeline.py`**: `shared/csi_reader` (keeps the dominant IQ width and fails if there is no unique dominant width) → IQ → amplitude → drop all-null subcarriers → Hampel → causal Butterworth band-pass. The pass band is 0.5–20 Hz. The filter's sampling rate is **estimated per capture** from the device timestamps by `sampling.py`, not taken from config. Output goes to `dataset/processed/<label>/`, plus a report in `docs/generated/processed/`. Processed CSVs **renumber the kept subcarriers from 0**, so subcarrier IDs there are not raw CSI bin numbers. PCA exists (`fit_projector`), but the CLI never fits it.
+- **`visualization/`**: six plots per capture (time_series, csi_overview, heatmap, psd, spectrogram, motion_energy), written to `docs/generated/figures/<plot>/<label>/`. Event markers are overlaid from `.events.csv`.
+- **`dataset_status.py`**: rebuilds `dataset/status.md` after collection, preprocessing and visualization. Do not hand-edit that file or the processed CSVs; regenerate them instead.
+- **Import boundary, enforced by `tests/test_shared_boundaries.py`**: `data_collection` and `visualization` must not import each other. Shared code goes in `ml_pipeline/shared/`. `data_collection/csi_reader.py` is a compatibility re-export of `shared/csi_reader.py`.
+
+### Health checks when reading captures
+
+- `rx` counts every driver callback before any filter, so `rx - ping_ok` stays around 0.9/s because of beacons.
+- The post-filter check is `queued - ping_ok`, which should be close to 0.
+- `tx_drops` combines dropped CSI, STAT and LOG frames.
+- `docs/firmware-validation.md` lists the hardware measurements that are still pending: USB TX mode comparison, pool sizing and clock selection.
+
+## Conventions
+
+- Docs, code and `dataset/status.md` are written in English.
+- Commits follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `wip:`). `main` is the PR base.
+- Captured data under `dataset/raw` and `dataset/processed` is committed in some commits and cleared in others, for example after corrupted captures. `clear_generation.ps1` is the supported way to remove captures.

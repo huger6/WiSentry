@@ -19,6 +19,11 @@ START_STATUS = _SPEC["start_status"]
 DEVICE_STATE = _SPEC["device_state"]
 STATUS_REASON = _SPEC["status_reason"]
 HOST_DEFAULTS = _SPEC["host_defaults"]
+_STATUS_FORMATS = {"u8": "B", "u16": "H", "u32": "I", "u64": "Q"}
+STATUS_FORMAT = "<" + "".join(
+    _STATUS_FORMATS[field.rsplit(":", 1)[1]] for field in _SPEC["payloads"]["STATUS"]
+)
+STATUS_PAYLOAD_SIZE = struct.calcsize(STATUS_FORMAT)
 
 
 @dataclass(frozen=True)
@@ -39,6 +44,8 @@ class FrameDecoder:
         self.max_payload = max_payload
         self.buffer = bytearray()
         self.corrupt_frames = self.crc_errors = self.resyncs = 0
+        self.version_errors = 0
+        self.frames_by_type: dict[str, int] = {}
 
     def feed(self, data: bytes) -> list[Frame]:
         result: list[Frame] = []
@@ -53,7 +60,8 @@ class FrameDecoder:
                 start = self.buffer.find(SYNC)
                 if start < 0:
                     keep = 1 if self.buffer.endswith(SYNC[:1]) else 0
-                    if self.buffer:
+                    # A lone first sync byte is kept, not discarded: only count real loss.
+                    if len(self.buffer) > keep:
                         self.resyncs += 1
                     self.buffer[:] = self.buffer[-1:] if keep else b""
                     break
@@ -75,12 +83,15 @@ class FrameDecoder:
                 if version != VERSION:
                     del self.buffer[:size]
                     self.corrupt_frames += 1
+                    self.version_errors += 1
                     raise UnsupportedProtocolVersion(
                         f"Firmware protocol v{version} detected; reflash the device with protocol v{VERSION}."
                     )
                 if kind not in TYPES:
                     self.corrupt_frames += 1; self.resyncs += 1; del self.buffer[0]; continue
-                result.append(Frame(TYPES[kind], bytes(self.buffer[6:size - 4])))
+                frame_type = TYPES[kind]
+                result.append(Frame(frame_type, bytes(self.buffer[6:size - 4])))
+                self.frames_by_type[frame_type] = self.frames_by_type.get(frame_type, 0) + 1
                 del self.buffer[:size]
         return result
 
@@ -131,22 +142,25 @@ def decode_start_ack(payload: bytes) -> dict:
 
 
 def encode_status(state: int, wifi_connected: bool, uptime_us: int, reason: int,
-                  session_id: int, commands_dropped: int) -> bytes:
+                  session_id: int, rx_bytes: int, frames_ok: int, crc_errors: int,
+                  version_errors: int, cmd_dropped: int, ack_send_fail: int) -> bytes:
     if state not in DEVICE_STATE.values() or (state == DEVICE_STATE["IDLE"] and session_id != 0):
         raise ValueError("invalid STATUS state/session ID")
-    return struct.pack("<BBQBII", state, int(wifi_connected), uptime_us, reason,
-                       session_id, commands_dropped)
+    return struct.pack(STATUS_FORMAT, state, int(wifi_connected), uptime_us, reason, session_id,
+                       rx_bytes, frames_ok, crc_errors, version_errors, cmd_dropped, ack_send_fail)
 
 
 def decode_status(payload: bytes) -> dict:
-    if len(payload) != 19:
+    if len(payload) != STATUS_PAYLOAD_SIZE:
         raise ValueError("invalid STATUS payload")
-    state, wifi, uptime, reason, session_id, dropped = struct.unpack("<BBQBII", payload)
+    state, wifi, uptime, reason, session_id, rx_bytes, frames_ok, crc_errors, version_errors, cmd_dropped, ack_send_fail = struct.unpack(STATUS_FORMAT, payload)
     if (state not in DEVICE_STATE.values() or wifi not in (0, 1) or
             (state == DEVICE_STATE["IDLE"] and session_id != 0)):
         raise ValueError("invalid STATUS fields")
     return {"state": state, "wifi_connected": bool(wifi), "uptime_us": uptime,
-            "reason": reason, "session_id": session_id, "commands_dropped": dropped}
+            "reason": reason, "session_id": session_id, "rx_bytes": rx_bytes,
+            "frames_ok": frames_ok, "crc_errors": crc_errors, "version_errors": version_errors,
+            "cmd_dropped": cmd_dropped, "ack_send_fail": ack_send_fail}
 
 
 def csi_fields(payload: bytes) -> tuple[int, int, int, int, bytes]:

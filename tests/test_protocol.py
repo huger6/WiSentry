@@ -1,5 +1,6 @@
 import json
 import ctypes
+import os
 import shutil
 import subprocess
 import tempfile
@@ -7,11 +8,19 @@ from pathlib import Path
 
 import pytest
 
-from ml_pipeline.data_collection.protocol import (FrameDecoder, TYPES, TYPE_IDS,
+from ml_pipeline.data_collection.protocol import (FrameDecoder, STATUS_PAYLOAD_SIZE, TYPES, TYPE_IDS,
     UnsupportedProtocolVersion, encode_frame, encode_status, decode_status)
 
 VECTORS = json.loads((Path(__file__).resolve().parents[1] / 'docs' / 'protocol_golden_vectors.json').read_text())['vectors']
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _c_compiler():
+    requested = os.environ.get('WISENTRY_C_COMPILER')
+    if requested:
+        return shutil.which(requested) or (requested if Path(requested).is_file() else None)
+    return next((shutil.which(name) for name in ('clang', 'gcc', 'mingw32-gcc')
+                 if shutil.which(name)), None)
 
 
 @pytest.mark.parametrize('vector', VECTORS, ids=lambda v: v['name'])
@@ -42,8 +51,9 @@ def test_v2_frame_types_roundtrip_fragmented_and_spec_matches_header():
     for name, value in TYPE_IDS.items():
         assert f'PROTOCOL_{name} = {value}' in header
     assert spec['version'] == 2 and len(TYPES) == 8
-    assert spec['payloads']['STATUS'][-2:] == ['session_id:u32', 'commands_dropped:u32']
-    assert 'PROTOCOL_STATUS_PAYLOAD_SIZE = 19' in header
+    assert spec['payloads']['STATUS'][-6:] == ['rx_bytes:u32', 'frames_ok:u32', 'crc_errors:u32',
+                                               'version_errors:u32', 'cmd_dropped:u32', 'ack_send_fail:u32']
+    assert f'PROTOCOL_STATUS_PAYLOAD_SIZE = {STATUS_PAYLOAD_SIZE}' in header
     for kind in TYPE_IDS.values():
         encoded = encode_frame(kind, b'v2')
         decoder = FrameDecoder()
@@ -72,6 +82,10 @@ def test_decoder_distinguishes_crc_valid_legacy_version_from_corruption():
     unknown = encode_frame('LOG', b'unknown', version=3)
     with pytest.raises(UnsupportedProtocolVersion, match='protocol v3'):
         FrameDecoder().feed(unknown)
+    version_decoder = FrameDecoder()
+    with pytest.raises(UnsupportedProtocolVersion):
+        version_decoder.feed(unknown)
+    assert version_decoder.version_errors == 1
     broken = bytearray(encode_frame('LOG', b'ok'))
     broken[-1] ^= 1
     assert decoder.feed(bytes(broken)) == []
@@ -79,9 +93,9 @@ def test_decoder_distinguishes_crc_valid_legacy_version_from_corruption():
 
 
 def test_c_session_fsm_transitions_are_pure_and_cover_events():
-    compiler = shutil.which('clang')
+    compiler = _c_compiler()
     if not compiler:
-        pytest.skip('clang is unavailable; C FSM remains independently compilable')
+        pytest.skip('no C compiler: set WISENTRY_C_COMPILER or provide clang, gcc, or mingw32-gcc in PATH')
     with tempfile.TemporaryDirectory() as directory:
         library = Path(directory) / ('fsm.dll' if __import__('os').name == 'nt' else 'fsm.so')
         subprocess.run([compiler, '-shared', '-o', str(library),
@@ -111,9 +125,9 @@ def test_c_session_fsm_transitions_are_pure_and_cover_events():
 
 
 def test_simulated_watchdog_renews_only_for_accepted_session_commands():
-    compiler = shutil.which('clang')
+    compiler = _c_compiler()
     if not compiler:
-        pytest.skip('clang is unavailable; C FSM remains independently compilable')
+        pytest.skip('no C compiler: set WISENTRY_C_COMPILER or provide clang, gcc, or mingw32-gcc in PATH')
     with tempfile.TemporaryDirectory() as directory:
         library = Path(directory) / ('fsm.dll' if __import__('os').name == 'nt' else 'fsm.so')
         subprocess.run([compiler, '-shared', '-o', str(library),
@@ -151,9 +165,9 @@ def test_simulated_watchdog_renews_only_for_accepted_session_commands():
 
 
 def test_pure_c_codec_matches_shared_golden_vectors():
-    compiler = shutil.which('clang')
+    compiler = _c_compiler()
     if not compiler:
-        pytest.skip('clang is unavailable; C codec remains independently compilable')
+        pytest.skip('no C compiler: set WISENTRY_C_COMPILER or provide clang, gcc, or mingw32-gcc in PATH')
     with tempfile.TemporaryDirectory() as directory:
         library = Path(directory) / ('codec.dll' if __import__('os').name == 'nt' else 'codec.so')
         subprocess.run([compiler, '-shared', '-o', str(library),
@@ -174,9 +188,9 @@ def test_pure_c_codec_matches_shared_golden_vectors():
 
 
 def test_pure_c_stream_decoder_is_incremental_bounded_and_reports_version_errors():
-    compiler = shutil.which('clang')
+    compiler = _c_compiler()
     if not compiler:
-        pytest.skip('clang is unavailable; C stream decoder remains independently compilable')
+        pytest.skip('no C compiler: set WISENTRY_C_COMPILER or provide clang, gcc, or mingw32-gcc in PATH')
     with tempfile.TemporaryDirectory() as directory:
         library = Path(directory) / ('decoder.dll' if __import__('os').name == 'nt' else 'decoder.so')
         subprocess.run([compiler, '-shared', '-o', str(library),
@@ -184,7 +198,8 @@ def test_pure_c_stream_decoder_is_incremental_bounded_and_reports_version_errors
                         '-I', str(ROOT / 'firmware/main')], check=True)
         codec = ctypes.CDLL(str(library))
         class Decoder(ctypes.Structure):
-            _fields_ = [('bytes', ctypes.c_uint8 * 1034), ('used', ctypes.c_size_t)]
+            _fields_ = [('bytes', ctypes.c_uint8 * 1034), ('used', ctypes.c_size_t),
+                        ('crc_errors', ctypes.c_uint32), ('version_errors', ctypes.c_uint32)]
         class Frame(ctypes.Structure):
             _fields_ = [('type', ctypes.c_uint8), ('length', ctypes.c_uint16),
                         ('payload', ctypes.c_uint8 * 1024)]
@@ -199,24 +214,28 @@ def test_pure_c_stream_decoder_is_incremental_bounded_and_reports_version_errors
         def collect(frame, _context):
             received.append((frame.contents.type, bytes(frame.contents.payload[:frame.contents.length])))
         callback = callback_type(collect)
-        valid = bytes.fromhex(VECTORS[-1]['frame'])
-        broken = bytearray(valid); broken[-1] ^= 0x01
+        shared_frames = [v for v in VECTORS if v['type'] in ('START', 'HEARTBEAT')]
+        valid = b''.join(bytes.fromhex(v['frame']) for v in shared_frames)
+        expected = [(TYPE_IDS[v['type']], bytes.fromhex(v['payload'])) for v in shared_frames]
+        broken = bytearray(encode_frame('LOG', b'bad')); broken[-1] ^= 0x01
         stream = b'noise' + bytes(broken) + valid
         for byte in stream:
             one = ctypes.create_string_buffer(bytes([byte]))
             codec.protocol_decoder_feed(ctypes.byref(decoder), one, 1, callback, None)
             assert decoder.used <= 1034
-        assert received == [(TYPE_IDS[VECTORS[-1]['type']], bytes.fromhex(VECTORS[-1]['payload']))]
+        assert received == expected
+        assert decoder.crc_errors == 1
         legacy = encode_frame('LOG', b'v1', version=1)
         packet = ctypes.create_string_buffer(legacy)
         result = codec.protocol_decoder_feed(ctypes.byref(decoder), packet, len(legacy), callback, None)
         assert result == 2  # PROTOCOL_DECODE_UNSUPPORTED_VERSION
+        assert decoder.version_errors == 1
 
 
 def test_c_status_codec_roundtrips_session_and_dropped_command_fields():
-    compiler = shutil.which('clang')
+    compiler = _c_compiler()
     if not compiler:
-        pytest.skip('clang is unavailable; C codec remains independently compilable')
+        pytest.skip('no C compiler: set WISENTRY_C_COMPILER or provide clang, gcc, or mingw32-gcc in PATH')
     with tempfile.TemporaryDirectory() as directory:
         library = Path(directory) / ('status.dll' if __import__('os').name == 'nt' else 'status.so')
         subprocess.run([compiler, '-shared', '-o', str(library),
@@ -226,21 +245,44 @@ def test_c_status_codec_roundtrips_session_and_dropped_command_fields():
         class Status(ctypes.Structure):
             _fields_ = [('state', ctypes.c_uint8), ('wifi_connected', ctypes.c_uint8),
                         ('uptime_us', ctypes.c_uint64), ('reason', ctypes.c_uint8),
-                        ('session_id', ctypes.c_uint32), ('commands_dropped', ctypes.c_uint32)]
+                        ('session_id', ctypes.c_uint32), ('rx_bytes', ctypes.c_uint32),
+                        ('frames_ok', ctypes.c_uint32), ('crc_errors', ctypes.c_uint32),
+                        ('version_errors', ctypes.c_uint32), ('cmd_dropped', ctypes.c_uint32),
+                        ('ack_send_fail', ctypes.c_uint32)]
         codec.protocol_status_encode.argtypes = [ctypes.POINTER(Status), ctypes.c_void_p, ctypes.c_size_t]
         codec.protocol_status_encode.restype = ctypes.c_size_t
         codec.protocol_status_decode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(Status)]
         codec.protocol_status_decode.restype = ctypes.c_bool
-        value = Status(1, 1, 0x0102030405060708, 2, 0x12345678, 9)
-        expected = encode_status(1, True, value.uptime_us, 2, value.session_id, value.commands_dropped)
-        payload = ctypes.create_string_buffer(19)
-        assert codec.protocol_status_encode(ctypes.byref(value), payload, 19) == 19
+        value = Status(1, 1, 0x0102030405060708, 2, 0x12345678, 100, 7, 2, 1, 3, 4)
+        expected = encode_status(1, True, value.uptime_us, 2, value.session_id, value.rx_bytes,
+                                 value.frames_ok, value.crc_errors, value.version_errors,
+                                 value.cmd_dropped, value.ack_send_fail)
+        payload = ctypes.create_string_buffer(STATUS_PAYLOAD_SIZE)
+        assert codec.protocol_status_encode(ctypes.byref(value), payload, STATUS_PAYLOAD_SIZE) == STATUS_PAYLOAD_SIZE
         assert payload.raw == expected
         decoded = Status()
-        assert codec.protocol_status_decode(payload, 19, ctypes.byref(decoded))
+        assert codec.protocol_status_decode(payload, STATUS_PAYLOAD_SIZE, ctypes.byref(decoded))
         assert (decoded.state, decoded.wifi_connected, decoded.uptime_us, decoded.reason,
-                decoded.session_id, decoded.commands_dropped) == (
-                    1, 1, value.uptime_us, 2, value.session_id, value.commands_dropped)
+                decoded.session_id, decoded.rx_bytes, decoded.frames_ok, decoded.crc_errors,
+                decoded.version_errors, decoded.cmd_dropped, decoded.ack_send_fail) == (
+                    1, 1, value.uptime_us, 2, value.session_id, value.rx_bytes, value.frames_ok,
+                    value.crc_errors, value.version_errors, value.cmd_dropped, value.ack_send_fail)
         assert decode_status(payload.raw) == {
             'state': 1, 'wifi_connected': True, 'uptime_us': value.uptime_us, 'reason': 2,
-            'session_id': value.session_id, 'commands_dropped': value.commands_dropped}
+            'session_id': value.session_id, 'rx_bytes': value.rx_bytes, 'frames_ok': value.frames_ok,
+            'crc_errors': value.crc_errors, 'version_errors': value.version_errors,
+            'cmd_dropped': value.cmd_dropped, 'ack_send_fail': value.ack_send_fail}
+
+
+def test_resyncs_count_only_discarded_bytes():
+    """Regression: every frame's first sync byte was counted as a resync."""
+    from ml_pipeline.data_collection.protocol import FrameDecoder, encode_frame
+    stream = b''.join(encode_frame('LOG', bytes([65 + i])) for i in range(50))
+
+    clean = FrameDecoder()
+    assert len(clean.feed(stream)) == 50
+    assert clean.resyncs == 0
+
+    noisy = FrameDecoder()
+    assert len(noisy.feed(b'boot text' + stream[:11] + b'xy' + stream[11:])) == 50
+    assert noisy.resyncs == len(b'boot text') + len(b'xy')  # One per discarded byte.

@@ -61,6 +61,8 @@ def parse_args():
     parser.add_argument('--hotkey', default='F9', help='Global function key for event markers (default: F9).')
     parser.add_argument('--segment-plan', type=Path, help='CSV with name,duration columns for sequential segments.')
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--raw-dump', type=Path,
+                        help='Optional file for the exact bytes read from the serial port (no dataset default).')
     parser.add_argument('--firmware-config', type=Path, help='sdkconfig path (default: firmware/sdkconfig).')
     parser.add_argument('--session-file', type=Path, help='JSON with room, positions, and distances.')
     parser.add_argument('--subcarrier-mask', help='Optional mask identifier or description for metadata.')
@@ -261,12 +263,76 @@ def _write_metadata(path: Path, value: dict) -> None:
     temporary.replace(path)
 
 
-def _reader(connection, chunks: queue.Queue, stop: threading.Event, result: dict) -> None:
+class _ReadDiagnostics:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.rx_bytes = 0
+        self.last_bytes = bytearray()
+
+    def record(self, data: bytes) -> None:
+        with self._lock:
+            self.rx_bytes += len(data)
+            self.last_bytes.extend(data)
+            del self.last_bytes[:-32]
+
+    def snapshot(self) -> tuple[int, bytes]:
+        with self._lock:
+            return self.rx_bytes, bytes(self.last_bytes)
+
+
+def _format_handshake_timeout(exc: TimeoutError, decoder: FrameDecoder,
+                              read_diagnostics: _ReadDiagnostics,
+                              host_session: HostSession) -> str:
+    frames = ', '.join(f'{kind}={count}' for kind, count in sorted(decoder.frames_by_type.items())) or 'none'
+    rx_bytes, raw_tail = read_diagnostics.snapshot()
+    tail = raw_tail.hex(' ') or 'none'
+    return (f'{exc}; received_bytes={rx_bytes}; frames=[{frames}]; '
+            f'crc_errors={decoder.crc_errors}; version_errors={decoder.version_errors}; '
+            f'discarded_before_ack={host_session.discarded_before_ack}; last32_hex={tail}')
+
+
+def _record_status_frame(frame, metadata: dict) -> None:
+    if frame.type != 'STATUS':
+        return
+    metadata['status_count'] += 1
+    try:
+        metadata['last_status'] = HostSession.status(frame.payload)
+    except ValueError:
+        metadata['last_status'] = {'invalid_payload_hex': frame.payload.hex()}
+
+
+def _receive_session_frame(chunks: queue.Queue, decoder: FrameDecoder, pending_frames: list,
+                           reader_result: dict, metadata: dict, timeout: float):
+    """Return the next decoded frame for the handshake, or None when no bytes arrive in time.
+
+    Every chunk taken from the queue must be fed to the decoder: a chunk may hold
+    only part of a frame, and dropping it loses the bytes for good.
+    """
+    while not pending_frames:
+        try:
+            chunk = chunks.get(timeout=max(.01, timeout))
+        except queue.Empty:
+            if reader_result.get('error'):
+                raise reader_result['error']
+            return None
+        if chunk is STOP:
+            raise reader_result.get('error') or serial.SerialException('serial reader stopped')
+        pending_frames.extend(decoder.feed(chunk))
+    frame = pending_frames.pop(0)
+    _record_status_frame(frame, metadata)
+    return frame
+
+
+def _reader(connection, chunks: queue.Queue, stop: threading.Event, result: dict,
+            diagnostics: _ReadDiagnostics, raw_dump=None) -> None:
     """Dedicated serial reader; data is handed off in chunks for decode and disk work."""
     try:
         while not stop.is_set():
             data = connection.read(64 * 1024)
             if data:
+                diagnostics.record(data)
+                if raw_dump is not None:
+                    raw_dump.write(data)
                 chunks.put(data)
     except Exception as exc:
         # Closing the port from the main thread can interrupt an in-flight read.
@@ -379,6 +445,8 @@ def main():
         'start_ack': None,
         'discarded_before_ack': 0,
         'session_restarts': 0,
+        'status_count': 0,
+        'last_status': None,
         'port': args.port,
         'subcarrier_mask': args.subcarrier_mask,
         'session': _session_context(args),
@@ -439,6 +507,7 @@ def main():
     window_frames = window_samples = 0
     disconnect_start = None
     capture_start_monotonic = None
+    raw_dump = args.raw_dump.open('wb') if args.raw_dump else None
     try:
         while True:
             if session_deadline is not None and time.monotonic() >= session_deadline:
@@ -449,6 +518,7 @@ def main():
             reader_stop = threading.Event()
             chunks: queue.Queue = queue.Queue(maxsize=128)
             reader_result: dict = {}
+            read_diagnostics = _ReadDiagnostics()
             try:
                 connection = open_serial_port(args.port)
                 connection.reset_input_buffer()
@@ -464,28 +534,23 @@ def main():
                 decoder = FrameDecoder()
                 pending_frames = []
                 reader_thread = threading.Thread(target=_reader,
-                    args=(connection, chunks, reader_stop, reader_result), daemon=True)
+                    args=(connection, chunks, reader_stop, reader_result, read_diagnostics, raw_dump), daemon=True)
                 reader_thread.start()
                 print(f'Connected to {args.port}.')
                 def receive_session_frame(timeout):
-                    while not pending_frames:
-                        try:
-                            chunk = chunks.get(timeout=max(.01, timeout))
-                        except queue.Empty:
-                            if reader_result.get('error'):
-                                raise reader_result['error']
-                            return None
-                        if chunk is STOP:
-                            raise reader_result.get('error') or serial.SerialException('serial reader stopped')
-                        pending_frames.extend(decoder.feed(chunk))
-                    return pending_frames.pop(0)
+                    return _receive_session_frame(chunks, decoder, pending_frames,
+                                                  reader_result, metadata, timeout)
 
                 host_session = HostSession(
                     connection.write, receive_session_frame,
                     heartbeat_timeout_ms=declared['csi_session_heartbeat_timeout_ms'],
                     start_timeout_s=declared['wifi_connect_timeout_ms'] / 1000,
                 )
-                ack = host_session.start()
+                try:
+                    ack = host_session.start()
+                except TimeoutError as exc:
+                    raise TimeoutError(_format_handshake_timeout(
+                        exc, decoder, read_diagnostics, host_session)) from exc
                 ack_host_time = iso_now('milliseconds')
                 first_start_ack = metadata['start_ack'] is None
                 metadata.update({
@@ -579,6 +644,7 @@ def main():
                         elif frame.type == 'LOG':
                             writes.put(('LOG', frame.payload.decode('utf-8', errors='replace')))
                         elif frame.type == 'STATUS':
+                            _record_status_frame(frame, metadata)
                             host_session.check_status(frame.payload)
                     now = time.monotonic()
                     if now - rate_window >= 1:
@@ -630,6 +696,8 @@ def main():
         hotkey.stop()
         drain_markers()
         events.close()
+        if raw_dump is not None:
+            raw_dump.close()
         if disconnect_start is not None:
             metadata['disconnect_gaps'].append({'start': disconnect_start, 'end': None})
         writes.put(STOP)
@@ -667,6 +735,8 @@ def main():
             'frames': total_frames,
             'crc_errors': crc_errors,
             'resyncs': resyncs,
+            'status_count': metadata['status_count'],
+            'last_status': metadata['last_status'],
             'sequence_gaps': sequence_gaps,
             'timestamp_jumps': timestamp_jumps,
             'segment': segment_meta,

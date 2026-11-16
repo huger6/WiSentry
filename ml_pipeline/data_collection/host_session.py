@@ -36,10 +36,14 @@ class HostSession:
         payload = encode_start(sid, self.heartbeat_timeout_ms, config)
         deadline = self.clock() + self.start_timeout_s
         next_send = 0.0
+        probe_sent = False
         while self.clock() < deadline:
             now = self.clock()
             if now >= next_send:
                 self.send(encode_frame("START", payload))
+                if not probe_sent:
+                    self.send(encode_frame("HEARTBEAT", encode_session_id(0)))
+                    probe_sent = True
                 next_send = now + self.retry_interval_s
             frame = self.receive(min(self.ack_timeout_s, max(0.0, deadline - self.clock())))
             if frame is None:

@@ -29,15 +29,25 @@ typedef enum { PROTOCOL_STATE_IDLE = 0, PROTOCOL_STATE_RUNNING = 1 } protocol_st
 typedef enum { PROTOCOL_REASON_NONE = 0, PROTOCOL_REASON_HOST_STOP = 1,
                PROTOCOL_REASON_HEARTBEAT_TIMEOUT = 2, PROTOCOL_REASON_WIFI_LOST = 3 } protocol_status_reason_t;
 
-enum { PROTOCOL_STATUS_PAYLOAD_SIZE = 19 };
+enum { PROTOCOL_STATUS_PAYLOAD_SIZE = 39 };
 typedef struct {
     uint8_t state;
     uint8_t wifi_connected;
     uint64_t uptime_us;
     uint8_t reason;
     uint32_t session_id;
-    uint32_t commands_dropped;
+    uint32_t rx_bytes;
+    uint32_t frames_ok;
+    uint32_t crc_errors;
+    uint32_t version_errors;
+    uint32_t cmd_dropped;
+    uint32_t ack_send_fail;
 } protocol_status_t;
+
+typedef struct {
+    uint32_t crc_errors;
+    uint32_t version_errors;
+} protocol_decoder_stats_t;
 
 size_t protocol_status_encode(const protocol_status_t *status, uint8_t *payload, size_t capacity);
 bool protocol_status_decode(const uint8_t *payload, size_t length, protocol_status_t *status);
@@ -45,10 +55,15 @@ bool protocol_status_decode(const uint8_t *payload, size_t length, protocol_stat
 typedef enum { PROTOCOL_DECODE_OK = 0, PROTOCOL_DECODE_BAD_CRC = 1,
                PROTOCOL_DECODE_UNSUPPORTED_VERSION = 2, PROTOCOL_DECODE_BAD_LENGTH = 3 } protocol_decode_result_t;
 typedef struct { uint8_t type; uint16_t length; uint8_t payload[PROTOCOL_MAX_PAYLOAD]; } protocol_frame_t;
-typedef struct { uint8_t bytes[PROTOCOL_MAX_PAYLOAD + PROTOCOL_FRAME_OVERHEAD]; size_t used; } protocol_decoder_t;
+typedef struct {
+    uint8_t bytes[PROTOCOL_MAX_PAYLOAD + PROTOCOL_FRAME_OVERHEAD];
+    size_t used;
+    protocol_decoder_stats_t stats;
+} protocol_decoder_t;
 typedef void (*protocol_frame_callback_t)(const protocol_frame_t *frame, void *context);
 
 void protocol_decoder_init(protocol_decoder_t *decoder);
+void protocol_counter_add_sat(uint32_t *counter, uint32_t amount);
 protocol_decode_result_t protocol_decoder_feed(protocol_decoder_t *decoder, const uint8_t *data,
     size_t length, protocol_frame_callback_t callback, void *context);
 

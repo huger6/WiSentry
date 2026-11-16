@@ -9,18 +9,21 @@
 #include <string.h>
 
 static QueueHandle_t s_commands;
-static portMUX_TYPE s_drop_mux = portMUX_INITIALIZER_UNLOCKED;
-static uint32_t s_dropped_commands;
+static portMUX_TYPE s_diagnostics_mux = portMUX_INITIALIZER_UNLOCKED;
+static host_session_diagnostics_t s_diagnostics;
 
 static void dispatch_frame(const protocol_frame_t *frame, void *context)
 {
     QueueHandle_t queue = context;
     telemetry_control_t command = { .type = frame->type, .length = frame->length };
     if (frame->length) memcpy(command.payload, frame->payload, frame->length);
+    portENTER_CRITICAL(&s_diagnostics_mux);
+    protocol_counter_add_sat(&s_diagnostics.frames_ok, 1);
+    portEXIT_CRITICAL(&s_diagnostics_mux);
     if (xQueueSend(queue, &command, 0) != pdTRUE) {
-        portENTER_CRITICAL(&s_drop_mux);
-        ++s_dropped_commands;
-        portEXIT_CRITICAL(&s_drop_mux);
+        portENTER_CRITICAL(&s_diagnostics_mux);
+        protocol_counter_add_sat(&s_diagnostics.cmd_dropped, 1);
+        portEXIT_CRITICAL(&s_diagnostics_mux);
     }
 }
 
@@ -32,7 +35,17 @@ static void host_session_task(void *argument)
     uint8_t bytes[CONFIG_CSI_SESSION_USB_RX_BUFFER_SIZE];
     for (;;) {
         int count = usb_serial_jtag_read_bytes((char *)bytes, sizeof(bytes), pdMS_TO_TICKS(CONFIG_CSI_SESSION_POLL_INTERVAL_MS));
-        if (count > 0) (void)protocol_decoder_feed(&decoder, bytes, (size_t)count, dispatch_frame, queue);
+        if (count > 0) {
+            protocol_decoder_stats_t before = decoder.stats;
+            portENTER_CRITICAL(&s_diagnostics_mux);
+            protocol_counter_add_sat(&s_diagnostics.rx_bytes, (uint32_t)count);
+            portEXIT_CRITICAL(&s_diagnostics_mux);
+            (void)protocol_decoder_feed(&decoder, bytes, (size_t)count, dispatch_frame, queue);
+            portENTER_CRITICAL(&s_diagnostics_mux);
+            protocol_counter_add_sat(&s_diagnostics.crc_errors, decoder.stats.crc_errors - before.crc_errors);
+            protocol_counter_add_sat(&s_diagnostics.version_errors, decoder.stats.version_errors - before.version_errors);
+            portEXIT_CRITICAL(&s_diagnostics_mux);
+        }
     }
 }
 
@@ -45,11 +58,11 @@ void host_session_start(QueueHandle_t command_queue)
     configASSERT(result == pdPASS);
 }
 
-uint32_t host_session_dropped_commands(void)
+host_session_diagnostics_t host_session_get_diagnostics(void)
 {
-    uint32_t value;
-    portENTER_CRITICAL(&s_drop_mux);
-    value = s_dropped_commands;
-    portEXIT_CRITICAL(&s_drop_mux);
+    host_session_diagnostics_t value;
+    portENTER_CRITICAL(&s_diagnostics_mux);
+    value = s_diagnostics;
+    portEXIT_CRITICAL(&s_diagnostics_mux);
     return value;
 }

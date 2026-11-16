@@ -13,6 +13,12 @@ uint32_t protocol_crc32(const uint8_t *data, size_t length)
     return crc ^ UINT32_C(0xFFFFFFFF);
 }
 
+void protocol_counter_add_sat(uint32_t *counter, uint32_t amount)
+{
+    if (counter == NULL) return;
+    *counter = UINT32_MAX - *counter < amount ? UINT32_MAX : *counter + amount;
+}
+
 // Add sync, version, type, length, payload, and little-endian CRC fields.
 size_t protocol_encode(protocol_type_t type, const uint8_t *payload, uint16_t length,
                        uint8_t *out, size_t capacity)
@@ -56,7 +62,12 @@ size_t protocol_status_encode(const protocol_status_t *status, uint8_t *payload,
     write_le(payload + 2, status->uptime_us, 8);
     payload[10] = status->reason;
     write_le(payload + 11, status->session_id, 4);
-    write_le(payload + 15, status->commands_dropped, 4);
+    write_le(payload + 15, status->rx_bytes, 4);
+    write_le(payload + 19, status->frames_ok, 4);
+    write_le(payload + 23, status->crc_errors, 4);
+    write_le(payload + 27, status->version_errors, 4);
+    write_le(payload + 31, status->cmd_dropped, 4);
+    write_le(payload + 35, status->ack_send_fail, 4);
     return PROTOCOL_STATUS_PAYLOAD_SIZE;
 }
 
@@ -72,14 +83,22 @@ bool protocol_status_decode(const uint8_t *payload, size_t length, protocol_stat
         .uptime_us = read_le(payload + 2, 8),
         .reason = payload[10],
         .session_id = (uint32_t)read_le(payload + 11, 4),
-        .commands_dropped = (uint32_t)read_le(payload + 15, 4),
+        .rx_bytes = (uint32_t)read_le(payload + 15, 4),
+        .frames_ok = (uint32_t)read_le(payload + 19, 4),
+        .crc_errors = (uint32_t)read_le(payload + 23, 4),
+        .version_errors = (uint32_t)read_le(payload + 27, 4),
+        .cmd_dropped = (uint32_t)read_le(payload + 31, 4),
+        .ack_send_fail = (uint32_t)read_le(payload + 35, 4),
     };
     return true;
 }
 
 void protocol_decoder_init(protocol_decoder_t *decoder)
 {
-    if (decoder != NULL) decoder->used = 0;
+    if (decoder != NULL) {
+        decoder->used = 0;
+        decoder->stats = (protocol_decoder_stats_t){0};
+    }
 }
 
 protocol_decode_result_t protocol_decoder_feed(protocol_decoder_t *decoder, const uint8_t *data,
@@ -120,10 +139,14 @@ protocol_decode_result_t protocol_decoder_feed(protocol_decoder_t *decoder, cons
             uint32_t actual = protocol_crc32(decoder->bytes + 2, (size_t)payload_len + 4);
             if (expected != actual) {
                 memmove(decoder->bytes, decoder->bytes + 1, --decoder->used);
+                protocol_counter_add_sat(&decoder->stats.crc_errors, 1);
                 result = PROTOCOL_DECODE_BAD_CRC;
                 continue;
             }
-            if (decoder->bytes[2] != PROTOCOL_VERSION) result = PROTOCOL_DECODE_UNSUPPORTED_VERSION;
+            if (decoder->bytes[2] != PROTOCOL_VERSION) {
+                protocol_counter_add_sat(&decoder->stats.version_errors, 1);
+                result = PROTOCOL_DECODE_UNSUPPORTED_VERSION;
+            }
             else if (decoder->bytes[3] < PROTOCOL_CSI || decoder->bytes[3] > PROTOCOL_STATUS) result = PROTOCOL_DECODE_BAD_LENGTH;
             else if (callback != NULL) {
                 protocol_frame_t frame = { .type = decoder->bytes[3], .length = payload_len };

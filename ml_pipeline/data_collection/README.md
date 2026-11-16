@@ -22,6 +22,9 @@ Options:
 - `--port`: ESP32 COM port; defaults to `COM19`.
 - `--label`: required trial directory name.
 - `--output`: explicit CSV path; generated automatically when omitted.
+- `--raw-dump FILE`: optional binary file containing every byte read from the
+  serial port. It is disabled by default and uses only the path you provide;
+  it does not default to `dataset/`.
 - `--firmware-config PATH`: firmware `sdkconfig` to read declared values from;
   defaults to `firmware/sdkconfig` in this project. Firmware settings are no
   longer duplicated as capture command options.
@@ -51,7 +54,8 @@ created in the dedicated
 contains the `.stats.csv`, `.log`, and `.meta.json` files for the capture. The
 counter is updated in `generation.txt`. An adjacent `<capture>.events.csv`
 stores host time, the latest CSI device timestamp, and markers/segment changes.
-Metadata includes session fields, declared firmware configuration, measured CSI
+Metadata includes session fields, the count and last decoded STATUS payload,
+declared firmware configuration, measured CSI
 sampling rate, STAT-derived ping replies per second, dominant observed CSI
 length, and start/end channel and RSSI summaries. A warning is recorded and
 printed when comparable declared and measured values differ by over 5%.

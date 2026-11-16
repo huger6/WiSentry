@@ -38,6 +38,7 @@ static uint64_t s_last_heartbeat_us;
 static uint8_t s_session_config[CONFIG_CSI_SESSION_MAX_CONFIG ? CONFIG_CSI_SESSION_MAX_CONFIG : 1];
 static uint8_t s_session_config_len;
 static uint8_t s_pending_reason;
+static uint32_t s_ack_send_fail;
 
 #define STATUS_REASON_NONE PROTOCOL_REASON_NONE
 #define STATUS_REASON_HOST_STOP PROTOCOL_REASON_HOST_STOP
@@ -62,14 +63,15 @@ bool telemetry_send_control(uint8_t type, const uint8_t *payload, uint16_t lengt
 static bool send_frame(protocol_type_t type, const uint8_t *payload, uint16_t len,
                        TickType_t timeout_ticks)
 {
+    // Encoded frame buffer, guarded by s_tx_mutex. It is static because LOG frames
+    // are sent from telemetry_vprintf on the stack of whichever task logged; a
+    // 1 KB local here overflowed the telemetry task stack (protocol v2 panic).
+    static uint8_t s_frame[PROTOCOL_FRAME_OVERHEAD + PROTOCOL_MAX_PAYLOAD];
     bool session_frame = type == PROTOCOL_CSI || type == PROTOCOL_STAT || type == PROTOCOL_LOG;
     uint32_t epoch = s_session_epoch;
     if (session_frame && !s_session_running)
         return false;
-    uint8_t frame[PROTOCOL_FRAME_OVERHEAD + PROTOCOL_MAX_PAYLOAD];           // Encoded frame buffer.
-    size_t size = protocol_encode(type, payload, len, frame, sizeof(frame)); // Encoded size.
-    if (!size || s_tx_mutex == NULL ||
-        xSemaphoreTake(s_tx_mutex, timeout_ticks) != pdTRUE)
+    if (s_tx_mutex == NULL || xSemaphoreTake(s_tx_mutex, timeout_ticks) != pdTRUE)
     {
         ++s_tx_drops;
         return false;
@@ -79,6 +81,14 @@ static bool send_frame(protocol_type_t type, const uint8_t *payload, uint16_t le
         xSemaphoreGive(s_tx_mutex);
         return false;
     }
+    size_t size = protocol_encode(type, payload, len, s_frame, sizeof(s_frame)); // Encoded size.
+    if (!size)
+    {
+        ++s_tx_drops;
+        xSemaphoreGive(s_tx_mutex);
+        return false;
+    }
+    const uint8_t *frame = s_frame;
     size_t offset = 0;
     while (offset < size)
     {
@@ -111,13 +121,19 @@ static uint16_t get_u16(const uint8_t *p) { return (uint16_t)p[0] | ((uint16_t)p
 
 static void send_status(uint8_t reason)
 {
+    host_session_diagnostics_t counters = host_session_get_diagnostics();
     protocol_status_t status = {
         .state = s_session_running ? PROTOCOL_STATE_RUNNING : PROTOCOL_STATE_IDLE,
         .wifi_connected = wifi_connection_is_connected() ? 1 : 0,
         .uptime_us = (uint64_t)esp_timer_get_time(),
         .reason = reason,
         .session_id = s_session_running ? s_session_id : 0,
-        .commands_dropped = host_session_dropped_commands(),
+        .rx_bytes = counters.rx_bytes,
+        .frames_ok = counters.frames_ok,
+        .crc_errors = counters.crc_errors,
+        .version_errors = counters.version_errors,
+        .cmd_dropped = counters.cmd_dropped,
+        .ack_send_fail = s_ack_send_fail,
     };
     uint8_t payload[PROTOCOL_STATUS_PAYLOAD_SIZE];
     size_t size = protocol_status_encode(&status, payload, sizeof(payload));
@@ -139,7 +155,11 @@ static void send_start_ack(uint32_t session_id, uint8_t status, uint8_t config_l
     put_u64(payload + 7, (uint64_t)esp_timer_get_time());
     memcpy(payload + 15, firmware_id, firmware_len);
     payload[15 + firmware_len] = config_len;
-    (void)telemetry_send_control(PROTOCOL_START_ACK, payload, (uint16_t)(16 + firmware_len));
+    for (unsigned attempt = 0; attempt < 2; ++attempt) {
+        if (telemetry_send_control(PROTOCOL_START_ACK, payload, (uint16_t)(16 + firmware_len)))
+            return;
+        protocol_counter_add_sat(&s_ack_send_fail, 1);
+    }
 }
 
 static void stop_session(struct telemetry_context *ctx, uint8_t reason)
@@ -280,9 +300,9 @@ static void telemetry_task(void *arg)
     uint8_t slot;                                                                    // CSI pool slot received from the queue.
     uint8_t payload[PROTOCOL_MAX_PAYLOAD];                                           // Reused payload buffer for all frame types.
     int64_t next = esp_timer_get_time() + (int64_t)TELEMETRY_STATS_PERIOD_MS * 1000; // Next STAT time.
+    static telemetry_control_t command; // ~1 KB; static to keep it off the task stack (single telemetry task).
     for (;;)
     {
-        telemetry_control_t command;
         if (s_command_queue && xQueueReceive(s_command_queue, &command, 0) == pdTRUE)
             handle_control(ctx, &command);
         TickType_t wait = pdMS_TO_TICKS(10); // Keep the task responsive to STAT deadlines.

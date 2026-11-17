@@ -8,6 +8,30 @@ Host-side training and evaluation of the fall detector. The models are:
 
 Every model uses the same cache, windows, splits and event-level evaluation, so results compare like for like.
 
+## Quick start: train the model
+
+> **One command trains the model:**
+>
+> ```powershell
+> python -m ml_pipeline.training.train --model cnn_gru
+> ```
+>
+> It builds or refreshes the dataset cache, runs cross-validation, trains the final model, saves it to `models/runs/<run_id>/` and writes the report to `docs/generated/training/<run_id>.md`.
+
+**Recommended:** train the baseline first, then the network, and compare them in one table:
+
+```powershell
+python -m ml_pipeline.training.train --model baseline
+python -m ml_pipeline.training.train --model cnn_gru
+python -m ml_pipeline.training.evaluate summary      # docs/generated/training/summary.md
+```
+
+Before training you need:
+- the training dependencies installed (see [Install](#install));
+- captures in `dataset/raw/<label>/`, with falls marked with F9.
+
+`python -m ml_pipeline.training.dataset build` is optional: it shows the dataset summary (captures per label, marker offsets, excluded captures) before you train.
+
 ## Install
 
 Training needs PyTorch and scikit-learn on top of the capture requirements. PyTorch with CUDA comes from the PyTorch package index; PyPI only has CPU builds for Windows.

@@ -4,6 +4,26 @@ Project for capturing, processing, and analyzing Wi-Fi CSI signals with an
 ESP32-C5. The firmware collects CSI data and sends it over UART; the Python
 tools capture, process, and visualize that data.
 
+## Train the fall detector
+
+> **One command trains the model** (from the project root, once captures are in
+> `dataset/raw/<label>/`):
+>
+> ```powershell
+> python -m ml_pipeline.training.train --model cnn_gru
+> ```
+
+To compare it with the feature baseline:
+
+```powershell
+python -m ml_pipeline.training.train --model baseline
+python -m ml_pipeline.training.train --model cnn_gru
+python -m ml_pipeline.training.evaluate summary
+```
+
+Setup, options and outputs are in the
+[training README](./ml_pipeline/training/README.md#quick-start-train-the-model).
+
 ## Modules
 
 - [ESP-IDF firmware](./firmware/README.md): C application for the ESP32-C5,

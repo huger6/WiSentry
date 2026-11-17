@@ -8,12 +8,12 @@ WiSentry is a research project: **fall detection from Wi-Fi CSI (Channel State I
 
 | Goal | Priority | Status |
 |---|---|---|
-| Fall detection from CSI | Primary | Capture, protocol, preprocessing and visualization are done. Datasets are being collected. `ml_pipeline/training/` and `firmware/main/model/` are empty placeholders. |
+| Fall detection from CSI | Primary | Capture, protocol, preprocessing and visualization are done. The training stack in `ml_pipeline/training/` (feature baseline, CnnGru, optional CnnTcn, event-level evaluation, model registry) is implemented, but no valid training data exists yet: `dataset/raw` was cleared after the beacon bug. On-device inference (`firmware/main/model/`) is an empty placeholder. |
 | Two-board test setup | Infrastructure | Done. A second ESP32-C5 (`firmware/emitter`) acts as a SoftAP that stands in for a real router/AP. |
 | Wake-on-motion | Secondary | Not implemented. The receiver currently pings and captures all the time at about 100 Hz. |
 | Power efficiency | Secondary | Not implemented. |
 | Mobile app to provision the receiver (send the AP's SSID and password) | Secondary | Not implemented. The receiver's credentials are compile-time Kconfig values (`CONFIG_WIFI_SSID` / `CONFIG_WIFI_PASSWORD`). Provisioning will need runtime credential storage (NVS is already initialized in `main.c`) and a transport that has not been chosen yet. |
-| Room-aware dynamic models | Secondary (new idea) | Not implemented. The user would enter a 2D room map with estimated measurements (input method TBD), and the system would pick a model trained on datasets from similar rooms. Each recorded dataset therefore needs its room data stored with it, including the 2D shape. |
+| Room-aware dynamic models | Secondary (new idea) | Not implemented. The user would enter a 2D room map with estimated measurements (input method TBD), and the system would pick a model trained on datasets from similar rooms. Each recorded dataset therefore needs its room data stored with it, including the 2D shape. Already in place: model cards record each run's training rooms and people, `models/registry/` holds promoted models, `train --split room` measures how well models generalize across rooms, and `--init-from <run> --freeze-front --rooms R` fine-tunes a model for one room. |
 | Breathing detection after a fall | Optional, only if time allows | Not implemented. Breathing (~0.1–0.5 Hz) falls mostly below the current 0.5 Hz high-pass in `preprocessing/config.py`, so it will need its own band preset. |
 
 ### Room metadata today
@@ -21,6 +21,8 @@ WiSentry is a research project: **fall detection from Wi-Fi CSI (Channel State I
 Room metadata is limited to free-text/scalar session fields: `room`, `esp32_position`, `router_position`, `esp32_router_distance`, `person_id`, `person_position`, `activity` and `notes`. These come from `SESSION_FIELDS` in `serial_collector.py` and are written to `.meta.json`.
 
 `_session_context()` drops every `--session-file` key that is not in `SESSION_FIELDS`. A room-geometry schema or a room registry therefore needs explicit support; extra JSON keys are silently lost.
+
+`.meta.json` files under `dataset/raw/` are tracked in git, through a `.gitignore` exception. Room and person splits read `room` and `person_id` from them.
 
 ## Hardware topology
 
@@ -44,13 +46,20 @@ All commands are PowerShell, run from the repository root unless noted otherwise
 python -m venv .venv; .\.venv\Scripts\Activate.ps1
 python -m pip install -r ml_pipeline\requirements.txt pytest
 
+# Training dependencies (torch with CUDA comes from the PyTorch package index)
+python -m pip install torch --index-url https://download.pytorch.org/whl/cu130
+python -m pip install -r ml_pipeline\requirements-training.txt
+
 # Tests (run from the repo root: they import ml_pipeline.* and read protocol_spec.json and the firmware sources)
 .\.venv\Scripts\python.exe -m pytest
 .\.venv\Scripts\python.exe -m pytest tests/test_protocol.py
 .\.venv\Scripts\python.exe -m pytest tests/test_protocol.py::test_decoder_resynchronizes_after_corruption
 ```
 
-The 5 C tests in `tests/test_protocol.py` compile `firmware/main/protocol_codec.c` and `session_fsm.c` into a shared library and call them with ctypes. They are skipped unless `clang`, `gcc` or `mingw32-gcc` is on PATH, or `WISENTRY_C_COMPILER` points to a compiler.
+Some tests skip themselves:
+- The 5 C tests in `tests/test_protocol.py` compile `firmware/main/protocol_codec.c` and `session_fsm.c` into a shared library and call them with ctypes. They are skipped unless `clang`, `gcc` or `mingw32-gcc` is on PATH, or `WISENTRY_C_COMPILER` points to a compiler.
+- `tests/test_training_models.py` needs `torch` and `tests/test_training_baseline.py` needs `sklearn`. Each skips when its package is missing.
+- `tests/conftest.py` provides synthetic in-memory datasets (`small_dataset`, `make_dataset`) for the training tests.
 
 ### Firmware
 
@@ -76,6 +85,17 @@ python -m ml_pipeline.data_collection.analyze_frames <capture.csv> --log <captur
 python -m ml_pipeline.preprocessing.sampling <capture.csv>        # sampling-rate / jitter / gap report
 python ml_pipeline\preprocessing\check_csv.py <capture.csv> [--remove-anomalies]
 .\clear_generation.ps1 [N] [-WhatIf]   # delete the latest N capture generations and everything derived from them
+```
+
+### Training
+
+```powershell
+python -m ml_pipeline.training.dataset build [--band movement|wideband] [--normalization none|trailing_rms]
+python -m ml_pipeline.training.train --model {baseline,cnn_gru,cnn_tcn} --split {capture,room,person,self} [--seeds 0 1 2] [--gate] [--window-s 4]
+python -m ml_pipeline.training.train --init-from <run_id> --freeze-front --rooms <room>   # room fine-tuning
+python -m ml_pipeline.training.evaluate replay <run_id> <raw capture.csv>     # probability/alarm plot
+python -m ml_pipeline.training.evaluate summary                               # docs/generated/training/summary.md
+python -m ml_pipeline.training.registry {list,promote <run_id> --name X}
 ```
 
 Labels must come from `dataset/labels.md`, which defines discrete events (`fall_*`, `sit_abrupt`, ...) and continuous states (`empty_room`, `walking`, ...). During capture, the global hotkey (F9 by default) writes event markers to `<capture>.events.csv`. `map_buds.ahk` maps the play/pause button on earbuds to F9.
@@ -135,7 +155,26 @@ Read `docs/protocol.md` for the session semantics: START idempotency, which comm
 - **`preprocessing/pipeline.py`**: `shared/csi_reader` (keeps the dominant IQ width and fails if there is no unique dominant width) → IQ → amplitude → drop all-null subcarriers → Hampel → causal Butterworth band-pass. The pass band is 0.5–20 Hz. The filter's sampling rate is **estimated per capture** from the device timestamps by `sampling.py`, not taken from config. Output goes to `dataset/processed/<label>/`, plus a report in `docs/generated/processed/`. Processed CSVs **renumber the kept subcarriers from 0**, so subcarrier IDs there are not raw CSI bin numbers. PCA exists (`fit_projector`), but the CLI never fits it.
 - **`visualization/`**: six plots per capture (time_series, csi_overview, heatmap, psd, spectrogram, motion_energy), written to `docs/generated/figures/<plot>/<label>/`. Event markers are overlaid from `.events.csv`.
 - **`dataset_status.py`**: rebuilds `dataset/status.md` after collection, preprocessing and visualization. Do not hand-edit that file or the processed CSVs; regenerate them instead.
-- **Import boundary, enforced by `tests/test_shared_boundaries.py`**: `data_collection` and `visualization` must not import each other. Shared code goes in `ml_pipeline/shared/`. `data_collection/csi_reader.py` is a compatibility re-export of `shared/csi_reader.py`.
+- **`training/`** has its own detail in [ml_pipeline/training/README.md](ml_pipeline/training/README.md). The points that span several files:
+  - **Inputs.** It does not use `dataset/processed`. `dataset.py` re-reads the raw CSVs with `read_csi_capture(drop_null=False)` and applies one **global subcarrier mask**, the intersection across all captures. It keeps **every** timestamp segment, interpolates onto a uniform 100 Hz grid, then applies the existing `preprocessing/filters` Hampel filter and causal band-pass.
+  - **Cache.**
+    - Parsed CSVs go to `dataset/cache/parsed/`.
+    - Processed captures go to `dataset/cache/<config>-<mask>/`.
+    - Entries are keyed on fingerprints of the CSV, the `.events.csv` and the `.meta.json`, plus `labels.md`. Exclusions are cached too.
+  - **Labels** (`labels.py`).
+    - Every `fall_*` event is positive, including `fall_recovered`. Stillness after a fall only sets severity to `no_recovery` and never suppresses an alarm.
+    - Each F9 marker is aligned to the motion-energy peak in [marker − 3 s, marker + 2 s].
+  - **Windows** are (capture, input start) index pairs: 4 s core plus an 11-sample margin, with the hop a multiple of the model stride (4).
+  - **Streaming.** `models.py` uses unpadded causal convolutions, so `stream_logits` computes convolution features once per segment and re-runs only the GRU per hop. A test checks this against windowed inference. Keep that property if the front end changes: no padding, and stride-aligned hop and margin.
+  - **Splits** (`splits.py`) never put one capture in both training and test.
+  - **Evaluation** (`evaluate.py`) works on events: votes plus a refractory period, then fall recall, false alarms per hour on state captures, latency and severity.
+  - **Runs.** Each run goes to `models/runs/<run_id>/` (gitignored), with a model card and a report in `docs/generated/training/`. `registry promote` copies a run to `models/registry/`, which is committed.
+- **`shared/signal.py`**: the vectorized trailing variance, used by the visualization motion-energy plot and by training (gate, severity, marker alignment).
+- **Import boundary, enforced by `tests/test_shared_boundaries.py`**:
+  - `data_collection` and `visualization` must not import each other.
+  - `training` may import only `shared` and `preprocessing`, and nothing may import `training`.
+  - Shared code goes in `ml_pipeline/shared/`.
+  - `data_collection/csi_reader.py` is a compatibility re-export of `shared/csi_reader.py`.
 
 ### Health checks when reading captures
 

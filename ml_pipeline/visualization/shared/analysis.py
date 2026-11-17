@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import signal
 
+from ml_pipeline.shared.signal import trailing_variance
 from ml_pipeline.shared.stats import (
     _apply_robust_scale, _median_and_scale, detect_outlier_packets, interval_stats,
     robust_zscore,
@@ -17,12 +18,8 @@ def median_psd(matrix: np.ndarray, fs: float, nperseg: int) -> tuple[np.ndarray,
 
 
 def rolling_variance(matrix: np.ndarray, window: int) -> np.ndarray:
-    x = np.asarray(matrix, dtype=float)
-    window = max(1, int(window))
-    result = np.zeros(x.shape[0])
-    for end in range(x.shape[0]):
-        result[end] = float(np.mean(np.var(x[max(0, end-window+1):end+1], axis=0)))
-    return result
+    """Trailing subcarrier-mean variance; shares the vectorized training implementation."""
+    return trailing_variance(matrix, window)
 
 
 def spike_times(t: np.ndarray, x: np.ndarray, k: float = 8.0, min_gap_s: float = 0.3) -> tuple[np.ndarray, np.ndarray]:

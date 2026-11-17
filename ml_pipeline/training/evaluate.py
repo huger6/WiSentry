@@ -1,0 +1,549 @@
+"""Event-level evaluation, post-processing, reports, and the replay/summary CLI.
+
+Window probabilities -> alarms (votes + refractory period) -> matched against the
+aligned fall events -> recall, false alarms per hour, latency and severity.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+from ml_pipeline.shared.signal import trailing_variance
+
+from .config import REPORT_DIR, PostprocessConfig
+from .dataset import CaptureData, Dataset, WindowIndex
+
+
+# --------------------------------------------------------------------------------------
+# Window-level metric
+# --------------------------------------------------------------------------------------
+
+def average_precision(labels: np.ndarray, scores: np.ndarray) -> float | None:
+    """Area under the precision-recall curve (step interpolation, as scikit-learn)."""
+    y = np.asarray(labels, dtype=bool)
+    if not y.any():
+        return None
+
+    # Rank by score; precision at every rank where a positive appears, then average.
+    order = np.argsort(-np.asarray(scores, dtype=float), kind="mergesort")
+    hits = y[order]
+    precision = np.cumsum(hits) / np.arange(1, hits.size + 1)
+
+    return float(precision[hits].sum() / hits.sum())
+
+
+# --------------------------------------------------------------------------------------
+# Post-processing: probabilities -> alarms
+# --------------------------------------------------------------------------------------
+
+def capture_alarms(windows: WindowIndex, probs: np.ndarray, threshold: float,
+                   cfg: PostprocessConfig) -> dict[int, np.ndarray]:
+    """Alarm times (device µs) per capture.
+
+    An alarm needs ``votes_needed`` of the last ``votes_window`` hops above
+    ``threshold``; after an alarm, no new one for ``refractory_s``. Votes never span a
+    segment gap.
+    """
+    alarms: dict[int, np.ndarray] = {}
+
+    for c in np.unique(windows.capture):
+        rows = np.flatnonzero(windows.capture == c)
+        rows = rows[np.argsort(windows.end_time_us[rows], kind="mergesort")]
+
+        times: list[float] = []
+        last = -np.inf          # Refractory state carries across segments of one capture.
+
+        for s in np.unique(windows.segment[rows]):
+            seg = rows[windows.segment[rows] == s]
+            above = (probs[seg] >= threshold).astype(int)
+
+            # votes[i] = number of hops above threshold among the last `votes_window`.
+            votes = np.convolve(above, np.ones(cfg.votes_window, dtype=int))[:above.size]
+
+            for i in np.flatnonzero(votes >= cfg.votes_needed):
+                t = float(windows.end_time_us[seg[i]])
+                if t - last >= cfg.refractory_s * 1e6:
+                    times.append(t)
+                    last = t
+
+        alarms[int(c)] = np.asarray(times)
+
+    return alarms
+
+
+def match_capture(alarm_times: np.ndarray, capture: CaptureData, window_s: float,
+                  cfg: PostprocessConfig) -> tuple[list[tuple[str, float | None, float | None]], np.ndarray]:
+    """Match alarms to fall events.
+
+    Returns ``([(label, latency_s, alarm_us), ...], false_alarm_times)``; latency and
+    alarm are None for a missed fall. Each alarm matches at most one fall.
+    """
+    used = np.zeros(alarm_times.size, dtype=bool)
+    results = []
+
+    falls = sorted((e for e in capture.events if e.is_fall), key=lambda e: e.time_us)
+    for event in falls:
+        # An alarm counts if it fires between just before the event and shortly
+        # after the last window that still contains it.
+        lo = event.time_us - cfg.match_before_s * 1e6
+        hi = event.time_us + (window_s + cfg.match_after_s) * 1e6
+
+        candidates = np.flatnonzero(~used & (alarm_times >= lo) & (alarm_times <= hi))
+        if candidates.size:
+            used[candidates[0]] = True
+            alarm = float(alarm_times[candidates[0]])
+            results.append((event.label, (alarm - event.time_us) / 1e6, alarm))
+        else:
+            results.append((event.label, None, None))
+
+    return results, alarm_times[~used]
+
+
+# --------------------------------------------------------------------------------------
+# Severity (stillness after a detected fall)
+# --------------------------------------------------------------------------------------
+
+def _index_of(capture: CaptureData, time_us: float) -> int | None:
+    """Signal index of a device time, or None if it falls in a gap."""
+    period = 1e6 / capture.fs
+
+    for (a, b), t0 in zip(capture.seg_bounds, capture.seg_t0_us):
+        if t0 <= time_us <= t0 + (b - a - 1) * period:
+            return int(a + round((time_us - t0) / period))
+
+    return None
+
+
+def severity(capture: CaptureData, alarm_us: float, stillness: float | None, cfg: PostprocessConfig) -> str:
+    """'no_recovery' when motion stays below the stillness threshold after the alarm.
+
+    Never suppresses an alarm; it only labels how serious it looks.
+    """
+    index = _index_of(capture, alarm_us)
+    if stillness is None or index is None:
+        return "unknown"
+
+    # Look at up to severity_window_s after the alarm, within the same segment.
+    segment = int(np.searchsorted(capture.seg_bounds[:, 0], index, side="right") - 1)
+    end = min(int(capture.seg_bounds[segment, 1]), index + int(round(cfg.severity_window_s * capture.fs)))
+    if end - index < cfg.severity_min_s * capture.fs:
+        return "unknown"            # Capture ends too soon after the alarm.
+
+    energy = trailing_variance(capture.signal[index:end].astype(np.float32), round(cfg.gate_window_s * capture.fs))
+
+    return "no_recovery" if float(np.median(energy)) <= stillness else "recovered"
+
+
+# --------------------------------------------------------------------------------------
+# Threshold selection (validation captures only)
+# --------------------------------------------------------------------------------------
+
+def event_recall(dataset: Dataset, windows: WindowIndex, probs: np.ndarray, threshold: float,
+                 cfg: PostprocessConfig, window_s: float) -> float | None:
+    alarms = capture_alarms(windows, probs, threshold, cfg)
+    hits = total = 0
+
+    for c, times in alarms.items():
+        matches, _ = match_capture(times, dataset.captures[c], window_s, cfg)
+        for _, latency, _ in matches:
+            total += 1
+            hits += latency is not None
+
+    return hits / total if total else None
+
+
+def choose_threshold(dataset: Dataset, windows: WindowIndex, probs: np.ndarray,
+                     cfg: PostprocessConfig, window_s: float) -> float:
+    """Highest threshold whose event recall on validation captures reaches the target.
+
+    Falls back to 0.5 without validation falls, or to the best-recall threshold if
+    the target is never reached.
+    """
+    has_falls = any(e.is_fall for c in np.unique(windows.capture) for e in dataset.captures[c].events)
+    if not len(windows) or not has_falls:
+        return 0.5
+
+    # Candidates: quantiles of the validation scores, tried from high to low.
+    grid = np.unique(np.concatenate([np.quantile(probs, np.linspace(0, 1, 201)), [0.5]]))
+    grid = grid[(grid > 0) & (grid < 1)][::-1]
+
+    best, best_recall = 0.5, -1.0
+    for threshold in grid:
+        recall = event_recall(dataset, windows, probs, float(threshold), cfg, window_s) or 0.0
+        if recall >= cfg.target_recall:
+            return float(threshold)
+        if recall > best_recall:
+            best, best_recall = float(threshold), recall
+
+    return best
+
+
+# --------------------------------------------------------------------------------------
+# Metrics
+# --------------------------------------------------------------------------------------
+
+def evaluate(dataset: Dataset, windows: WindowIndex, probs: np.ndarray, threshold: float,
+             cfg: PostprocessConfig, window_s: float, stillness: float | None = None) -> dict:
+    """Event-level and window-level metrics for the captures present in ``windows``."""
+    alarms = capture_alarms(windows, probs, threshold, cfg)
+
+    per_label: dict[str, list[int]] = {}        # Fall label -> [detected, total].
+    latencies: list[float] = []
+    severities: dict[str, Counter] = {}
+    false_alarms: Counter[str] = Counter()      # Capture label -> false alarms.
+    event_counts: Counter[str] = Counter()      # Non-fall event label -> occurrences.
+    state_hours = 0.0
+    state_fa = 0
+
+    for c, times in alarms.items():
+        capture = dataset.captures[c]
+        matches, false_times = match_capture(times, capture, window_s, cfg)
+
+        # Detected and missed falls.
+        for label, latency, alarm in matches:
+            stats = per_label.setdefault(label, [0, 0])
+            stats[1] += 1
+            if latency is not None:
+                stats[0] += 1
+                latencies.append(latency)
+                severities.setdefault(label, Counter())[severity(capture, alarm, stillness, cfg)] += 1
+
+        # False alarms; the per-hour rate only uses continuous-state captures.
+        false_alarms[capture.label] += int(false_times.size)
+        if capture.kind == "state":
+            state_hours += capture.duration_s / 3600
+            state_fa += int(false_times.size)
+
+        for event in capture.events:
+            if not event.is_fall:
+                event_counts[event.label] += 1
+
+    detected = sum(v[0] for v in per_label.values())
+    total = sum(v[1] for v in per_label.values())
+
+    # Window-level metrics on labeled windows (ignored windows excluded).
+    labeled = windows.label != -1
+    y = windows.label[labeled] == 1
+    predicted = probs[labeled] >= threshold
+    tp = int(np.sum(predicted & y))
+    fp = int(np.sum(predicted & ~y))
+    fn = int(np.sum(~predicted & y))
+
+    latency = None
+    if latencies:
+        latency = {"median": float(np.median(latencies)), "mean": float(np.mean(latencies))}
+
+    return {
+        "threshold": threshold,
+        "fall_events": total,
+        "fall_detected": detected,
+        "fall_recall": detected / total if total else None,
+        "recall_per_label": {k: {"detected": v[0], "total": v[1]} for k, v in sorted(per_label.items())},
+        "latency_s": latency,
+        "false_alarms_by_label": dict(sorted(false_alarms.items())),
+        "false_alarms_total": int(sum(false_alarms.values())),
+        "state_hours": state_hours,
+        "false_alarms_per_hour": state_fa / state_hours if state_hours else None,
+        "false_alarms_per_event": {label: false_alarms.get(label, 0) / n
+                                   for label, n in sorted(event_counts.items())},
+        "severity": {k: dict(v) for k, v in sorted(severities.items())},
+        "window_ap": average_precision(y, probs[labeled]),
+        "window_f1": 2 * tp / (2 * tp + fp + fn) if tp + fp + fn else None,
+        "windows": int(len(windows)),
+    }
+
+
+def pool(results: list[dict]) -> dict:
+    """Pool fold results: sum event counts, keep fold mean/std of rates."""
+    def values(key):
+        return [r[key] for r in results if r.get(key) is not None]
+
+    events = sum(r["fall_events"] for r in results)
+    detected = sum(r["fall_detected"] for r in results)
+    hours = sum(r["state_hours"] for r in results)
+    state_fa = sum((r["false_alarms_per_hour"] or 0) * r["state_hours"] for r in results)
+
+    summary = {
+        "fall_events": events,
+        "fall_detected": detected,
+        "fall_recall": detected / events if events else None,
+        "false_alarms_per_hour": state_fa / hours if hours else None,
+        "state_hours": hours,
+        "false_alarms_total": sum(r["false_alarms_total"] for r in results),
+    }
+
+    # Spread across folds shows how stable the result is.
+    for key in ("fall_recall", "window_ap", "window_f1"):
+        data = values(key)
+        summary[f"{key}_fold_mean"] = float(np.mean(data)) if data else None
+        summary[f"{key}_fold_std"] = float(np.std(data)) if data else None
+
+    latencies = [r["latency_s"]["median"] for r in results if r.get("latency_s")]
+    summary["latency_median_s"] = float(np.median(latencies)) if latencies else None
+
+    return summary
+
+
+# --------------------------------------------------------------------------------------
+# Reports
+# --------------------------------------------------------------------------------------
+
+def _fmt(value, digits: int = 3) -> str:
+    if value is None:
+        return "n/a"
+    if isinstance(value, float):
+        return f"{value:.{digits}g}"
+    return str(value)
+
+
+def _report_header(run_id: str, payload: dict) -> list[str]:
+    dataset = payload["dataset"]
+    lines = [
+        f"# Training run `{run_id}`",
+        "",
+        f"- Model: `{payload['model']}`; split: `{payload['split']}`; seeds: {payload['seeds']}",
+        f"- Dataset: `{dataset['key']}` (band `{dataset['config']['band']}`, "
+        f"normalization `{dataset['config']['normalization']}`), "
+        f"{dataset['captures']} captures, {dataset['fall_events']} fall events",
+        f"- Window {payload['window']['window_s']} s, hop {payload['window']['hop_s']} s; gate: {payload['gate']}",
+    ]
+
+    cost = payload.get("cost")
+    if cost:
+        lines.append(f"- Parameters: {cost.get('parameters')}; MACs/window: {cost.get('macs_per_window')}; "
+                     f"per-hop latency: {_fmt(cost.get('hop_latency_ms'))} ms; "
+                     f"train throughput: {_fmt(cost.get('train_windows_per_s'))} windows/s")
+
+    if payload["split"] == "self":
+        lines.append("- **Sanity run: trained and tested on the same captures; not a generalization result.**")
+
+    return lines
+
+
+def _report_pooled(pooled: dict) -> list[str]:
+    return [
+        "",
+        "## Pooled results",
+        "",
+        "| Fall recall (events) | False alarms / h | Window AP (fold mean ± std) | Median latency (s) |",
+        "|---|---|---|---|",
+        f"| {_fmt(pooled['fall_recall'])} ({pooled['fall_detected']}/{pooled['fall_events']}) | "
+        f"{_fmt(pooled['false_alarms_per_hour'])} over {_fmt(pooled['state_hours'])} h | "
+        f"{_fmt(pooled['window_ap_fold_mean'])} ± {_fmt(pooled['window_ap_fold_std'])} | "
+        f"{_fmt(pooled['latency_median_s'])} |",
+    ]
+
+
+def _report_folds(folds: list[dict]) -> list[str]:
+    lines = [
+        "",
+        "## Folds",
+        "",
+        "| Fold | Seed | Threshold | Recall | FA/h | FA by label | Window AP | Gate open |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+
+    for fold in folds:
+        r = fold["result"]
+        lines.append(f"| {fold['fold']} | {fold['seed']} | {_fmt(r['threshold'])} | "
+                     f"{_fmt(r['fall_recall'])} ({r['fall_detected']}/{r['fall_events']}) | "
+                     f"{_fmt(r['false_alarms_per_hour'])} | {r['false_alarms_by_label'] or '-'} | "
+                     f"{_fmt(r['window_ap'])} | {_fmt(fold.get('gate_open_fraction'))} |")
+
+    return lines
+
+
+def write_report(run_id: str, payload: dict, report_dir: Path = REPORT_DIR) -> Path:
+    """Write ``<run_id>.json`` (everything) and ``<run_id>.md`` (readable summary)."""
+    report_dir.mkdir(parents=True, exist_ok=True)
+    (report_dir / f"{run_id}.json").write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+
+    lines = _report_header(run_id, payload)
+    lines += _report_pooled(payload["pooled"])
+    lines += _report_folds(payload["folds"])
+
+    if payload.get("warnings"):
+        lines += ["", "## Warnings", ""] + [f"- {warning}" for warning in payload["warnings"]]
+
+    path = report_dir / f"{run_id}.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    return path
+
+
+def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
+    """One comparison table over every run report in ``report_dir``."""
+    report_dir.mkdir(parents=True, exist_ok=True)
+
+    rows = []
+    for path in sorted(report_dir.glob("*.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if "pooled" not in payload:
+            continue                    # Not a run report.
+
+        p = payload["pooled"]
+        cost = payload.get("cost") or {}
+        rows.append(f"| `{payload['run_id']}` | {payload['model']} | {payload['split']} | "
+                    f"{payload['dataset']['config']['band']} | {payload['window']['window_s']} | "
+                    f"{_fmt(p['fall_recall'])} | {_fmt(p['false_alarms_per_hour'])} | "
+                    f"{_fmt(p['window_ap_fold_mean'])} | {_fmt(p['latency_median_s'])} | "
+                    f"{cost.get('parameters', '-')} | {cost.get('macs_per_window', '-')} |")
+
+    header = [
+        "# Training run comparison",
+        "",
+        "| Run | Model | Split | Band | Window (s) | Fall recall | FA/h | Window AP | Latency (s) | Params | MACs/window |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+
+    target = report_dir / "summary.md"
+    target.write_text("\n".join(header + rows) + "\n", encoding="utf-8")
+
+    return target
+
+
+# --------------------------------------------------------------------------------------
+# Replay (one capture through a saved run, with a plot)
+# --------------------------------------------------------------------------------------
+
+def _replay_dataset(run, capture_path: Path, run_dir: Path):
+    """Process one raw capture exactly as the run's training data was processed."""
+    from .dataset import CaptureData as CaptureType
+    from .dataset import Dataset as DatasetType
+    from .dataset import Event, _process_capture, load_parsed
+    from .labels import LabelCatalog, read_label_catalog
+
+    cfg = run.dataset_config
+
+    # A capture in an unknown label folder is treated as an unlabeled state capture.
+    catalog = read_label_catalog()
+    label = capture_path.parent.name
+    if label not in catalog.events and label not in catalog.states:
+        catalog = LabelCatalog(catalog.events, catalog.states + (label,))
+
+    # Use the run's subcarrier mask (not a new global mask) so the columns match.
+    raw_dir = capture_path.parent.parent
+    parsed = load_parsed(capture_path, raw_dir, run_dir / "replay_cache", cfg.max_discarded_fraction)
+    subcarriers = np.asarray(run.card["subcarriers"])
+    meta, arrays = _process_capture(capture_path, raw_dir, parsed, subcarriers, cfg, catalog)
+
+    capture = CaptureType(
+        stem=meta["stem"],
+        label=meta["label"],
+        kind=meta["kind"],
+        path=meta["path"],
+        signal=arrays["signal"],
+        seg_bounds=arrays["seg_bounds"],
+        seg_t0_us=arrays["seg_t0_us"],
+        fs=cfg.target_fs,
+        events=[Event(**e) for e in meta["events"]],
+    )
+
+    return DatasetType(cfg, "replay", subcarriers.tolist(), run.channels, [capture], [], [], run_dir)
+
+
+def _plot_replay(run, capture: CaptureData, windows: WindowIndex, probs: np.ndarray, threshold: float,
+                 alarms: np.ndarray, target: Path) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    t0 = float(capture.seg_t0_us[0])
+
+    def seconds(time_us):
+        return (time_us - t0) / 1e6
+
+    fig, ax = plt.subplots(figsize=(12, 4))
+    ax.plot(seconds(windows.end_time_us), probs, lw=1, label="p(fall) at window end")
+    ax.axhline(threshold, ls="--", color="gray", label=f"threshold {threshold:.3g}")
+
+    for i, alarm in enumerate(alarms):
+        ax.axvline(seconds(alarm), color="tab:red", lw=1.5, label="alarm" if i == 0 else None)
+
+    for i, event in enumerate(capture.events):
+        ax.axvline(seconds(event.time_us), color="black", ls=":", label="aligned event" if i == 0 else None)
+        ax.axvline(seconds(event.marker_us), color="tab:green", ls=":", alpha=.7, label="marker" if i == 0 else None)
+
+    ax.set_xlabel("Device time since first sample (s)")
+    ax.set_ylabel("p(fall)")
+    ax.set_ylim(-0.02, 1.02)
+    ax.set_title(f"{run.card['run_id']} | {capture.label}/{capture.stem}")
+    ax.legend(loc="upper right", fontsize=8)
+    fig.tight_layout()
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(target, dpi=120)
+    plt.close(fig)
+
+
+def replay(run_dir: Path, capture_path: Path, output: Path | None = None) -> Path:
+    """Replay one raw capture through a saved run and plot probability, alarms and events."""
+    from .dataset import build_windows
+    from .registry import load_run
+
+    run = load_run(run_dir)
+    dataset = _replay_dataset(run, capture_path, run_dir)
+    capture = dataset.captures[0]
+
+    # Same windows, post-processing, threshold and gate as the saved run.
+    windows = build_windows(dataset, run.window_config, run.model_config)
+    probs = run.predict(dataset, windows, np.ones(len(windows), dtype=bool))
+    post = PostprocessConfig(**run.card["postprocess"])
+    threshold = float(run.card["threshold"])
+
+    gate = run.card.get("gate_threshold")
+    if gate is not None:
+        from .features import window_peak_energy
+        peak = window_peak_energy(dataset, windows, post.gate_window_s)
+        probs = np.where(peak >= gate, probs, 0.0)
+
+    alarms = capture_alarms(windows, probs, threshold, post).get(0, np.zeros(0))
+
+    target = output or REPORT_DIR / "replays" / run.card["run_id"] / f"{capture.stem}.png"
+    _plot_replay(run, capture, windows, probs, threshold, alarms, target)
+
+    if alarms.size:
+        t0 = float(capture.seg_t0_us[0])
+        print(f"{len(alarms)} alarm(s) at " + ", ".join(f"{(a - t0) / 1e6:.2f} s" for a in alarms))
+    else:
+        print("No alarms")
+
+    return target
+
+
+# --------------------------------------------------------------------------------------
+# Command line
+# --------------------------------------------------------------------------------------
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Replay captures through trained runs or compare run reports.")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    rep = sub.add_parser("replay", help="Plot a saved run's output over one raw capture")
+    rep.add_argument("run", help="Run directory, or run id under models/runs or models/registry")
+    rep.add_argument("capture", type=Path, help="Raw capture CSV (dataset/raw/<label>/<stem>.csv)")
+    rep.add_argument("--output", type=Path)
+
+    sub.add_parser("summary", help="Write docs/generated/training/summary.md comparing all runs")
+
+    args = parser.parse_args(argv)
+
+    if args.command == "summary":
+        print(f"Summary written to {summarize_reports()}")
+        return 0
+
+    from .registry import resolve_run
+    print(f"Replay written to {replay(resolve_run(args.run), args.capture, args.output)}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

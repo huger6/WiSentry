@@ -1,0 +1,128 @@
+# Fall-detection training
+
+Host-side training and evaluation of the fall detector. The models are:
+
+- `cnn_gru` (main model): a causal 1D-CNN followed by a GRU.
+- `baseline`: gradient-boosted trees on hand-made window features.
+- `cnn_tcn` (optional comparison): the same front end with a dilated temporal convolutional network instead of the GRU.
+
+Every model uses the same cache, windows, splits and event-level evaluation, so results compare like for like.
+
+## Install
+
+Training needs PyTorch and scikit-learn on top of the capture requirements. PyTorch with CUDA comes from the PyTorch package index; PyPI only has CPU builds for Windows.
+
+```powershell
+python -m pip install torch --index-url https://download.pytorch.org/whl/cu130
+python -m pip install -r ml_pipeline\requirements-training.txt
+```
+
+The tests for the network and the baseline skip themselves when these packages are missing.
+
+## Commands
+
+Run all commands from the project root.
+
+```powershell
+# 1. Build or refresh the cache: parses each CSV once, then reuses it
+python -m ml_pipeline.training.dataset build [--band movement|wideband] [--normalization none|trailing_rms]
+
+# 2. Baseline first, then the network, with the same split
+python -m ml_pipeline.training.train --model baseline --split capture
+python -m ml_pipeline.training.train --model cnn_gru --split capture [--seeds 0 1 2]
+
+# Comparisons
+python -m ml_pipeline.training.train --model cnn_gru --band wideband
+python -m ml_pipeline.training.train --model cnn_gru --window-s 3
+python -m ml_pipeline.training.train --model cnn_gru --normalization trailing_rms
+python -m ml_pipeline.training.train --model cnn_tcn
+python -m ml_pipeline.training.train --model cnn_gru --gate        # run the network only when motion is detected
+python -m ml_pipeline.training.train --model cnn_gru --amp --time-stretch 0.1
+
+# Generalization, once at least 2 rooms or 2 people are recorded in session metadata
+python -m ml_pipeline.training.train --model cnn_gru --split room
+python -m ml_pipeline.training.train --model cnn_gru --split person
+
+# Sanity check: train and test on the same captures; should reach about 100 %
+python -m ml_pipeline.training.train --model cnn_gru --split self
+
+# Room fine-tuning: retrain only the GRU and output layer on one room's captures
+python -m ml_pipeline.training.train --init-from <run_id> --freeze-front --rooms kitchen
+
+# Inspect results
+python -m ml_pipeline.training.evaluate replay <run_id> dataset\raw\fall_forward\<capture>.csv
+python -m ml_pipeline.training.evaluate summary
+python -m ml_pipeline.training.registry list
+python -m ml_pipeline.training.registry promote <run_id> --name global_v1
+```
+
+## Outputs
+
+| Path | Content |
+|---|---|
+| `dataset/cache/parsed/` | Raw amplitudes for all subcarriers, parsed once per CSV and reused across configurations (gitignored). |
+| `dataset/cache/<config>-<mask>/` | Processed float16 signals plus `index.json` (gitignored). |
+| `models/runs/<run_id>/` | `model.pt` (network) or `model.pkl` (baseline), plus `model_card.json` (gitignored). |
+| `models/registry/<name>/` | Promoted runs. These are committed; selecting a model per room will later read from here. |
+| `docs/generated/training/` | One `<run_id>.md` and `.json` report per run, plus `summary.md` and `replays/`. |
+
+The model card records:
+- the dataset, window, model, training and post-processing configurations
+- the original indices of the subcarriers kept by the global mask
+- the normalization statistics
+- the threshold and the gate (stillness) threshold
+- every training capture, with its SHA-1, room and person
+- the cross-validation results
+- library versions and the git commit
+
+## Data and labels
+
+- **Labels** come from `dataset/labels.md`.
+  - Names under `# Events` need F9 markers.
+  - Names under `# Continuous states` label the whole capture.
+  - Every `fall_*` event, **including `fall_recovered`**, counts as a fall. Stillness after a fall only raises the severity to `no_recovery`; it never suppresses an alarm.
+- **Aligning markers:** F9 is meant to be pressed during the fall, but human timing can be late or early. The event time is the peak of motion energy in [marker − 3 s, marker + 2 s]. Each dataset summary reports the spread of marker offsets; a negative offset means the press came before the detected peak.
+- **Window labels** (4 s windows, 0.24 s hop):
+  - Positive: the fall falls in [start + 0.5 s, end − 1 s].
+  - Ignored: windows that contain the fall only partly.
+  - Everything else is negative.
+  - Negatives that contain a non-fall event, such as `sit_abrupt`, are drawn 3× more often in training.
+- **Global subcarrier mask:** the intersection of the non-null subcarriers across all captures, so a given column means the same subcarrier everywhere. Processed CSVs from `preprocessing/` renumber subcarriers per capture; the training path does not use them.
+- **All timestamp segments are kept** (preprocessing keeps only the longest). Each one is interpolated onto a uniform 100 Hz grid, filtered with the causal band-pass, and has its first second dropped (filter start-up).
+- **Event recordings:** aim for about 20 s captures recorded with `--segment-plan`, for example 5 s standing, then the event marked with F9, then 10 s afterwards. Then every event has context on both sides. Captures shorter than one window are reported and not evaluated.
+
+## Evaluation
+
+- **Folds:**
+  - `capture`: stratified k-fold over captures, spreading falls evenly across folds.
+  - `room` and `person`: leave one room or person out.
+
+  A capture never appears in both training and test. Random window splits would leak information between overlapping windows.
+- **Threshold:** inside each fold, the threshold is the highest value that reaches 95 % event recall on held-out validation captures.
+- **Alarms:** an alarm needs 2 of 3 consecutive hops above the threshold, and is followed by a 10 s refractory period.
+- **Metrics:**
+  - fall recall per event, broken down by fall type
+  - false alarms per hour on continuous-state captures
+  - false alarms per hard-negative event type
+  - detection latency
+  - window PR-AUC and F1 (secondary)
+  - severity counts
+- **Network reports also include:**
+  - the parameter count
+  - multiply-accumulates per window
+  - CPU latency per hop
+  - training throughput in windows per second
+
+## Design notes
+
+- **Exact streaming:** the front end uses unpadded causal convolutions (receptive field 15, stride 4, plus an 11-sample margin per window). Its features for any stride-aligned window equal a slice of the features computed once over the whole segment. Replay and validation therefore run the convolutions once per segment and only the GRU per hop (`models.stream_logits`). A test checks the result against a full forward pass for every window.
+- **Data on the training device:** the whole cache sits on the device as one float16 tensor. Batches are gathered by indexing, with no DataLoader workers (which start slowly on Windows) and no copies from the host each epoch.
+- **Size:** the default CnnGru has about 21.6k parameters (about 22 KB at int8) and costs about 2.7 M multiply-accumulates per 4 s window.
+- **Motion gate (`--gate`):**
+  - Its threshold keeps 99 % of the positive training windows (× 0.5 margin).
+  - Reports show the share of time the network would run and any falls lost to the gate.
+  - This is the host prototype of wake-on-motion.
+- **Band presets:**
+  - `movement` (0.5–20 Hz) matches `preprocessing/config.py`.
+  - `wideband` (0.3–45 Hz) keeps faster fall dynamics: a body moving at 2–3 m/s modulates 5 GHz CSI amplitude well above 20 Hz.
+  - Neither preset keeps breathing (about 0.1–0.5 Hz); breathing detection would need its own preset.

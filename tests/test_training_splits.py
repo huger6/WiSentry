@@ -1,0 +1,39 @@
+import numpy as np
+import pytest
+
+from ml_pipeline.training.splits import make_folds, validation_split
+
+
+def test_capture_folds_partition_captures_and_spread_falls(small_dataset):
+    folds = make_folds(small_dataset, "capture", folds=3, seed=0)
+    tested = np.concatenate([fold.test for fold in folds])
+    assert sorted(tested.tolist()) == list(range(len(small_dataset.captures)))
+    for fold in folds:
+        assert not set(fold.train) & set(fold.test)
+        falls = sum(e.is_fall for c in fold.test for e in small_dataset.captures[c].events)
+        assert falls == 2   # 6 falls over 3 folds.
+
+
+def test_leave_one_room_and_person_out(small_dataset):
+    rooms = make_folds(small_dataset, "room")
+    assert sorted(fold.name for fold in rooms) == ["room = bedroom", "room = kitchen"]
+    for fold in rooms:
+        test_rooms = {small_dataset.captures[c].room for c in fold.test}
+        train_rooms = {small_dataset.captures[c].room for c in fold.train}
+        assert len(test_rooms) == 1 and not test_rooms & train_rooms
+    assert len(make_folds(small_dataset, "person")) == 3
+
+
+def test_room_split_needs_two_rooms(make_dataset):
+    ds = make_dataset([{"label": "empty_room", "kind": "state", "seconds": 10, "room": "a"},
+                       {"label": "walking", "kind": "state", "seconds": 10, "room": "a"}])
+    with pytest.raises(ValueError):
+        make_folds(ds, "room")
+
+
+def test_self_split_is_flagged_and_validation_split_is_disjoint(small_dataset):
+    (fold,) = make_folds(small_dataset, "self")
+    assert "sanity" in fold.name and np.array_equal(fold.train, fold.test)
+    train, val = validation_split(small_dataset, np.arange(len(small_dataset.captures)), 0.2, seed=0)
+    assert val.size and not set(train) & set(val)
+    assert any(e.is_fall for c in val for e in small_dataset.captures[c].events)

@@ -12,6 +12,8 @@ tools capture, process, and visualize that data.
   UDP traffic source for two-board captures.
 - [Machine learning pipeline](./ml_pipeline/README.md): labeled capture and
   CSI file preprocessing.
+- [Fall-detection training](./ml_pipeline/training/README.md): baseline and
+  CnnGru models with grouped cross-validation and event-level metrics.
 - [Heatmaps](./docs/heatmap/README.md): image generation for visual capture
   inspection.
 - [Dataset](./dataset/README.md): organization of raw and processed data.

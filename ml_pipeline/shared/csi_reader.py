@@ -30,6 +30,8 @@ class CaptureReadResult:
     discarded_rows: int
     discarded_by_reason: dict[str, int]
     quality: CaptureQuality
+    # Per-capture non-null subcarrier mask over the full CSI width (True = active).
+    active_mask: np.ndarray | None = None
 
 
 def capture_quality(metadata: list[list[str]], dominant_row_width: int) -> CaptureQuality:
@@ -50,7 +52,15 @@ def capture_quality(metadata: list[list[str]], dominant_row_width: int) -> Captu
     return CaptureQuality(duration, median_ms, mean_ms, gap_pct, len(metadata), dominant_row_width)
 
 
-def read_csi_capture(path: Path, max_discarded_fraction: float = DEFAULT_MAX_DISCARDED_FRACTION) -> CaptureReadResult:
+def read_csi_capture(path: Path, max_discarded_fraction: float = DEFAULT_MAX_DISCARDED_FRACTION,
+                     drop_null: bool = True) -> CaptureReadResult:
+    """Read a raw capture as amplitudes.
+
+    ``drop_null=True`` (default) removes this capture's all-zero subcarriers, so
+    column positions can differ between captures. ``drop_null=False`` keeps every
+    CSI subcarrier so callers can apply one mask across many captures; the
+    per-capture mask is always returned in ``active_mask``.
+    """
     if not 0 <= max_discarded_fraction <= 1:
         raise ValueError("max_discarded_fraction must be between 0 and 1")
     valid, reasons, csi_rows = [], Counter(), 0
@@ -91,5 +101,7 @@ def read_csi_capture(path: Path, max_discarded_fraction: float = DEFAULT_MAX_DIS
     active = null_subcarrier_mask(amplitudes)
     if not np.any(active):
         raise ValueError(f"{path}: all subcarriers are zero")
-    amplitudes = amplitudes[:, active]
-    return CaptureReadResult(metadata, amplitudes, len(kept), discarded, dict(reasons), capture_quality(metadata, dominant_width + 3))
+    if drop_null:
+        amplitudes = amplitudes[:, active]
+    return CaptureReadResult(metadata, amplitudes, len(kept), discarded, dict(reasons),
+                             capture_quality(metadata, dominant_width + 3), active)

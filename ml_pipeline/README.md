@@ -8,6 +8,9 @@ Detailed documentation:
 - [Data collection](./data_collection/README.md)
 - [Preprocessing](./preprocessing/README.md)
 - Visualization: generate all six plots for one capture or every processed capture.
+- [Training](./training/README.md): fall-detection models (feature baseline,
+  CnnGru, optional CnnTcn) with grouped cross-validation and event-level metrics.
+  Training dependencies are in `requirements-training.txt`.
 
 ## Dependencies
 
@@ -119,5 +122,20 @@ ml_pipeline/
 │   ├── config.py
 │   ├── filters.py
 │   └── pipeline.py
-└── requirements.txt
+├── shared/                  # reader, robust stats, vectorized signal helpers
+├── training/                # dataset cache, baseline, CnnGru, evaluation, registry
+├── visualization/
+├── requirements.txt
+└── requirements-training.txt
 ```
+
+## Train models
+
+```powershell
+python -m ml_pipeline.training.dataset build
+python -m ml_pipeline.training.train --model baseline --split capture
+python -m ml_pipeline.training.train --model cnn_gru --split capture
+```
+
+See the [training README](./training/README.md) for comparisons, room
+fine-tuning, replay plots and the model registry.

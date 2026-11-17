@@ -1,0 +1,11 @@
+# Training-only dependencies (the capture machine only needs requirements.txt).
+#
+# PyTorch with CUDA comes from the PyTorch index, not PyPI (PyPI wheels are CPU-only on
+# Windows). cu130 matches recent NVIDIA drivers and provides Python 3.14 wheels:
+#   python -m pip install torch --index-url https://download.pytorch.org/whl/cu130
+#   python -m pip install -r ml_pipeline\requirements-training.txt
+# Without a GPU, `python -m pip install torch` (CPU) also works.
+-r requirements.txt
+torch
+scikit-learn
+pytest

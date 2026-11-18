@@ -4,6 +4,18 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 
 | Collected dataset | Collected | Preprocessing | Visualization |
 |---|---|---|---|
+| `fall_backward/test30_20261118_175332_499564.csv` | Yes | No | No |
+| `fall_backward/test31_20261118_175414_373202.csv` | Yes | No | No |
+| `fall_backward/test32_20261118_180332_705055.csv` | Yes | No | No |
+| `fall_backward/test33_20261118_180442_508919.csv` | Yes | No | No |
+| `fall_backward/test34_20261118_180556_550635.csv` | Yes | No | No |
+| `fall_backward/test35_20261118_180645_018962.csv` | Yes | No | No |
+| `fall_backward/test36_20261118_180800_708473.csv` | Yes | No | No |
+| `fall_backward/test37_20261118_180832_425066.csv` | Yes | No | No |
+| `fall_backward/test38_20261118_180903_500936.csv` | Yes | No | No |
+| `fall_backward/test39_20261118_180938_542055.csv` | Yes | No | No |
+| `fall_backward/test40_20261118_181554_066420.csv` | Yes | No | No |
+| `fall_backward/test41_20261118_181635_588182.csv` | Yes | No | No |
 | `fall_forward/test10_20261118_170523_260806.csv` | Yes | No | No |
 | `fall_forward/test11_20261118_170603_121205.csv` | Yes | No | No |
 | `fall_forward/test12_20261118_170638_498488.csv` | Yes | No | No |
@@ -25,3 +37,10 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `fall_from_chair/test20_20261118_173003_358314.csv` | Yes | No | No |
 | `fall_from_chair/test21_20261118_173508_508589.csv` | Yes | No | No |
 | `fall_side_right/test22_20261118_174028_686046.csv` | Yes | No | No |
+| `fall_side_right/test23_20261118_174224_423447.csv` | Yes | No | No |
+| `fall_side_right/test24_20261118_174449_173666.csv` | Yes | No | No |
+| `fall_side_right/test25_20261118_174631_433199.csv` | Yes | No | No |
+| `fall_side_right/test26_20261118_174713_611726.csv` | Yes | No | No |
+| `fall_side_right/test27_20261118_174751_801120.csv` | Yes | No | No |
+| `fall_side_right/test28_20261118_174958_777033.csv` | Yes | No | No |
+| `fall_side_right/test29_20261118_175031_120944.csv` | Yes | No | No |

@@ -1,0 +1,63 @@
+@startuml 08_training_dataset_build
+' Building the training cache (ml_pipeline/training/dataset.py).
+title Training - dataset build (dataset.py)
+
+start
+:Read dataset/labels.md
+(events need markers, states label whole captures);
+
+partition "Parse (once per CSV)" {
+  repeat :Next CSV in dataset/raw/<label>/;
+    if (Label listed in labels.md?) then (no)
+      :Exclude (unknown label);
+    else (yes)
+      if (Parsed cache current?\n(file size and mtime)) then (yes)
+        :Load amplitudes of all 53 subcarriers;
+      else (no)
+        :Parse the CSV (drop_null=False)
+        and save it to dataset/cache/parsed/;
+      endif
+    endif
+  repeat while (More CSVs?) is (yes) not (no)
+}
+
+:Exclude captures with a non-dominant CSI width;
+:Global mask = subcarriers active in every capture
+(the same column means the same subcarrier everywhere);
+:Cache folder = hash(dataset config) + hash(mask);
+
+partition "Process (per capture)" {
+  repeat :Next parsed capture;
+    if (Cached result or cached exclusion current?\n(CSV, events.csv, meta.json, labels.md)) then (yes)
+      :Reuse it;
+    else (no)
+      :Split at timestamp gaps and clock resets
+      (every segment is kept);
+      :Per segment: uniform 100 Hz grid, Hampel filter,
+      causal band-pass, drop the first second,
+      optional trailing-RMS normalization;
+      if (Any segment long enough?) then (no)
+        :Exclude and cache the reason;
+      else (yes)
+        if (Label kind?) then (event)
+          :Align each F9 marker to the motion-energy peak
+          in [marker - 3 s, marker + 2 s];
+          if (At least one usable marker?) then (no)
+            :Exclude and cache the reason;
+          else (yes)
+            :Save the float16 signal and metadata;
+          endif
+        else (state)
+          :Save the float16 signal and metadata;
+        endif
+      endif
+    endif
+  repeat while (More captures?) is (yes) not (no)
+}
+
+:Write index.json and the dataset summary;
+:Index windows: 4 s core + 11-sample margin,
+hop of 24 samples, never across a gap;
+stop
+
+@enduml

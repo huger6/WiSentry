@@ -37,6 +37,8 @@ Setup, options and outputs are in the
 - [Heatmaps](./docs/heatmap/README.md): image generation for visual capture
   inspection.
 - [Dataset](./dataset/README.md): organization of raw and processed data.
+- [Diagrams](./docs/diagrams/README.md): PlantUML activity diagrams, decision
+  trees and the session state machine for the main flows.
 
 ## Overall workflow
 

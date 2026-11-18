@@ -1,0 +1,70 @@
+@startuml 05_session_commands
+' How the receiver handles host commands (telemetry.c: handle_control / start_session).
+title Receiver firmware - host command handling
+
+start
+:host_session task: USB RX -> frame decoder;
+if (Control queue full?) then (yes)
+  :cmd_dropped++ (command lost);
+  stop
+else (no)
+endif
+:Telemetry task takes the command;
+
+switch (Command type?)
+case (START)
+  if (Payload valid, config <= 64 B,\nheartbeat timeout >= minimum?) then (no)
+    :START_ACK BAD_CONFIG;
+    stop
+  else (yes)
+  endif
+  if (Telemetry ready and Wi-Fi connected?) then (no)
+    :START_ACK NOT_READY;
+    note right: the host keeps retrying
+    stop
+  else (yes)
+  endif
+  if (RUNNING with the same session id?) then (yes)
+    if (Same heartbeat timeout and config?) then (yes)
+      :Renew the watchdog;
+      :START_ACK OK (duplicate, idempotent);
+    else (no)
+      :START_ACK BAD_CONFIG;
+    endif
+    stop
+  else (no)
+  endif
+  :Stop any running session
+  (pause capture, drain queued slots);
+  :Reset sequence, counters, clock selection,
+  histograms and tx_drops;
+  :Store session id, heartbeat timeout and config;
+  :Renew the watchdog;
+  :START_ACK OK
+  (its device timestamp is the session time baseline);
+  :RUNNING: resume capture and ping counting;
+
+case (HEARTBEAT)
+  if (RUNNING and session id matches?) then (yes)
+    :Renew the watchdog;
+  else (no)
+    :Watchdog not renewed
+    (probe or stale session);
+  endif
+  :Reply STATUS
+  (state, pending stop reason, counters);
+
+case (STOP)
+  if (RUNNING and session id matches?) then (yes)
+    :stop_session(HOST_STOP) -> IDLE;
+    :Reply STATUS;
+  else (no)
+    :Ignore;
+  endif
+
+case (other)
+  :Ignore;
+endswitch
+stop
+
+@enduml

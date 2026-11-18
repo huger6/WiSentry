@@ -1,0 +1,48 @@
+@startuml 11_alarms_and_metrics
+' From window probabilities to alarms and metrics (ml_pipeline/training/evaluate.py).
+title Evaluation - from window probabilities to metrics (evaluate.py)
+
+start
+
+partition "Alarm rule (per hop, every 0.24 s)" {
+  :p(fall) of the window ending now;
+  if (--gate and window energy below the gate?) then (yes)
+    :p = 0 (the classifier would not run);
+  else (no)
+  endif
+  if (p >= threshold in at least 2 of the\nlast 3 hops of the same segment?) then (yes)
+    if (At least 10 s since the previous alarm?) then (yes)
+      :ALARM at the window end time;
+    else (no)
+      :Suppressed (refractory period);
+    endif
+  else (no)
+    :No alarm;
+  endif
+}
+
+partition "Matching (per fall event, aligned time t)" {
+  if (Unused alarm in\n[t - 0.5 s, t + window + 1 s]?) then (yes)
+    :Fall detected, latency = alarm - t;
+    if (At least 5 s of data after the alarm?) then (no)
+      :Severity: unknown;
+    else (yes)
+      if (Median motion energy over the next\n20 s below the stillness threshold?) then (yes)
+        :Severity: no_recovery;
+      else (no)
+        :Severity: recovered;
+      endif
+    endif
+  else (no)
+    :Fall missed;
+  endif
+  :Every unmatched alarm is a false alarm;
+}
+
+:Metrics: event recall (per fall type),
+false alarms per hour (continuous-state captures),
+false alarms per non-fall event, latency, severity,
+window PR-AUC and F1;
+stop
+
+@enduml

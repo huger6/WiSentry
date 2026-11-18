@@ -1,0 +1,79 @@
+@startuml 07_collector_capture
+' One capture with the host collector (ml_pipeline/data_collection/serial_collector.py).
+title Host collector - one capture (serial_collector.py)
+
+start
+:Parse arguments;
+:Read declared values from firmware/sdkconfig;
+:Merge the session context
+(~--session-file, CLI options, ~--form);
+:Allocate test<generation>_<timestamp> paths
+and write the initial .meta.json;
+if (--start-delay > 0?) then (yes)
+  :Countdown with beeps;
+else (no)
+endif
+:Start the F9 hotkey listener, the events log
+and the disk-writer thread;
+
+repeat
+  :Open the serial port (DTR/RTS off)
+  and start the reader thread;
+  if (Port available?) then (no)
+    :Record a disconnect gap, wait 2 s;
+  else (yes)
+    :HostSession.start()
+    send START every 0.5 s (plus one HEARTBEAT probe),
+    keep retrying while the ACK says NOT_READY;
+    if (START_ACK OK before the timeout?) then (no)
+      if (Was a session acknowledged earlier?) then (no)
+        :Print handshake diagnostics;
+        :Finish the capture;
+      else (yes)
+        :Record a disconnect gap, wait 2 s;
+      endif
+    else (yes)
+      if (First ACK of this capture?) then (yes)
+        :Start the capture clock
+        (duration and segment plan begin);
+      else (no)
+        :session_restarts++ (new session id);
+      endif
+      repeat
+        :Send HEARTBEAT if due
+        (every heartbeat timeout / 4);
+        :Advance the segment plan, record F9 markers;
+        :Decode serial chunks into frames;
+        switch (Frame type?)
+        case (CSI)
+          :Track sequence gaps and timestamp jumps;
+          :Queue a CSV row for the writer;
+        case (STAT)
+          :Queue a .stats.csv row;
+          :Update device-loss counters;
+        case (LOG)
+          :Queue the text for .log;
+        case (STATUS)
+          :Record it in the metadata;
+          :Check the active session id;
+        endswitch
+        :Print rates once per second;
+      repeat while (Duration left, link OK\nand no Ctrl+C?) is (yes) not (no)
+      if (Why did the loop end?) then (port lost or\nsession mismatch)
+        :Record a disconnect gap, wait 2 s;
+      else (duration reached\nor Ctrl+C)
+        :Finish the capture;
+      endif
+    endif
+    :Send STOP if a session is active, close the port;
+  endif
+repeat while (Capture finished?) is (no) not (yes)
+
+:Flush the writer and close the events file;
+:Measure sampling rate, ping rate and CSI length;
+:Warn when they differ from the declared values by more than 5 %;
+:Write the final .meta.json;
+:Update dataset/status.md;
+stop
+
+@enduml

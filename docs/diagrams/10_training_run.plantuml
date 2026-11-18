@@ -1,0 +1,76 @@
+@startuml 10_training_run
+' One training run (ml_pipeline/training/train.py).
+title Training - one run (train.py)
+
+start
+:Parse the CLI options;
+if (Required package installed?\n(torch, or scikit-learn for the baseline)) then (no)
+  :Exit with an install hint;
+  stop
+else (yes)
+endif
+if (--init-from?) then (yes)
+  :Load the initial run and reuse its
+  dataset, window and model configs;
+else (no)
+  :Configs from the CLI options;
+endif
+:build_dataset() (cached);
+:build_windows();
+if (--rooms?) then (yes)
+  :Keep only captures from those rooms;
+else (no)
+endif
+
+switch (--split?)
+case (capture)
+  :Stratified k-fold over captures
+  (falls spread evenly across folds);
+case (room / person)
+  :Leave one room / person out;
+case (self)
+  :Train = test (sanity check only);
+endswitch
+
+:Motion energy per window
+(used by the gate and the severity check);
+
+repeat :Next fold and seed;
+  :Inner validation split (grouped by capture);
+  if (Training captures contain both\nfall and non-fall windows?) then (no)
+    :Skip the fold with a warning;
+  else (yes)
+    if (Model?) then (baseline)
+      :Window features (PCA fitted on training data)
+      -> gradient-boosted trees;
+    else (cnn_gru / cnn_tcn)
+      :Whole dataset on the device;
+      :Balanced batches (1 fall : 3 non-falls),
+      augmentation, AdamW + OneCycle;
+      :Early stopping on validation PR-AUC;
+    endif
+    :Gate threshold from the training windows;
+    :Predict validation and test windows
+    (streaming, optional motion gate);
+    :Threshold = highest value reaching 95 %
+    event recall on the validation captures;
+    :Evaluate the test captures
+    (see 11_alarms_and_metrics);
+  endif
+repeat while (More folds or seeds?) is (yes) not (no)
+
+if (At least one fold trained?) then (no)
+  :Error: no fold could be trained;
+  stop
+else (yes)
+endif
+:Pool the fold results;
+:Train the final model on all selected captures
+and choose its threshold on validation;
+:Measure parameters, MACs and latency per hop;
+:Save model file + model_card.json
+to models/runs/<run_id>/;
+:Write docs/generated/training/<run_id>.md and .json;
+stop
+
+@enduml

@@ -1,0 +1,83 @@
+@startuml 03_csi_callback
+' Decision tree applied to every CSI frame (firmware/main/tasks/csi_capture.c).
+title Receiver firmware - CSI callback (per frame, ~100 per second)
+
+start
+:Wi-Fi driver delivers a CSI frame;
+if (Capture admitted?\n(session RUNNING)) then (no)
+  :Ignore;
+  stop
+else (yes)
+endif
+:rx++;
+if (Frame data present?) then (no)
+  stop
+else (yes)
+endif
+if (Source MAC == emitter BSSID?) then (no)
+  :wrong_mac++;
+  stop
+else (yes)
+endif
+:Classify the 802.11 header;
+note right
+  With CONFIG_CSI_FRAME_DIAGNOSTICS,
+  histogram A is updated here,
+  before the type filter
+end note
+if (Type filter accepts the frame?\n(default 0x28 = QoS data;\nmissing header is accepted)) then (no)
+  :Rejected (e.g. beacons);
+  stop
+else (yes)
+endif
+if (CSI_EXPECTED_LEN set and length differs?) then (yes)
+  :wrong_len++;
+  stop
+else (no)
+endif
+if (Own-MAC filter on and destination\nis not this station?) then (yes)
+  :wrong_mac++;
+  stop
+else (no)
+endif
+:Assign the sequence number;
+note right
+  Only after every filter, so rejected
+  frames never look like sequence gaps
+end note
+if (Buffer valid and length > 0?) then (no)
+  stop
+else (yes)
+endif
+:Measure interval jitter of esp_timer
+and of the RX hardware clock;
+if (64 intervals measured?) then (yes)
+  :Timestamp from the clock with less jitter;
+else (no)
+  :Timestamp from esp_timer;
+endif
+if (Free pool slot?) then (no)
+  :pool_exhausted++;
+  stop
+else (yes)
+endif
+:Fill the slot: timestamp, sequence,
+channel, RSSI, length;
+if (Length > slot capacity?) then (yes)
+  :wrong_len++
+  return the slot;
+  stop
+else (no)
+endif
+:Copy the CSI bytes into the slot;
+if (Telemetry queue has room?) then (no)
+  :queue_full++
+  return the slot;
+  stop
+else (yes)
+endif
+:queued++
+(slot index handed to the telemetry task);
+stop
+
+@enduml

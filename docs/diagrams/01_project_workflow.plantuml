@@ -1,0 +1,62 @@
+@startuml 01_project_workflow
+' Overall workflow: hardware setup -> data collection -> training -> registry.
+title WiSentry - overall workflow
+
+|User|
+start
+:Build and flash the emitter firmware
+(SoftAP, 5 GHz only, channel 36);
+:Build and flash the receiver firmware
+(same SSID and password);
+:Power the emitter first, then the receiver;
+
+|Receiver ESP32-C5|
+:Join the emitter SoftAP;
+:Wait in IDLE for the host;
+
+repeat
+  |User|
+  :Pick a label from dataset/labels.md;
+  :Prepare session context (room, person, positions);
+
+  |Host collector|
+  :serial_collector.py --label <label>;
+
+  |Receiver ESP32-C5|
+  :START accepted -> RUNNING;
+  :Ping the emitter every 10 ms;
+
+  |Emitter ESP32-C5|
+  :Answer the pings
+  (the replies produce the CSI);
+
+  |Receiver ESP32-C5|
+  :Stream CSI (~100 Hz), STAT and LOG
+  frames over USB;
+
+  |User|
+  :Perform the activity;
+  :Press F9 at each event (falls, confounders);
+
+  |Host collector|
+  :Save the capture CSV, events.csv,
+  .stats.csv, .log and .meta.json;
+  :Optional checks: preprocessing,
+  visualization, analyze_frames;
+  if (Capture usable?) then (no)
+    :clear_generation.ps1;
+  else (yes)
+  endif
+repeat while (Enough captures?\n(falls, confounders, states,\nrooms, people)) is (no) not (yes)
+
+|Training (host)|
+repeat
+  :train --model baseline
+  train --model cnn_gru
+  (each run builds the dataset cache);
+  :evaluate summary + replay plots;
+repeat while (Model good enough?) is (no: try variants\nor collect more data) not (yes)
+:registry promote <run_id> --name <name>;
+stop
+
+@enduml

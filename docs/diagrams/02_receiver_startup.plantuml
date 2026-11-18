@@ -1,0 +1,52 @@
+@startuml 02_receiver_startup
+' Receiver firmware boot sequence (firmware/main/main.c).
+title Receiver firmware - startup (app_main)
+
+start
+:Set log level to WARN;
+:nvs_flash_init();
+if (No free pages or new NVS version?) then (yes)
+  :Erase NVS and initialize again;
+else (no)
+endif
+:Create the CSI queue
+(it carries pool slot indices, not packets);
+
+partition "telemetry_start()" {
+  :Install the USB Serial/JTAG driver;
+  :Redirect ESP-IDF logs into LOG frames;
+  :Create the host command queue;
+  :Start the host_session task
+  (USB RX -> frame decoder -> command queue);
+  :Start the telemetry task;
+}
+
+partition "wifi_connection_start()" {
+  :Connect to the emitter SoftAP
+  (CONFIG_WIFI_SSID / CONFIG_WIFI_PASSWORD,
+  Wi-Fi power save off);
+  if (IP address before WIFI_CONNECT_TIMEOUT_MS?) then (no)
+    :ESP_ERROR_CHECK aborts and the device resets;
+    stop
+  else (yes)
+  endif
+}
+
+:Read the emitter BSSID and gateway IP;
+:csi_capture_start()
+CSI callback filtered on the emitter BSSID;
+note right
+  CSI admission stays disabled
+  until the host sends START
+end note
+:traffic_generator_start()
+ping the gateway every PING_INTERVAL_MS;
+:telemetry_set_ready(true);
+:app_main deletes its own task;
+note right
+  The FreeRTOS tasks and the
+  Wi-Fi driver keep running
+end note
+stop
+
+@enduml

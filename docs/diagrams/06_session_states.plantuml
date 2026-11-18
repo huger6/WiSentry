@@ -1,0 +1,27 @@
+@startuml 06_session_states
+' Receiver session state machine (firmware/main/session_fsm.c).
+' Self-transitions are listed inside each state to keep the diagram readable.
+!pragma layout smetana
+title Receiver firmware - session states (session_fsm.c)
+
+IDLE : no CSI / STAT / LOG output
+IDLE : START while Wi-Fi is down -> ACK NOT_READY
+IDLE : HEARTBEAT -> STATUS (watchdog not renewed)
+
+RUNNING : CSI, STAT and LOG frames streamed
+RUNNING : HEARTBEAT (matching id) -> renew watchdog, STATUS
+RUNNING : START with a new id -> reset and restart the session
+RUNNING : START duplicate (same id and config) -> ACK OK
+
+[*] --> IDLE : boot\n(Wi-Fi connecting)
+IDLE --> RUNNING : START (ready)\nreset session, ACK OK,\nrenew watchdog
+RUNNING --> IDLE : STOP (matching id),\nheartbeat timeout\nor Wi-Fi lost
+
+note right of IDLE
+  The stop reason (HOST_STOP,
+  HEARTBEAT_TIMEOUT or WIFI_LOST)
+  is reported in the next STATUS
+  reply, then cleared.
+end note
+
+@enduml

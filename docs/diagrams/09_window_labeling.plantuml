@@ -1,0 +1,29 @@
+@startuml 09_window_labeling
+' Decision tree for one window's label (ml_pipeline/training/labels.py: label_windows).
+title Training - label of one window
+
+start
+:Window core [start, start + 4 s);
+if (Contains a fall event?\n(any fall_*, including fall_recovered)) then (yes)
+  if (Fall inside the central zone?\n[start + 0.5 s, end - 1 s]) then (yes)
+    :POSITIVE (1);
+  else (no)
+    if (Another fall puts the window\nin its central zone?) then (yes)
+      :POSITIVE (1);
+    else (no)
+      :IGNORE (-1)
+      only part of the fall is visible:
+      not used for training or window metrics;
+    endif
+  endif
+else (no)
+  :NEGATIVE (0);
+  if (Contains a non-fall event?\n(sit_abrupt, drop_object, ...)) then (yes)
+    :Hard negative
+    (drawn 3x more often in training);
+  else (no)
+  endif
+endif
+stop
+
+@enduml

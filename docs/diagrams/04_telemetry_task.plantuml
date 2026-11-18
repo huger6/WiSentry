@@ -1,0 +1,50 @@
+@startuml 04_telemetry_task
+' Main loop of the single consumer task (firmware/main/tasks/telemetry.c).
+title Receiver firmware - telemetry task loop
+
+start
+repeat
+  if (Host command queued?) then (yes)
+    :handle_control()
+    (see 05_session_commands);
+  else (no)
+  endif
+
+  if (CSI slot arrives within 10 ms?) then (yes)
+    if (Packet valid?) then (yes)
+      :Encode a CSI frame
+      (sequence, timestamp, channel, RSSI, IQ bytes);
+      :Send over USB with a short timeout
+      (failures counted in tx_drops);
+    else (no)
+    endif
+    :Release the slot back to the pool;
+  else (no)
+  endif
+
+  if (RUNNING and STAT period elapsed?) then (yes)
+    :Send a STAT frame (14 counters);
+    :Optional CSI diagnostics LOG lines;
+  else (no)
+  endif
+
+  if (RUNNING?) then (yes)
+    if (Wi-Fi disconnected?) then (yes)
+      :stop_session(WIFI_LOST) -> IDLE;
+    else (no)
+      if (Heartbeat timeout elapsed?) then (yes)
+        :stop_session(HEARTBEAT_TIMEOUT) -> IDLE;
+      else (no)
+      endif
+    endif
+  else (no)
+  endif
+repeat while (forever)
+
+note right
+  LOG frames from other tasks are sent
+  directly by the log redirect
+  (telemetry_vprintf), not by this loop
+end note
+
+@enduml

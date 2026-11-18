@@ -85,8 +85,8 @@ class DatasetConfig:
 
     # Marker alignment: F9 may be pressed mid-fall, late or early, so the motion-energy
     # peak is searched in [marker - before, marker + after].
-    marker_before_s: float = 3.0
-    marker_after_s: float = 2.0
+    marker_before_s: float = 2.0
+    marker_after_s: float = 3.0
     energy_window_s: float = 0.5          # Motion-energy window used for the search.
 
     max_discarded_fraction: float = 0.10  # Reject captures with more malformed rows than this.

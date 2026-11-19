@@ -54,6 +54,11 @@ created in the dedicated
 contains the `.stats.csv`, `.log`, and `.meta.json` files for the capture. The
 counter is updated in `generation.txt`. An adjacent `<capture>.events.csv`
 stores host time, the latest CSI device timestamp, and markers/segment changes.
+To correct badly timed F9 markers afterwards, run
+`python -m ml_pipeline.data_collection.shift_markers <test number> <seconds> [--dry-run]`
+(for example `14 -1`). It shifts `device_timestamp_us` and `host_time` of the
+`marker` rows, refuses shifts that leave the capture, and keeps the first
+`.events.csv.bak` backup.
 Metadata includes session fields, the count and last decoded STATUS payload,
 declared firmware configuration, measured CSI
 sampling rate, STAT-derived ping replies per second, dominant observed CSI

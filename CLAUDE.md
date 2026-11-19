@@ -83,6 +83,7 @@ python -m ml_pipeline.preprocessing.pipeline [--regenerate y]
 python -m ml_pipeline.visualization.generate [path\to.csv] [--regenerate y] [--subcarriers variance --count 4]
 python -m ml_pipeline.data_collection.analyze_frames <capture.csv> --log <capture.log> [--stats <capture.stats.csv>]
 python -m ml_pipeline.preprocessing.sampling <capture.csv>        # sampling-rate / jitter / gap report
+python -m ml_pipeline.data_collection.shift_markers <test N> <seconds> [--dry-run]   # shift a capture's F9 markers (e.g. 14 -1)
 python ml_pipeline\preprocessing\check_csv.py <capture.csv> [--remove-anomalies]
 .\clear_generation.ps1 [N] [-WhatIf]   # delete the latest N capture generations and everything derived from them
 ```

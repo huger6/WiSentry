@@ -43,7 +43,8 @@ def capture_quality(metadata: list[list[str]], dominant_row_width: int) -> Captu
             continue
     intervals = np.diff(np.asarray(timestamps, dtype=float))
     intervals = intervals[intervals > 0]
-    duration = max(0.0, timestamps[-1] - timestamps[0]) / 1_000_000 if len(timestamps) >= 2 else None
+    # Sum of forward intervals: a backward clock step would make last - first meaningless.
+    duration = float(intervals.sum()) / 1_000_000 if len(timestamps) >= 2 else None
     if intervals.size:
         median_ms, mean_ms = float(np.median(intervals) / 1000), float(np.mean(intervals) / 1000)
         gap_pct = float(np.mean(intervals > np.median(intervals) * 1.5) * 100)

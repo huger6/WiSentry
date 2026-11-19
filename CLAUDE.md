@@ -112,7 +112,7 @@ Labels must come from `dataset/labels.md`, which defines discrete events (`fall_
   3. length filter
   4. optional own-MAC filter
   5. **sequence assignment**
-  6. timestamp handling: during the first accepted intervals it measures jitter on both `esp_timer` and the RX hardware clock, then uses whichever is steadier
+  6. timestamp handling: during the first accepted intervals it measures jitter on both `esp_timer` and the RX hardware clock, then uses whichever is steadier. The 32-bit RX clock is extended to 64 bits starting from the `esp_timer` value, so the switch does not move the timestamps.
   7. copy into a static pool slot (`CONFIG_CSI_POOL_SLOTS`), then enqueue the slot index
 
   The filters run before step 5 on purpose, so rejected frames do not show up as false sequence gaps or distort the clock comparison.

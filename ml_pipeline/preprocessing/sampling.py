@@ -65,11 +65,16 @@ def gap_threshold_us(median_interval_us: float, factor: float = DEFAULT_SEGMENT_
 
 
 def is_timestamp_gap(before_us: int, after_us: int, max_gap_us: float) -> bool:
-    return after_us > before_us and after_us - before_us > max_gap_us
+    """A long forward gap, or the clock going backwards (device reset or clock switch).
+
+    Same rule as the training segmentation, so every stage splits captures alike.
+    Equal timestamps (duplicates) are not a break.
+    """
+    return after_us < before_us or after_us - before_us > max_gap_us
 
 
 def segment_by_gaps(timestamps_us: Iterable[str | int | float], max_gap_us: float) -> tuple[list[Segment], list[TimestampJump]]:
-    """Split ordered timestamps at forward intervals larger than ``max_gap_us``."""
+    """Split timestamps at forward intervals larger than ``max_gap_us`` and at backward steps."""
     times = [timestamp_us(value) for value in timestamps_us]
     if not times:
         return [], []

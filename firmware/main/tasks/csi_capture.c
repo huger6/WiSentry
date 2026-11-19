@@ -30,7 +30,7 @@ static uint32_t s_heap_free_start;             // Free 8-bit-capable heap measur
 static bool s_timestamp_measured;              // Whether the initial timestamp comparison is complete.
 static bool s_use_rx_timestamp;                // Selects the Wi-Fi RX clock when it has less jitter.
 static uint32_t s_previous_rx_timestamp;       // Previous 32-bit Wi-Fi RX timestamp.
-static uint64_t s_extended_rx_timestamp;       // Wi-Fi RX timestamp extended across 32-bit wrap.
+static uint64_t s_extended_rx_timestamp;       // Wi-Fi RX timestamp extended across 32-bit wrap, starting at the ESP timer value.
 static uint64_t s_previous_timer_timestamp;    // Previous ESP timer timestamp.
 static uint64_t s_timer_jitter;                // Accumulated ESP timer interval error in microseconds.
 static uint64_t s_rx_jitter;                   // Accumulated Wi-Fi RX interval error in microseconds.
@@ -120,7 +120,10 @@ static void csi_receive_callback(void *context, wifi_csi_info_t *data)
     }
     else
     {
-        s_extended_rx_timestamp = rx_timestamp;
+        // Start the extended RX clock at the ESP timer value, not at the raw
+        // 32-bit RX value: both clocks then agree when the source switches after
+        // the jitter measurement, so the CSI timestamps never jump backwards.
+        s_extended_rx_timestamp = timer_timestamp;
         s_jitter_samples = 1;
     }
     s_previous_rx_timestamp = rx_timestamp;

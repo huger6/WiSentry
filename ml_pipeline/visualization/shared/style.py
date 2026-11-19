@@ -1,9 +1,17 @@
 """Shared plot labels, styling, and file output."""
 from __future__ import annotations
 
+import warnings
+
 def mark_events(axes, pair):
     """Mark logged event times on one or more time-domain axes."""
     events = pair.events or []
+    # The loader already drops markers outside the selected segment; a negative time
+    # here means the time axis itself is wrong, so say so instead of hiding the marker.
+    for seconds, name in events:
+        if seconds < 0:
+            warnings.warn(f"{pair.processed.path.name}: event {name!r} at {seconds:.3f} s is before the "
+                          "capture start and is not drawn.", RuntimeWarning)
     for ax in axes:
         for index, (seconds, name) in enumerate(events):
             if seconds < 0:

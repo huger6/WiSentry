@@ -41,6 +41,25 @@ def test_iso_timestamps_are_segmented_with_same_converter():
     assert jumps[0].duration_s == pytest.approx(59.96)
 
 
+@pytest.mark.parametrize("step", [-72_000, -(2**32 + 72_000)])
+def test_backward_clock_step_splits_segment(step):
+    # Old receiver firmware switched clocks after 63 frames and the timestamps stepped
+    # back by about 72 ms, or by about 2**32 us once the device had been up > 71.6 min.
+    before = [5_000_000_000 + i * 10_000 for i in range(63)]
+    after = [before[-1] + step + i * 10_000 for i in range(950)]
+    segments, jumps, selected = capture_segments(before + after)
+    assert [(s.start, s.end) for s in segments] == [(0, 63), (63, 1013)]
+    assert selected == segments[1]
+    assert selected.duration_s == pytest.approx(9.49)
+    assert jumps[0].index == 63
+    assert jumps[0].duration_s == pytest.approx(step / 1_000_000)
+
+
+def test_duplicate_timestamps_do_not_split():
+    segments, jumps = segment_by_gaps([0, 10_000, 10_000, 20_000], 50_000)
+    assert len(segments) == 1 and jumps == []
+
+
 def test_no_gaps_and_multiple_gaps_select_longest_last_tie():
     no_gap, no_jumps = segment_by_gaps(range(0, 100_000, 10_000), 50_000)
     assert len(no_gap) == 1 and no_jumps == []

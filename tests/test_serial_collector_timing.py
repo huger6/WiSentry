@@ -51,6 +51,16 @@ def test_timestamp_jump_resets_sequence_and_counter_baselines():
     assert previous_counters is None
 
 
+def test_backward_timestamp_step_is_recorded_as_jump():
+    # Old receiver firmware stepped the CSI clock back about 2**32 us after 63 frames.
+    threshold = gap_threshold_us(10_000, 5)
+    before, after = 5_084_033_903, 788_994_570
+    seq, counters, missing, jump = _update_csi_baseline(62, [1], before, 63, after, threshold, row=64)
+    assert missing == 0 and counters is None and seq == 63
+    assert jump == {'before_us': before, 'after_us': after,
+                    'duration_s': (after - before) / 1_000_000, 'row': 64, 'seq_missing': 0}
+
+
 def test_collector_sampling_metadata_uses_longest_segment():
     times = array('Q', [i * 10_000 for i in range(10)] +
                   [47_230_000 + i * 10_000 for i in range(994)])

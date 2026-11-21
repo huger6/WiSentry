@@ -123,7 +123,7 @@ These measure **false alarms per hour**. With zero false alarms in T hours of st
 | `walking` | 8–10 | High | Vary paths: across the line, along it, at random. |
 | `chores` | 8–10 | High | Sudden movements and bending. |
 | `lying` | 5 | High | Bed, sofa and floor. Looks like the period after a fall. |
-| `empty_room` | 5 | High | Channel baseline. Nobody in the room. |
+| `empty_room` | 8 | High | Channel baseline. Nobody in the room. |
 | `vigorous` | 5 | Normal | Exercise, jumping. |
 | `sedentary_activity` | 5 | Normal | Desk work, reading, phone. |
 | `sitting` | 3–5 | Normal | |

@@ -60,6 +60,7 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `fall_from_chair/test106_20261121_192511_750092.csv` | Yes | No | No |
 | `fall_from_chair/test107_20261121_192606_389488.csv` | Yes | No | No |
 | `fall_from_chair/test108_20261121_192643_827632.csv` | Yes | No | No |
+| `fall_from_chair/test109_20261121_193453_689267.csv` | Yes | No | No |
 | `fall_from_chair/test14_20261118_171630_902893.csv` | Yes | Yes | Yes |
 | `fall_from_chair/test15_20261118_171914_501835.csv` | Yes | Yes | Yes |
 | `fall_from_chair/test16_20261118_172302_518072.csv` | Yes | Yes | Yes |
@@ -104,3 +105,19 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `fall_side_right/test86_20261121_184124_190796.csv` | Yes | No | No |
 | `fall_side_right/test87_20261121_184201_538441.csv` | Yes | No | No |
 | `fall_side_right/test88_20261121_184312_089761.csv` | Yes | No | No |
+| `lie_down_fast/test110_20261121_194050_742591.csv` | Yes | No | No |
+| `lie_down_fast/test111_20261121_194125_145389.csv` | Yes | No | No |
+| `lie_down_fast/test112_20261121_194156_282662.csv` | Yes | No | No |
+| `lie_down_fast/test113_20261121_194226_505006.csv` | Yes | No | No |
+| `lie_down_fast/test114_20261121_194311_446702.csv` | Yes | No | No |
+| `lie_down_fast/test115_20261121_194342_030383.csv` | Yes | No | No |
+| `lie_down_fast/test116_20261121_194411_306419.csv` | Yes | No | No |
+| `lie_down_fast/test117_20261121_194449_618889.csv` | Yes | No | No |
+| `lie_down_fast/test118_20261121_194528_345211.csv` | Yes | No | No |
+| `lie_down_fast/test119_20261121_194559_997632.csv` | Yes | No | No |
+| `lie_down_fast/test120_20261121_194634_861110.csv` | Yes | No | No |
+| `lie_down_fast/test121_20261121_194721_030172.csv` | Yes | No | No |
+| `sit_abrupt/test122_20261121_194920_414880.csv` | Yes | No | No |
+| `sit_abrupt/test123_20261121_194954_372417.csv` | Yes | No | No |
+| `sit_abrupt/test124_20261121_195042_371381.csv` | Yes | No | No |
+| `sit_abrupt/test125_20261121_195147_494134.csv` | Yes | No | No |

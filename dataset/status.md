@@ -52,6 +52,14 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `fall_forward/test7_20261118_165758_508443.csv` | Yes | Yes | Yes |
 | `fall_forward/test8_20261118_170149_121464.csv` | Yes | Yes | Yes |
 | `fall_forward/test9_20261118_170444_938665.csv` | Yes | Yes | Yes |
+| `fall_from_chair/test101_20261121_192111_394314.csv` | Yes | No | No |
+| `fall_from_chair/test102_20261121_192203_301624.csv` | Yes | No | No |
+| `fall_from_chair/test103_20261121_192300_403499.csv` | Yes | No | No |
+| `fall_from_chair/test104_20261121_192340_425397.csv` | Yes | No | No |
+| `fall_from_chair/test105_20261121_192428_859741.csv` | Yes | No | No |
+| `fall_from_chair/test106_20261121_192511_750092.csv` | Yes | No | No |
+| `fall_from_chair/test107_20261121_192606_389488.csv` | Yes | No | No |
+| `fall_from_chair/test108_20261121_192643_827632.csv` | Yes | No | No |
 | `fall_from_chair/test14_20261118_171630_902893.csv` | Yes | Yes | Yes |
 | `fall_from_chair/test15_20261118_171914_501835.csv` | Yes | Yes | Yes |
 | `fall_from_chair/test16_20261118_172302_518072.csv` | Yes | Yes | Yes |

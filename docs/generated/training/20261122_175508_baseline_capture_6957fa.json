@@ -1,0 +1,1135 @@
+{
+  "run_id": "20261122_175508_baseline_capture_6957fa",
+  "model": "baseline",
+  "split": "capture",
+  "seeds": [
+    0
+  ],
+  "dataset": {
+    "key": "3e1fb7e233-655f2d",
+    "config": {
+      "band": "movement",
+      "target_fs": 100.0,
+      "fs_tolerance": 0.05,
+      "segment_gap_factor": 5.0,
+      "min_segment_s": 2.0,
+      "transient_s": 1.0,
+      "hampel_window": 7,
+      "hampel_sigmas": 3.0,
+      "hampel_min_scale": 1.0,
+      "normalization": "none",
+      "rms_window_s": 2.0,
+      "marker_before_s": 2.0,
+      "marker_after_s": 3.0,
+      "energy_window_s": 0.5,
+      "max_discarded_fraction": 0.1
+    },
+    "captures": 116,
+    "fall_events": 96,
+    "summary": {
+      "key": "3e1fb7e233-655f2d",
+      "captures": 116,
+      "captures_per_label": {
+        "chores": 1,
+        "empty_adjacent_activity": 1,
+        "empty_room": 2,
+        "fall_backward": 24,
+        "fall_forward": 21,
+        "fall_from_chair": 16,
+        "fall_recovered": 12,
+        "fall_side_left": 8,
+        "fall_side_right": 15,
+        "pet": 2,
+        "random": 3,
+        "sedentary_activity": 1,
+        "sitting": 3,
+        "standing": 2,
+        "vigorous": 2,
+        "walking": 3
+      },
+      "minutes_per_label": {
+        "chores": 4.99,
+        "empty_adjacent_activity": 2.98,
+        "empty_room": 7.97,
+        "fall_backward": 5.52,
+        "fall_forward": 4.81,
+        "fall_from_chair": 3.7,
+        "fall_recovered": 5.83,
+        "fall_side_left": 2.55,
+        "fall_side_right": 3.55,
+        "pet": 5.97,
+        "random": 31.96,
+        "sedentary_activity": 0.07,
+        "sitting": 4.95,
+        "standing": 2.97,
+        "vigorous": 0.97,
+        "walking": 9.96
+      },
+      "events": 96,
+      "fall_events": 96,
+      "marker_offset_s": {
+        "median": 0.78,
+        "p25": -0.545,
+        "p75": 1.49,
+        "min": -2.94,
+        "max": 2.0
+      },
+      "subcarriers": 52,
+      "channels": 52,
+      "rooms": [
+        "academy_3",
+        "sala_hugo"
+      ],
+      "people": [],
+      "excluded": [
+        {
+          "capture": "test209_20261122_125515_545121.csv",
+          "reason": "label 'laying' not in labels.md"
+        },
+        {
+          "capture": "test210_20261122_125748_609270.csv",
+          "reason": "label 'laying' not in labels.md"
+        },
+        {
+          "capture": "test158_20261122_111614_861835.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test159_20261122_111649_731735.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test160_20261122_111719_578463.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test161_20261122_111752_577434.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test162_20261122_111850_989907.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test163_20261122_111928_712701.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test164_20261122_112006_278360.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test165_20261122_112038_687506.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test146_20261122_105345_111747.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test147_20261122_105419_195707.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test148_20261122_105459_280244.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test149_20261122_105532_472493.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test150_20261122_105602_965643.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test151_20261122_105651_611559.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test152_20261122_105721_496673.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test153_20261122_110100_862645.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test154_20261122_110129_664190.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test155_20261122_110210_128474.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test181_20261122_113533_787060.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test182_20261122_113712_515637.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test183_20261122_113742_517666.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test184_20261122_113814_559825.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test185_20261122_113848_255101.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test186_20261122_113922_573988.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test187_20261122_114003_680721.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test188_20261122_114034_980621.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test174_20261122_113128_077978.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test175_20261122_113159_274478.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test176_20261122_113234_029527.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test177_20261122_113313_233869.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test178_20261122_113346_072185.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test179_20261122_113418_437034.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test180_20261122_113456_482260.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test197_20261122_115349_991814.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test198_20261122_115420_172040.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test199_20261122_115449_920111.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test200_20261122_115520_843079.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test201_20261122_115618_622584.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test202_20261122_115647_893422.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test203_20261122_115720_498481.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test204_20261122_115748_837362.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test10_20261118_170523_260806.csv",
+          "reason": "event capture without a usable marker (1 outside segments)"
+        },
+        {
+          "capture": "test2_20261118_164846_760135.csv",
+          "reason": "event capture without a usable marker (1 outside segments)"
+        },
+        {
+          "capture": "test6_20261118_165651_634829.csv",
+          "reason": "event capture without a usable marker (1 outside segments)"
+        },
+        {
+          "capture": "test109_20261121_193453_689267.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test25_20261118_174631_433199.csv",
+          "reason": "event capture without a usable marker (1 outside segments)"
+        },
+        {
+          "capture": "test189_20261122_114659_570054.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test190_20261122_114739_789413.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test191_20261122_114817_748361.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test192_20261122_114846_723245.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test193_20261122_114934_095942.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test194_20261122_115005_041452.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test195_20261122_115036_078723.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test196_20261122_115108_973785.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test110_20261121_194050_742591.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test111_20261121_194125_145389.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test112_20261121_194156_282662.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test113_20261121_194226_505006.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test114_20261121_194311_446702.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test115_20261121_194342_030383.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test116_20261121_194411_306419.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test117_20261121_194449_618889.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test118_20261121_194528_345211.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test119_20261121_194559_997632.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test120_20261121_194634_861110.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test121_20261121_194721_030172.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test122_20261121_194920_414880.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test123_20261121_194954_372417.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test124_20261121_195042_371381.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test125_20261121_195147_494134.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test126_20261122_103527_504233.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test127_20261122_103606_697329.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test128_20261122_103638_238998.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test129_20261122_103708_215117.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test130_20261122_103749_737270.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test131_20261122_103824_511540.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test132_20261122_103902_648382.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test133_20261122_103933_614350.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test166_20261122_112220_823743.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test167_20261122_112251_670556.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test168_20261122_112323_082950.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test169_20261122_112401_313860.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test170_20261122_112438_902596.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test171_20261122_112545_494618.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test172_20261122_112636_993568.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test173_20261122_112720_729021.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test134_20261122_104201_943611.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test135_20261122_104247_973468.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test136_20261122_104318_043319.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test137_20261122_104354_134026.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test138_20261122_104423_240986.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test139_20261122_104453_541386.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test140_20261122_104526_603078.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test141_20261122_104616_022477.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test142_20261122_104651_598297.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test143_20261122_104723_622966.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test144_20261122_104842_885762.csv",
+          "reason": "event capture without a usable marker"
+        },
+        {
+          "capture": "test145_20261122_104914_015087.csv",
+          "reason": "event capture without a usable marker"
+        }
+      ],
+      "warnings": []
+    }
+  },
+  "window": {
+    "window_s": 4.0,
+    "hop_s": 0.25,
+    "positive_after_start_s": 0.5,
+    "positive_before_end_s": 1.0
+  },
+  "model_config": {
+    "arch": "cnn_gru",
+    "mix_channels": 16,
+    "conv_channels": [
+      32,
+      32
+    ],
+    "kernels": [
+      7,
+      5
+    ],
+    "strides": [
+      2,
+      2
+    ],
+    "gru_hidden": 48,
+    "tcn_channels": 32,
+    "tcn_dilations": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32
+    ],
+    "tcn_kernel": 3,
+    "dropout": 0.25
+  },
+  "train_config": {
+    "lr": 0.003,
+    "weight_decay": 0.01,
+    "batch_size": 256,
+    "max_epochs": 60,
+    "patience": 10,
+    "min_steps_per_epoch": 20,
+    "max_steps_per_epoch": 400,
+    "positive_fraction": 0.25,
+    "hard_negative_weight": 3.0,
+    "label_smoothing": 0.05,
+    "validation_fraction": 0.2,
+    "seeds": [
+      0
+    ],
+    "augment": true,
+    "amp": false,
+    "device": "auto",
+    "augment_config": {
+      "global_gain_sigma": 0.2,
+      "subcarrier_gain_sigma": 0.15,
+      "noise_fraction": 0.05,
+      "max_mask_fraction": 0.1,
+      "time_stretch": 0.0
+    }
+  },
+  "postprocess": {
+    "votes_needed": 2,
+    "votes_window": 3,
+    "refractory_s": 10.0,
+    "target_recall": 0.95,
+    "match_before_s": 0.5,
+    "match_after_s": 1.0,
+    "severity_window_s": 20.0,
+    "severity_min_s": 5.0,
+    "gate_window_s": 0.5,
+    "gate_recall": 0.99,
+    "gate_margin": 0.5
+  },
+  "gate": false,
+  "rooms": null,
+  "init_from": null,
+  "folds": [
+    {
+      "fold": "fold 1/5",
+      "seed": 0,
+      "test_captures": [
+        "test37_20261118_180832_425066",
+        "test38_20261118_180903_500936",
+        "test40_20261118_181554_066420",
+        "test64_20261121_182401_365969",
+        "test66_20261121_182532_187997",
+        "test69_20261121_182800_274276",
+        "test13_20261118_170713_211350",
+        "test50_20261121_180720_844556",
+        "test51_20261121_180848_654077",
+        "test55_20261121_181325_146704",
+        "test103_20261121_192300_403499",
+        "test15_20261118_171914_501835",
+        "test16_20261118_172302_518072",
+        "test20_20261118_173003_358314",
+        "test92_20261121_190959_524134",
+        "test97_20261121_191510_028438",
+        "test73_20261121_183158_649093",
+        "test75_20261121_183329_818430",
+        "test88_20261121_184312_089761",
+        "test157_20261122_110923_988010",
+        "test224_20261122_172340_777847",
+        "test215_20261122_131251_526066",
+        "test219_20261122_152434_475724"
+      ],
+      "gate_threshold": 0.07467410249767847,
+      "gate_open_fraction": null,
+      "result": {
+        "threshold": 0.6074339790899556,
+        "fall_events": 19,
+        "fall_detected": 13,
+        "fall_recall": 0.6842105263157895,
+        "recall_per_label": {
+          "fall_backward": {
+            "detected": 4,
+            "total": 6
+          },
+          "fall_forward": {
+            "detected": 1,
+            "total": 4
+          },
+          "fall_from_chair": {
+            "detected": 4,
+            "total": 4
+          },
+          "fall_recovered": {
+            "detected": 2,
+            "total": 2
+          },
+          "fall_side_left": {
+            "detected": 2,
+            "total": 2
+          },
+          "fall_side_right": {
+            "detected": 0,
+            "total": 1
+          }
+        },
+        "latency_s": {
+          "median": 2.75,
+          "mean": 2.6846153846153844
+        },
+        "false_alarms_by_label": {
+          "fall_backward": 1,
+          "fall_forward": 2,
+          "fall_from_chair": 0,
+          "fall_recovered": 0,
+          "fall_side_left": 0,
+          "fall_side_right": 0,
+          "pet": 0,
+          "random": 24,
+          "sitting": 1,
+          "vigorous": 1
+        },
+        "false_alarms_total": 29,
+        "state_hours": 0.3073666666666667,
+        "false_alarms_per_hour": 84.58952391280772,
+        "false_alarms_per_event": {},
+        "severity": {
+          "fall_backward": {
+            "unknown": 2,
+            "recovered": 2
+          },
+          "fall_forward": {
+            "recovered": 1
+          },
+          "fall_from_chair": {
+            "recovered": 1,
+            "unknown": 3
+          },
+          "fall_recovered": {
+            "recovered": 2
+          },
+          "fall_side_left": {
+            "recovered": 2
+          }
+        },
+        "window_ap": 0.0702460456661109,
+        "window_f1": 0.13769363166953527,
+        "windows": 5509
+      },
+      "training": {}
+    },
+    {
+      "fold": "fold 2/5",
+      "seed": 0,
+      "test_captures": [
+        "test205_20261122_115941_026097",
+        "test206_20261122_120434_478840",
+        "test31_20261118_175414_373202",
+        "test36_20261118_180800_708473",
+        "test65_20261121_182446_835765",
+        "test67_20261121_182615_092735",
+        "test70_20261121_182905_191249",
+        "test72_20261121_183040_748109",
+        "test3_20261118_165323_205428",
+        "test8_20261118_170149_121464",
+        "test104_20261121_192340_425397",
+        "test106_20261121_192511_750092",
+        "test108_20261121_192643_827632",
+        "test18_20261118_172647_182927",
+        "test89_20261121_190657_466196",
+        "test95_20261121_191248_085160",
+        "test98_20261121_191603_760511",
+        "test78_20261121_183541_337791",
+        "test23_20261118_174224_423447",
+        "test24_20261118_174449_173666",
+        "test81_20261121_183800_841349",
+        "test214_20261122_131041_306113",
+        "test217_20261122_151426_514936",
+        "test218_20261122_151816_869563"
+      ],
+      "gate_threshold": 0.0608994978262893,
+      "gate_open_fraction": null,
+      "result": {
+        "threshold": 0.1946590983114683,
+        "fall_events": 19,
+        "fall_detected": 9,
+        "fall_recall": 0.47368421052631576,
+        "recall_per_label": {
+          "fall_backward": {
+            "detected": 3,
+            "total": 6
+          },
+          "fall_forward": {
+            "detected": 2,
+            "total": 2
+          },
+          "fall_from_chair": {
+            "detected": 1,
+            "total": 4
+          },
+          "fall_recovered": {
+            "detected": 1,
+            "total": 3
+          },
+          "fall_side_left": {
+            "detected": 0,
+            "total": 1
+          },
+          "fall_side_right": {
+            "detected": 2,
+            "total": 3
+          }
+        },
+        "latency_s": {
+          "median": 2.49,
+          "mean": 2.8066666666666666
+        },
+        "false_alarms_by_label": {
+          "empty_room": 11,
+          "fall_backward": 4,
+          "fall_forward": 0,
+          "fall_from_chair": 1,
+          "fall_recovered": 4,
+          "fall_side_left": 2,
+          "fall_side_right": 1,
+          "sitting": 4,
+          "walking": 41
+        },
+        "false_alarms_total": 68,
+        "state_hours": 0.2987111111111111,
+        "false_alarms_per_hour": 187.4721023657194,
+        "false_alarms_per_event": {},
+        "severity": {
+          "fall_backward": {
+            "unknown": 3
+          },
+          "fall_forward": {
+            "unknown": 2
+          },
+          "fall_from_chair": {
+            "recovered": 1
+          },
+          "fall_recovered": {
+            "recovered": 1
+          },
+          "fall_side_right": {
+            "unknown": 2
+          }
+        },
+        "window_ap": 0.2526758593824098,
+        "window_f1": 0.10965732087227414,
+        "windows": 5394
+      },
+      "training": {}
+    },
+    {
+      "fold": "fold 3/5",
+      "seed": 0,
+      "test_captures": [
+        "test223_20261122_171113_786310",
+        "test216_20261122_131817_527712",
+        "test33_20261118_180442_508919",
+        "test63_20261121_182309_348353",
+        "test11_20261118_170603_121205",
+        "test4_20261118_165431_890796",
+        "test52_20261121_181037_149595",
+        "test59_20261121_181712_066121",
+        "test101_20261121_192111_394314",
+        "test105_20261121_192428_859741",
+        "test14_20261118_171630_902893",
+        "test17_20261118_172432_912639",
+        "test19_20261118_172758_895961",
+        "test94_20261121_191155_298510",
+        "test96_20261121_191345_908604",
+        "test99_20261121_191650_523089",
+        "test76_20261121_183408_127538",
+        "test80_20261121_183703_870305",
+        "test28_20261118_174958_777033",
+        "test82_20261121_183839_914213",
+        "test87_20261121_184201_538441",
+        "test156_20261122_110512_935757",
+        "test207_20261122_124504_680940",
+        "test222_20261122_165937_486805",
+        "test213_20261122_130909_594957",
+        "test211_20261122_130232_341721"
+      ],
+      "gate_threshold": 0.0608994978262893,
+      "gate_open_fraction": null,
+      "result": {
+        "threshold": 0.6298481265826323,
+        "fall_events": 19,
+        "fall_detected": 12,
+        "fall_recall": 0.631578947368421,
+        "recall_per_label": {
+          "fall_backward": {
+            "detected": 2,
+            "total": 2
+          },
+          "fall_forward": {
+            "detected": 3,
+            "total": 4
+          },
+          "fall_from_chair": {
+            "detected": 2,
+            "total": 5
+          },
+          "fall_recovered": {
+            "detected": 3,
+            "total": 3
+          },
+          "fall_side_left": {
+            "detected": 1,
+            "total": 2
+          },
+          "fall_side_right": {
+            "detected": 1,
+            "total": 3
+          }
+        },
+        "latency_s": {
+          "median": 1.9700000000000002,
+          "mean": 1.99
+        },
+        "false_alarms_by_label": {
+          "chores": 6,
+          "empty_adjacent_activity": 0,
+          "fall_backward": 0,
+          "fall_forward": 0,
+          "fall_from_chair": 0,
+          "fall_recovered": 0,
+          "fall_side_left": 1,
+          "fall_side_right": 1,
+          "pet": 0,
+          "random": 2,
+          "sedentary_activity": 0,
+          "sitting": 0,
+          "standing": 1
+        },
+        "false_alarms_total": 11,
+        "state_hours": 0.2996861111111111,
+        "false_alarms_per_hour": 30.031421765365614,
+        "false_alarms_per_event": {},
+        "severity": {
+          "fall_backward": {
+            "unknown": 1,
+            "recovered": 1
+          },
+          "fall_forward": {
+            "unknown": 1,
+            "recovered": 2
+          },
+          "fall_from_chair": {
+            "unknown": 2
+          },
+          "fall_recovered": {
+            "recovered": 3
+          },
+          "fall_side_left": {
+            "recovered": 1
+          },
+          "fall_side_right": {
+            "recovered": 1
+          }
+        },
+        "window_ap": 0.3163568210646204,
+        "window_f1": 0.3465045592705167,
+        "windows": 5378
+      },
+      "training": {}
+    },
+    {
+      "fold": "fold 4/5",
+      "seed": 0,
+      "test_captures": [
+        "test35_20261118_180645_018962",
+        "test39_20261118_180938_542055",
+        "test41_20261118_181635_588182",
+        "test62_20261121_182204_837552",
+        "test12_20261118_170638_498488",
+        "test49_20261121_180615_867002",
+        "test54_20261121_181222_659313",
+        "test58_20261121_181556_652487",
+        "test5_20261118_165530_889718",
+        "test60_20261121_181757_004882",
+        "test9_20261118_170444_938665",
+        "test102_20261121_192203_301624",
+        "test21_20261118_173508_508589",
+        "test100_20261121_191753_327086",
+        "test93_20261121_191048_012721",
+        "test77_20261121_183500_377467",
+        "test26_20261118_174713_611726",
+        "test83_20261121_183919_255578",
+        "test84_20261121_184002_247024",
+        "test85_20261121_184039_152302"
+      ],
+      "gate_threshold": 0.0608994978262893,
+      "gate_open_fraction": null,
+      "result": {
+        "threshold": 0.5691700853648906,
+        "fall_events": 20,
+        "fall_detected": 14,
+        "fall_recall": 0.7,
+        "recall_per_label": {
+          "fall_backward": {
+            "detected": 1,
+            "total": 4
+          },
+          "fall_forward": {
+            "detected": 5,
+            "total": 7
+          },
+          "fall_from_chair": {
+            "detected": 2,
+            "total": 2
+          },
+          "fall_recovered": {
+            "detected": 2,
+            "total": 2
+          },
+          "fall_side_left": {
+            "detected": 1,
+            "total": 1
+          },
+          "fall_side_right": {
+            "detected": 3,
+            "total": 4
+          }
+        },
+        "latency_s": {
+          "median": 2.485,
+          "mean": 2.5335714285714284
+        },
+        "false_alarms_by_label": {
+          "fall_backward": 2,
+          "fall_forward": 1,
+          "fall_from_chair": 1,
+          "fall_recovered": 0,
+          "fall_side_left": 0,
+          "fall_side_right": 1
+        },
+        "false_alarms_total": 5,
+        "state_hours": 0.0,
+        "false_alarms_per_hour": null,
+        "false_alarms_per_event": {},
+        "severity": {
+          "fall_backward": {
+            "unknown": 1
+          },
+          "fall_forward": {
+            "unknown": 2,
+            "recovered": 3
+          },
+          "fall_from_chair": {
+            "unknown": 2
+          },
+          "fall_recovered": {
+            "recovered": 2
+          },
+          "fall_side_left": {
+            "recovered": 1
+          },
+          "fall_side_right": {
+            "unknown": 1,
+            "recovered": 2
+          }
+        },
+        "window_ap": 0.5501628421126009,
+        "window_f1": 0.5096774193548387,
+        "windows": 971
+      },
+      "training": {}
+    },
+    {
+      "fold": "fold 5/5",
+      "seed": 0,
+      "test_captures": [
+        "test30_20261118_175332_499564",
+        "test32_20261118_180332_705055",
+        "test34_20261118_180556_550635",
+        "test61_20261121_182102_899562",
+        "test68_20261121_182717_437534",
+        "test71_20261121_183004_043194",
+        "test53_20261121_181129_668284",
+        "test56_20261121_181414_099762",
+        "test57_20261121_181511_544289",
+        "test7_20261118_165758_508443",
+        "test107_20261121_192606_389488",
+        "test90_20261121_190746_691207",
+        "test91_20261121_190906_490126",
+        "test74_20261121_183245_609823",
+        "test79_20261121_183625_442226",
+        "test22_20261118_174028_686046",
+        "test27_20261118_174751_801120",
+        "test29_20261118_175031_120944",
+        "test86_20261121_184124_190796",
+        "test220_20261122_152816_571072",
+        "test212_20261122_130522_756075",
+        "test221_20261122_165433_970914",
+        "test208_20261122_125107_579025"
+      ],
+      "gate_threshold": 0.07794973869039812,
+      "gate_open_fraction": null,
+      "result": {
+        "threshold": 0.030005250689574336,
+        "fall_events": 19,
+        "fall_detected": 14,
+        "fall_recall": 0.7368421052631579,
+        "recall_per_label": {
+          "fall_backward": {
+            "detected": 5,
+            "total": 6
+          },
+          "fall_forward": {
+            "detected": 3,
+            "total": 4
+          },
+          "fall_from_chair": {
+            "detected": 0,
+            "total": 1
+          },
+          "fall_recovered": {
+            "detected": 1,
+            "total": 2
+          },
+          "fall_side_left": {
+            "detected": 1,
+            "total": 2
+          },
+          "fall_side_right": {
+            "detected": 4,
+            "total": 4
+          }
+        },
+        "latency_s": {
+          "median": 2.0700000000000003,
+          "mean": 2.267857142857143
+        },
+        "false_alarms_by_label": {
+          "fall_backward": 2,
+          "fall_forward": 3,
+          "fall_from_chair": 2,
+          "fall_recovered": 5,
+          "fall_side_left": 3,
+          "fall_side_right": 1,
+          "random": 63,
+          "standing": 4,
+          "vigorous": 3,
+          "walking": 9
+        },
+        "false_alarms_total": 95,
+        "state_hours": 0.3074138888888889,
+        "false_alarms_per_hour": 256.9825335007997,
+        "false_alarms_per_event": {},
+        "severity": {
+          "fall_backward": {
+            "unknown": 4,
+            "recovered": 1
+          },
+          "fall_forward": {
+            "unknown": 2,
+            "recovered": 1
+          },
+          "fall_recovered": {
+            "recovered": 1
+          },
+          "fall_side_left": {
+            "recovered": 1
+          },
+          "fall_side_right": {
+            "unknown": 3,
+            "recovered": 1
+          }
+        },
+        "window_ap": 0.3429196022451162,
+        "window_f1": 0.12891172349369454,
+        "windows": 5508
+      },
+      "training": {}
+    }
+  ],
+  "pooled": {
+    "fall_events": 96,
+    "fall_detected": 62,
+    "fall_recall": 0.6458333333333334,
+    "false_alarms_per_hour": 140.12785521953364,
+    "state_hours": 1.2131777777777777,
+    "false_alarms_total": 208,
+    "fall_recall_fold_mean": 0.6452631578947369,
+    "fall_recall_fold_std": 0.09222398363709267,
+    "window_ap_fold_mean": 0.3064722340941716,
+    "window_ap_fold_std": 0.15460148134638074,
+    "window_f1_fold_mean": 0.24648893093217183,
+    "window_f1_fold_std": 0.1572609377514858,
+    "latency_median_s": 2.485
+  },
+  "cost": {},
+  "final": {
+    "threshold": 0.512157665677951,
+    "stillness_threshold": 0.0608994978262893,
+    "training": {},
+    "run_dir": "C:\\Users\\hugoa\\Desktop\\WiSentry\\models\\runs\\20261122_175508_baseline_capture_6957fa"
+  },
+  "warnings": [],
+  "versions": {
+    "python": "3.14.6",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "torch": "2.15.0+cpu",
+    "sklearn": "1.9.1"
+  },
+  "git": {
+    "commit": "bc5b91d975bf35d9b413fe1df58829dd8fab97df",
+    "dirty": false
+  }
+}

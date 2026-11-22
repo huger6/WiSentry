@@ -1,10 +1,10 @@
 {
   "protocol_version": 2,
-  "session_id": 3879044353,
+  "session_id": 1483843674,
   "firmware_id": "4716a37-dirty",
   "start_ack": {
-    "host_time": "2026-11-22T11:40:39.250+00:00",
-    "device_timestamp_us": 4084313195,
+    "host_time": "2026-11-22T11:40:07.946+00:00",
+    "device_timestamp_us": 4053013180,
     "status": 0
   },
   "discarded_before_ack": 0,
@@ -13,11 +13,11 @@
   "last_status": {
     "state": 1,
     "wifi_connected": true,
-    "uptime_us": 4104033117,
+    "uptime_us": 4072483120,
     "reason": 0,
-    "session_id": 3879044353,
-    "rx_bytes": 18801,
-    "frames_ok": 1329,
+    "session_id": 1483843674,
+    "rx_bytes": 18560,
+    "frames_ok": 1312,
     "crc_errors": 0,
     "version_errors": 0,
     "cmd_dropped": 0,
@@ -29,7 +29,7 @@
     "room": "sala_hugo",
     "esp32_position": "canto direita da porta",
     "router_position": "canto aparelhagem",
-    "notes": "sapato entre a porta"
+    "notes": "caminhar a passar na porta"
   },
   "firmware_config": {
     "path": "C:\\Users\\hugoa\\Desktop\\WiSentry\\firmware\\sdkconfig",
@@ -47,49 +47,49 @@
       "csi_expected_len_bytes": 0
     }
   },
-  "start_time": "2026-11-22T11:40:39.250+00:00",
+  "start_time": "2026-11-22T11:40:07.946+00:00",
   "start_delay_seconds": 4.0,
   "disconnect_gaps": [],
-  "serial_port_opened_at": "2026-11-22T11:40:39+00:00",
-  "end_time": "2026-11-22T11:40:59+00:00",
-  "frames": 2115,
+  "serial_port_opened_at": "2026-11-22T11:40:07+00:00",
+  "end_time": "2026-11-22T11:40:27+00:00",
+  "frames": 2107,
   "crc_errors": 0,
   "resyncs": 0,
   "sequence_gaps": 0,
   "timestamp_jumps": [],
   "segment": {
-    "rows": 2016,
-    "duration_s": 20.139634,
-    "start_timestamp_us": 4084314259
+    "rows": 2008,
+    "duration_s": 20.070419,
+    "start_timestamp_us": 4053014202
   },
   "device_loss_counters": 0,
   "device_loss_explained": 0,
   "unexplained_sequence_gaps": 0,
   "channel_rssi_summary": {
     "start": {
-      "device_timestamp_us": 4084314259,
+      "device_timestamp_us": 4053014202,
       "channel": 36,
-      "rssi_dbm": -53
+      "rssi_dbm": -61
     },
     "end": {
       "last_channel": 36,
       "last_rssi_dbm": -52,
       "channels_seen": {
-        "36": 2016
+        "36": 2008
       },
-      "rssi_min_dbm": -56,
-      "rssi_max_dbm": -51,
-      "rssi_mean_dbm": -52.927083333333336
+      "rssi_min_dbm": -66,
+      "rssi_max_dbm": -48,
+      "rssi_mean_dbm": -53.22011952191235
     }
   },
   "measured": {
-    "effective_sampling_hz": 100.05002501360893,
-    "ping_replies_per_second": 100.00784600208286,
-    "ping_replies": 2005,
-    "stat_elapsed_seconds": 20.048427,
+    "effective_sampling_hz": 100.03000900612868,
+    "ping_replies_per_second": 100.00746941687373,
+    "ping_replies": 2007,
+    "stat_elapsed_seconds": 20.068501,
     "dominant_csi_length_bytes": 106,
     "csi_length_counts": {
-      "106": 2016
+      "106": 2008
     }
   },
   "firmware_config_warnings": [],

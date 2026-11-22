@@ -4,6 +4,16 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 
 | Collected dataset | Collected | Preprocessing | Visualization |
 |---|---|---|---|
+| `crouch_kneel/test146_20261122_105345_111747.csv` | Yes | No | No |
+| `crouch_kneel/test147_20261122_105419_195707.csv` | Yes | No | No |
+| `crouch_kneel/test148_20261122_105459_280244.csv` | Yes | No | No |
+| `crouch_kneel/test149_20261122_105532_472493.csv` | Yes | No | No |
+| `crouch_kneel/test150_20261122_105602_965643.csv` | Yes | No | No |
+| `crouch_kneel/test151_20261122_105651_611559.csv` | Yes | No | No |
+| `crouch_kneel/test152_20261122_105721_496673.csv` | Yes | No | No |
+| `crouch_kneel/test153_20261122_110100_862645.csv` | Yes | No | No |
+| `crouch_kneel/test154_20261122_110129_664190.csv` | Yes | No | No |
+| `crouch_kneel/test155_20261122_110210_128474.csv` | Yes | No | No |
 | `fall_backward/test30_20261118_175332_499564.csv` | Yes | Yes | Yes |
 | `fall_backward/test31_20261118_175414_373202.csv` | Yes | Yes | Yes |
 | `fall_backward/test32_20261118_180332_705055.csv` | Yes | Yes | Yes |

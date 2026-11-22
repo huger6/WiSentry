@@ -12,6 +12,7 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `bend_pickup/test163_20261122_111928_712701.csv` | Yes | No | No |
 | `bend_pickup/test164_20261122_112006_278360.csv` | Yes | No | No |
 | `bend_pickup/test165_20261122_112038_687506.csv` | Yes | No | No |
+| `chores/test223_20261122_171113_786310.csv` | Yes | No | No |
 | `crouch_kneel/test146_20261122_105345_111747.csv` | Yes | No | No |
 | `crouch_kneel/test147_20261122_105419_195707.csv` | Yes | No | No |
 | `crouch_kneel/test148_20261122_105459_280244.csv` | Yes | No | No |
@@ -175,6 +176,8 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `pet/test157_20261122_110923_988010.csv` | Yes | No | No |
 | `random/test207_20261122_124504_680940.csv` | Yes | No | No |
 | `random/test220_20261122_152816_571072.csv` | Yes | No | No |
+| `random/test224_20261122_172340_777847.csv` | Yes | No | No |
+| `sedentary_activity/test222_20261122_165937_486805.csv` | Yes | No | No |
 | `sit_abrupt/test122_20261121_194920_414880.csv` | Yes | No | No |
 | `sit_abrupt/test123_20261121_194954_372417.csv` | Yes | No | No |
 | `sit_abrupt/test124_20261121_195042_371381.csv` | Yes | No | No |

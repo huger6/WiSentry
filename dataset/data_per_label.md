@@ -124,12 +124,12 @@ These measure **false alarms per hour**. With zero false alarms in T hours of st
 | `chores` | 5 | High | Sudden movements and bending. |
 | `lying` | 5 | High | Bed, sofa and floor. Looks like the period after a fall. |
 | `empty_room` | 8 | High | Channel baseline. Nobody in the room. |
-| `vigorous` | 5 | Normal | Exercise, jumping. |
+| `vigorous` | 1 | Normal | Exercise, jumping. |
 | `sedentary_activity` | 5 | Normal | Desk work, reading, phone. |
 | `sitting` | 3–5 | Normal | |
 | `standing` | 3 | Normal | |
 | `empty_adjacent_activity` | 3–5 | Only if relevant | Room empty, movement in a neighbouring room. |
-| `pet` | 3–5 | Only if relevant | See [The `pet` label](#the-pet-label). |
+| `pet` | 6 | Only if relevant | See [The `pet` label](#the-pet-label). |
 | **Total** | **about 70–90** | | |
 
 If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room` first.

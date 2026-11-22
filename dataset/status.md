@@ -30,6 +30,13 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `door_slam/test179_20261122_113418_437034.csv` | Yes | No | No |
 | `door_slam/test180_20261122_113456_482260.csv` | Yes | No | No |
 | `door_slam/test181_20261122_113533_787060.csv` | Yes | No | No |
+| `door_slam/test182_20261122_113712_515637.csv` | Yes | No | No |
+| `door_slam/test183_20261122_113742_517666.csv` | Yes | No | No |
+| `door_slam/test184_20261122_113814_559825.csv` | Yes | No | No |
+| `door_slam/test185_20261122_113848_255101.csv` | Yes | No | No |
+| `door_slam/test186_20261122_113922_573988.csv` | Yes | No | No |
+| `door_slam/test187_20261122_114003_680721.csv` | Yes | No | No |
+| `door_slam/test188_20261122_114034_980621.csv` | Yes | No | No |
 | `fall_backward/test30_20261118_175332_499564.csv` | Yes | Yes | Yes |
 | `fall_backward/test31_20261118_175414_373202.csv` | Yes | Yes | Yes |
 | `fall_backward/test32_20261118_180332_705055.csv` | Yes | Yes | Yes |

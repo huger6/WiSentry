@@ -130,7 +130,6 @@ These measure **false alarms per hour**. With zero false alarms in T hours of st
 | `standing` | 3 | Normal | |
 | `empty_adjacent_activity` | 3–5 | Only if relevant | Room empty, movement in a neighbouring room. |
 | `pet` | 3–5 | Only if relevant | See [The `pet` label](#the-pet-label). |
-| `interference` | 3–5 | Only if relevant | Other Wi-Fi traffic or devices active. |
 | **Total** | **about 70–90** | | |
 
 If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room` first.

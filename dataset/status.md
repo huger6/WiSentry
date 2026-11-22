@@ -22,6 +22,14 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `crouch_kneel/test153_20261122_110100_862645.csv` | Yes | No | No |
 | `crouch_kneel/test154_20261122_110129_664190.csv` | Yes | No | No |
 | `crouch_kneel/test155_20261122_110210_128474.csv` | Yes | No | No |
+| `door_slam/test174_20261122_113128_077978.csv` | Yes | No | No |
+| `door_slam/test175_20261122_113159_274478.csv` | Yes | No | No |
+| `door_slam/test176_20261122_113234_029527.csv` | Yes | No | No |
+| `door_slam/test177_20261122_113313_233869.csv` | Yes | No | No |
+| `door_slam/test178_20261122_113346_072185.csv` | Yes | No | No |
+| `door_slam/test179_20261122_113418_437034.csv` | Yes | No | No |
+| `door_slam/test180_20261122_113456_482260.csv` | Yes | No | No |
+| `door_slam/test181_20261122_113533_787060.csv` | Yes | No | No |
 | `fall_backward/test30_20261118_175332_499564.csv` | Yes | Yes | Yes |
 | `fall_backward/test31_20261118_175414_373202.csv` | Yes | Yes | Yes |
 | `fall_backward/test32_20261118_180332_705055.csv` | Yes | Yes | Yes |

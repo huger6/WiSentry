@@ -4,6 +4,14 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 
 | Collected dataset | Collected | Preprocessing | Visualization |
 |---|---|---|---|
+| `bend_pickup/test158_20261122_111614_861835.csv` | Yes | No | No |
+| `bend_pickup/test159_20261122_111649_731735.csv` | Yes | No | No |
+| `bend_pickup/test160_20261122_111719_578463.csv` | Yes | No | No |
+| `bend_pickup/test161_20261122_111752_577434.csv` | Yes | No | No |
+| `bend_pickup/test162_20261122_111850_989907.csv` | Yes | No | No |
+| `bend_pickup/test163_20261122_111928_712701.csv` | Yes | No | No |
+| `bend_pickup/test164_20261122_112006_278360.csv` | Yes | No | No |
+| `bend_pickup/test165_20261122_112038_687506.csv` | Yes | No | No |
 | `crouch_kneel/test146_20261122_105345_111747.csv` | Yes | No | No |
 | `crouch_kneel/test147_20261122_105419_195707.csv` | Yes | No | No |
 | `crouch_kneel/test148_20261122_105459_280244.csv` | Yes | No | No |
@@ -127,6 +135,8 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `lie_down_fast/test119_20261121_194559_997632.csv` | Yes | No | No |
 | `lie_down_fast/test120_20261121_194634_861110.csv` | Yes | No | No |
 | `lie_down_fast/test121_20261121_194721_030172.csv` | Yes | No | No |
+| `pet/test156_20261122_110512_935757.csv` | Yes | No | No |
+| `pet/test157_20261122_110923_988010.csv` | Yes | No | No |
 | `sit_abrupt/test122_20261121_194920_414880.csv` | Yes | No | No |
 | `sit_abrupt/test123_20261121_194954_372417.csv` | Yes | No | No |
 | `sit_abrupt/test124_20261121_195042_371381.csv` | Yes | No | No |

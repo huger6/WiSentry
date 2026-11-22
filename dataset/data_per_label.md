@@ -129,7 +129,7 @@ These measure **false alarms per hour**. With zero false alarms in T hours of st
 | `sitting` | 3–5 | Normal | |
 | `standing` | 3 | Normal | |
 | `empty_adjacent_activity` | 3–5 | Only if relevant | Room empty, movement in a neighbouring room. |
-| `pet` | 3–5 | Only if relevant | |
+| `pet` | 3–5 | Only if relevant | See [The `pet` label](#the-pet-label). |
 | `interference` | 3–5 | Only if relevant | Other Wi-Fi traffic or devices active. |
 | **Total** | **about 70–90** | | |
 
@@ -144,6 +144,22 @@ If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room`
 - **No script:** do not plan or announce movements, and do not perform falls or the marked events on purpose. No F9 markers are needed; they are ignored for state captures.
 - **Something fall-like happens by accident** (a real stumble, a dropped object): carry on and write it in `notes` with the approximate time. The capture still counts as a negative.
 - **Capture length:** 5–10 min each, 20–30 min per room, spread over at least 2 sessions.
+
+## The `pet` label
+
+`pet` is a continuous state: **an animal (here, a cat) moving in the room**. It exists to measure false alarms caused by the animal alone, so keep it apart from `random`. If the pet only shows up by chance during a `random` capture, leave that capture as `random` and write it in `notes`.
+
+- **Cat alone in the room** is the cleanest case. Use `--start-delay 10` or more, with the door closed before recording starts, as for `empty_room`.
+- **Variety to cover:**
+  - playing with a toy, running
+  - jumping down from furniture (the most fall-like: impact plus a sudden movement)
+  - walking on the receiver–emitter line (zone A) and off it (zones B and C)
+  - sleeping or grooming, as the calm case
+- **Keep the cat away from the boards.** A cat lying on the receiver or the emitter changes the antenna, so the capture measures that and not the cat's movement.
+- **Capture length:** 3–5 min each, in at least 2 sessions per room.
+- **Metadata:** same `room` text as the other captures of that room. Put what the cat did, and roughly when, in `notes` (e.g. `jump from sofa at ~40 s`). State captures ignore F9 markers, so `notes` is the only record of those moments.
+- **`person_id`:** fill in whoever is in the room. If nobody is, use the same value in every such capture. `--split person` treats each distinct value as its own group, so a value used only for `pet` captures becomes a group with no falls.
+- **No event label for the jumps.** If hard negatives with F9 markers are wanted later, that needs a new label in `labels.md`, which invalidates the training cache.
 
 ## Time estimate per room
 

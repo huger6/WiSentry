@@ -37,6 +37,16 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `door_slam/test178_20261122_113346_072185.csv` | Yes | No | No |
 | `door_slam/test179_20261122_113418_437034.csv` | Yes | No | No |
 | `door_slam/test180_20261122_113456_482260.csv` | Yes | No | No |
+| `drop_object/test197_20261122_115349_991814.csv` | Yes | No | No |
+| `drop_object/test198_20261122_115420_172040.csv` | Yes | No | No |
+| `drop_object/test199_20261122_115449_920111.csv` | Yes | No | No |
+| `drop_object/test200_20261122_115520_843079.csv` | Yes | No | No |
+| `drop_object/test201_20261122_115618_622584.csv` | Yes | No | No |
+| `drop_object/test202_20261122_115647_893422.csv` | Yes | No | No |
+| `drop_object/test203_20261122_115720_498481.csv` | Yes | No | No |
+| `drop_object/test204_20261122_115748_837362.csv` | Yes | No | No |
+| `empty_room/test205_20261122_115941_026097.csv` | Yes | No | No |
+| `empty_room/test206_20261122_120434_478840.csv` | Yes | No | No |
 | `fall_backward/test30_20261118_175332_499564.csv` | Yes | Yes | Yes |
 | `fall_backward/test31_20261118_175414_373202.csv` | Yes | Yes | Yes |
 | `fall_backward/test32_20261118_180332_705055.csv` | Yes | Yes | Yes |

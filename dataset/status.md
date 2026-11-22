@@ -212,3 +212,5 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `stumble_recovered/test144_20261122_104842_885762.csv` | Yes | No | No |
 | `stumble_recovered/test145_20261122_104914_015087.csv` | Yes | No | No |
 | `walking/test208_20261122_125107_579025.csv` | Yes | No | No |
+| `walking/test217_20261122_151426_514936.csv` | Yes | No | No |
+| `walking/test218_20261122_151816_869563.csv` | Yes | No | No |

@@ -129,3 +129,15 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `sit_abrupt/test131_20261122_103824_511540.csv` | Yes | No | No |
 | `sit_abrupt/test132_20261122_103902_648382.csv` | Yes | No | No |
 | `sit_abrupt/test133_20261122_103933_614350.csv` | Yes | No | No |
+| `stumble_recovered/test134_20261122_104201_943611.csv` | Yes | No | No |
+| `stumble_recovered/test135_20261122_104247_973468.csv` | Yes | No | No |
+| `stumble_recovered/test136_20261122_104318_043319.csv` | Yes | No | No |
+| `stumble_recovered/test137_20261122_104354_134026.csv` | Yes | No | No |
+| `stumble_recovered/test138_20261122_104423_240986.csv` | Yes | No | No |
+| `stumble_recovered/test139_20261122_104453_541386.csv` | Yes | No | No |
+| `stumble_recovered/test140_20261122_104526_603078.csv` | Yes | No | No |
+| `stumble_recovered/test141_20261122_104616_022477.csv` | Yes | No | No |
+| `stumble_recovered/test142_20261122_104651_598297.csv` | Yes | No | No |
+| `stumble_recovered/test143_20261122_104723_622966.csv` | Yes | No | No |
+| `stumble_recovered/test144_20261122_104842_885762.csv` | Yes | No | No |
+| `stumble_recovered/test145_20261122_104914_015087.csv` | Yes | No | No |

@@ -121,3 +121,11 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `sit_abrupt/test123_20261121_194954_372417.csv` | Yes | No | No |
 | `sit_abrupt/test124_20261121_195042_371381.csv` | Yes | No | No |
 | `sit_abrupt/test125_20261121_195147_494134.csv` | Yes | No | No |
+| `sit_abrupt/test126_20261122_103527_504233.csv` | Yes | No | No |
+| `sit_abrupt/test127_20261122_103606_697329.csv` | Yes | No | No |
+| `sit_abrupt/test128_20261122_103638_238998.csv` | Yes | No | No |
+| `sit_abrupt/test129_20261122_103708_215117.csv` | Yes | No | No |
+| `sit_abrupt/test130_20261122_103749_737270.csv` | Yes | No | No |
+| `sit_abrupt/test131_20261122_103824_511540.csv` | Yes | No | No |
+| `sit_abrupt/test132_20261122_103902_648382.csv` | Yes | No | No |
+| `sit_abrupt/test133_20261122_103933_614350.csv` | Yes | No | No |

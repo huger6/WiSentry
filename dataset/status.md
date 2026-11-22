@@ -45,6 +45,7 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `drop_object/test202_20261122_115647_893422.csv` | Yes | No | No |
 | `drop_object/test203_20261122_115720_498481.csv` | Yes | No | No |
 | `drop_object/test204_20261122_115748_837362.csv` | Yes | No | No |
+| `empty_adjacent_activity/test216_20261122_131817_527712.csv` | Yes | No | No |
 | `empty_room/test205_20261122_115941_026097.csv` | Yes | No | No |
 | `empty_room/test206_20261122_120434_478840.csv` | Yes | No | No |
 | `fall_backward/test30_20261118_175332_499564.csv` | Yes | Yes | Yes |

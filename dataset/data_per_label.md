@@ -121,7 +121,7 @@ These measure **false alarms per hour**. With zero false alarms in T hours of st
 |---|---|---|---|
 | `random` | 20–30 | High | See [The `random` label](#the-random-label). |
 | `walking` | 8–10 | High | Vary paths: across the line, along it, at random. |
-| `chores` | 8–10 | High | Sudden movements and bending. |
+| `chores` | 5 | High | Sudden movements and bending. |
 | `lying` | 5 | High | Bed, sofa and floor. Looks like the period after a fall. |
 | `empty_room` | 8 | High | Channel baseline. Nobody in the room. |
 | `vigorous` | 5 | Normal | Exercise, jumping. |

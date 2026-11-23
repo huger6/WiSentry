@@ -10,3 +10,8 @@
 *build/
 dataset/cache/
 models/runs/
+# Generated outputs: regenerate them from dataset/raw with the preprocessing and
+# visualization CLIs instead of committing them.
+dataset/processed/
+docs/generated/figures/
+docs/generated/processed/

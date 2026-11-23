@@ -188,4 +188,5 @@ Read `docs/protocol.md` for the session semantics: START idempotency, which comm
 
 - Docs, code and `dataset/status.md` are written in English.
 - Commits follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `wip:`). `main` is the PR base.
-- Captured data under `dataset/raw` and `dataset/processed` is committed in some commits and cleared in others, for example after corrupted captures. `clear_generation.ps1` is the supported way to remove captures.
+- Captured data under `dataset/raw` is committed in some commits and cleared in others, for example after corrupted captures. `clear_generation.ps1` is the supported way to remove captures.
+- Generated outputs are gitignored and never committed: `dataset/processed/`, `docs/generated/figures/` and `docs/generated/processed/`. Regenerate them locally with the preprocessing and visualization CLIs. Training reports in `docs/generated/training/` are still tracked.

@@ -49,6 +49,8 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `empty_adjacent_activity/test216_20261122_131817_527712.csv` | Yes | No | No |
 | `empty_room/test205_20261122_115941_026097.csv` | Yes | No | No |
 | `empty_room/test206_20261122_120434_478840.csv` | Yes | No | No |
+| `empty_room/test232_20261124_192250_178140.csv` | Yes | No | No |
+| `empty_room/test233_20261124_193144_047819.csv` | Yes | No | No |
 | `fall_backward/test30_20261118_175332_499564.csv` | Yes | No | No |
 | `fall_backward/test31_20261118_175414_373202.csv` | Yes | No | No |
 | `fall_backward/test32_20261118_180332_705055.csv` | Yes | No | No |
@@ -182,8 +184,6 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `random/test227_20261124_183834_557085.csv` | Yes | No | No |
 | `random/test228_20261124_185154_299126.csv` | Yes | No | No |
 | `random/test229_20261124_190609_733316.csv` | Yes | No | No |
-| `random/test230_20261124_190919_746289.csv` | Yes | No | No |
-| `random/test231_20261124_191527_935850.csv` | Yes | No | No |
 | `sedentary_activity/test222_20261122_165937_486805.csv` | Yes | No | No |
 | `sit_abrupt/test122_20261121_194920_414880.csv` | Yes | No | No |
 | `sit_abrupt/test123_20261121_194954_372417.csv` | Yes | No | No |
@@ -227,3 +227,5 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `walking/test208_20261122_125107_579025.csv` | Yes | No | No |
 | `walking/test217_20261122_151426_514936.csv` | Yes | No | No |
 | `walking/test218_20261122_151816_869563.csv` | Yes | No | No |
+| `walking/test230_20261124_190919_746289.csv` | Yes | No | No |
+| `walking/test231_20261124_191527_935850.csv` | Yes | No | No |

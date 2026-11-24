@@ -108,10 +108,10 @@ Windows that contain these events are sampled 3× more often in training, so the
 | `bend_pickup` | 8 | Normal | |
 | `stand_up_fast` | 8 | Normal | From chair and from floor. |
 | `drop_object` | 8 | Normal | Heavy objects (bag, books) from standing height. |
-| `door_slam` | 8 | Normal | Only if there is a door in or next to the room. |
+| `door_slam` | 7 | Normal | Only if there is a door in or next to the room. |
 | `door_pass` | 8 | Normal | Walk through a doorway in or next to the room. |
 | `jump_stomp_clap` | 8 | Normal | |
-| **Total** | **94** | | About 35 captures at up to 3 events each. |
+| **Total** | **93** | | About 35 captures at up to 3 events each. |
 
 ## Continuous states (false-alarm measurement)
 
@@ -119,18 +119,18 @@ These measure **false alarms per hour**. With zero false alarms in T hours of st
 
 | Label | Minutes per room | Priority | Notes |
 |---|---|---|---|
-| `random` | 20–30 | High | See [The `random` label](#the-random-label). |
-| `walking` | 8–10 | High | Vary paths: across the line, along it, at random. |
+| `random` | 32 | High | See [The `random` label](#the-random-label). |
+| `walking` | 10 | High | Vary paths: across the line, along it, at random. |
 | `chores` | 5 | High | Sudden movements and bending. |
 | `lying` | 5 | High | Bed, sofa and floor. Looks like the period after a fall. |
 | `empty_room` | 8 | High | Channel baseline. Nobody in the room. |
 | `vigorous` | 1 | Normal | Exercise, jumping. |
 | `sedentary_activity` | 5 | Normal | Desk work, reading, phone. |
-| `sitting` | 3–5 | Normal | |
+| `sitting` | 5 | Normal | |
 | `standing` | 3 | Normal | |
-| `empty_adjacent_activity` | 3–5 | Only if relevant | Room empty, movement in a neighbouring room. |
+| `empty_adjacent_activity` | 3 | Only if relevant | Room empty, movement in a neighbouring room. |
 | `pet` | 6 | Only if relevant | See [The `pet` label](#the-pet-label). |
-| **Total** | **about 70–90** | | |
+| **Total** | **83** | | |
 
 If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room` first.
 
@@ -142,7 +142,7 @@ If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room`
 - **People:** one or more (1–3). People may enter and leave during the capture. Record `person_id` as all people present (e.g. `hugo+rodrigo`), and the head count and any comings and goings in `notes`.
 - **No script:** do not plan or announce movements, and do not perform falls or the marked events on purpose. No F9 markers are needed; they are ignored for state captures.
 - **Something fall-like happens by accident** (a real stumble, a dropped object): carry on and write it in `notes` with the approximate time. The capture still counts as a negative.
-- **Capture length:** 5–10 min each, 20–30 min per room, spread over at least 2 sessions.
+- **Capture length:** 5–10 min each, 32 min per room, spread over at least 2 sessions.
 
 ## The `pet` label
 

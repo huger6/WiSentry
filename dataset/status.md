@@ -178,6 +178,12 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `random/test220_20261122_152816_571072.csv` | Yes | No | No |
 | `random/test224_20261122_172340_777847.csv` | Yes | No | No |
 | `random/test225_20261124_180733_321004.csv` | Yes | No | No |
+| `random/test226_20261124_183126_155659.csv` | Yes | No | No |
+| `random/test227_20261124_183834_557085.csv` | Yes | No | No |
+| `random/test228_20261124_185154_299126.csv` | Yes | No | No |
+| `random/test229_20261124_190609_733316.csv` | Yes | No | No |
+| `random/test230_20261124_190919_746289.csv` | Yes | No | No |
+| `random/test231_20261124_191527_935850.csv` | Yes | No | No |
 | `sedentary_activity/test222_20261122_165937_486805.csv` | Yes | No | No |
 | `sit_abrupt/test122_20261121_194920_414880.csv` | Yes | No | No |
 | `sit_abrupt/test123_20261121_194954_372417.csv` | Yes | No | No |

@@ -11,18 +11,22 @@ one trained fall detector:
 The training side writes it from a saved run (`python -m ml_pipeline.training.export`).
 The firmware parses it in `firmware/main/inference/model_package.c`.
 
-The receiver can hold three packages:
+The receiver runs exactly one package at a time:
 
 | Source | Where | How it gets there |
 |---|---|---|
 | Default | Embedded in the application image | Built in from `firmware/main/model/default_model.wsm` |
-| Slot A, slot B | `model_a` and `model_b` flash partitions (256 KB each) | Provisioning over BLE or USB ([provisioning.md](provisioning.md)); later, downloaded from the backend |
+| Uploaded | `model` flash partition (256 KB) | Provisioning over BLE or USB ([provisioning.md](provisioning.md)); later, downloaded from the backend |
 
-The active slot is stored in NVS. If the active slot fails validation, the receiver
-falls back to the other slot and then to the default package. Having several packages
-on the device is what makes per-room models possible: the app or the backend picks a
-package for the room, and the receiver reports in every heartbeat which package it runs
-([backend_api.md](backend_api.md)).
+- **Which one runs.** The uploaded package runs when one is stored and passes
+  validation; otherwise the default runs.
+- **Uploading.** A new upload replaces the stored package. While it is being written,
+  and if it fails, the default runs.
+- **Per-room models.** The app or the backend picks a better package for the room and
+  uploads it. The receiver reports in every heartbeat which package it runs
+  ([backend_api.md](backend_api.md)).
+- **Cost.** Only the running package uses RAM (its working arena) and CPU. A package
+  that is stored but not running is just bytes in flash.
 
 ## What the firmware does with a package
 
@@ -360,7 +364,7 @@ A window votes for a fall when `logit ≥ threshold_logit`. Comparing logits avo
 
 The model store checks, in this order:
 
-1. The size is between 32 + 32 bytes and the slot size (256 KB), and equals
+1. The size is between 32 + 32 bytes and the `model` partition size (256 KB), and equals
    `total_size`.
 2. The SHA-256 trailer matches. For packages received over provisioning, it must also
    match the hash announced in `MODEL_BEGIN`.

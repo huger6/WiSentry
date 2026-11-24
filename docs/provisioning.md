@@ -28,8 +28,8 @@ window is open. The window opens when:
 | The BOOT button is held for 3 s | 10 minutes after the last BLE activity, or on `FINISH` |
 | Wi-Fi has kept failing for 10 minutes with a stored configuration | Same as above; the receiver keeps retrying Wi-Fi in the meantime |
 
-- **BOOT button held for 10 s:** factory reset. It erases the configuration and both
-  model slots, then reboots unconfigured.
+- **BOOT button held for 10 s:** factory reset. It erases the configuration and the
+  uploaded model, then reboots unconfigured with the default model.
 - **Detection pauses while the window is open.** BLE and Wi-Fi share the radio and its
   airtime; the BLE stack also takes RAM. On `FINISH` the receiver stops BLE, frees it,
   and starts CSI capture and inference.
@@ -105,15 +105,18 @@ u8 op | 0x80 | u8 request_id | u8 status | payload...
 
   A missing or invalid field returns `INVALID_FIELD` with the field's type as a one-byte
   payload.
-- **`MODEL_BEGIN` / `MODEL_CHUNK` / `MODEL_COMMIT`** write a [model package](model_package.md)
-  into the inactive slot.
+- **`MODEL_BEGIN` / `MODEL_CHUNK` / `MODEL_COMMIT`** upload a [model package](model_package.md)
+  into the `model` partition, replacing any package uploaded before.
+  - `MODEL_BEGIN` switches the receiver to the default package and erases the partition.
   - Chunks must arrive in order (`offset` = the previous `next_offset`). A repeated chunk
     with the last offset is acknowledged again, so a lost response can be retried.
   - `MODEL_COMMIT` verifies the size, the SHA-256 announced in `MODEL_BEGIN` and every
-    package validation rule. Only then does it make the slot active.
-  - A failed commit leaves the previous model active.
+    package validation rule. Only then does the uploaded package become the active one.
+  - A failed or abandoned transfer leaves the default package active. Detection is
+    paused during the provisioning window anyway.
   - A new `MODEL_BEGIN` abandons an unfinished transfer.
-- **`MODEL_USE_DEFAULT`** makes the package embedded in the firmware active again.
+- **`MODEL_USE_DEFAULT`** erases the uploaded package and makes the package embedded in
+  the firmware active again.
 
 ### CONFIG TLVs
 
@@ -140,10 +143,10 @@ u8 op | 0x80 | u8 request_id | u8 status | payload...
 | `0x03` | `firmware_version` | string (ESP-IDF app version) |
 | `0x04` | `configured` | u8: 0 = no stored configuration, 1 = configured |
 | `0x05` | `model_id` | string (empty when no model is loaded) |
-| `0x06` | `model_source` | u8: 0 none, 1 default, 2 slot A, 3 slot B |
+| `0x06` | `model_source` | u8: 0 none, 1 default, 2 uploaded |
 | `0x07` | `model_hash` | 8 bytes: start of the active package's SHA-256 |
 | `0x08` | `max_message` | u16: largest request this transport accepts |
-| `0x09` | `max_model_size` | u32: slot size in bytes |
+| `0x09` | `max_model_size` | u32: size of the `model` partition in bytes |
 | `0x0A` | `room_id` | string (only when configured) |
 | `0x0B` | `wifi_ssid` | string (only when configured) |
 | `0x0C` | `backend_url` | string (only when configured) |

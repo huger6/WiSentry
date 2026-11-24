@@ -143,7 +143,7 @@ Sent:
 |---|---|
 | `state` | `provisioning` (window open, detection paused), `warming_up` (filling the first window after a start or a gap), `detecting`, `no_model`, `model_incompatible` (CSI frames do not match the package's `csi_len`) |
 | `reset_reason` | `power_on`, `software`, `panic`, `watchdog`, `brownout`, `other` |
-| `model_source` | `default`, `slot_a`, `slot_b`, `none` |
+| `model_source` | `default` (embedded in the firmware), `uploaded`, `none` |
 | `model_status` | `ok`, `incompatible`, `none` |
 | `warnings` | Any of `channel_mismatch`, `bandwidth_mismatch`, `low_csi_rate`, `queue_full` |
 | `last_error` | Short machine-readable text, e.g. `http_503`, `tls`, `auth_401`; empty when the last request succeeded |
@@ -260,7 +260,8 @@ over plain HTTP. It is added together with the firmware uplink.
 
 - **Model download.** A heartbeat response would carry
   `"desired_model": {"model_id", "sha256", "size", "url"}`. The receiver would download
-  the package into its inactive slot, with the same checks as a provisioning transfer.
+  the package into its `model` partition, with the same checks as a provisioning
+  transfer. The default package would run during the download.
   This would let the backend or the app switch a room's model without a phone near the
   device.
 - **Wall-clock time.** Once the receiver syncs time over SNTP, messages could carry

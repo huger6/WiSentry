@@ -44,8 +44,8 @@ The receiver uses the custom table in [`partitions.csv`](partitions.csv):
 | Partition | Size | Use |
 |---|---:|---|
 | `nvs` | 24 KB | Wi-Fi driver data; later, the provisioned configuration and the boot counter |
-| `otadata`, `ota_0`, `ota_1` | 8 KB, 2 × 1664 KB | `idf.py flash` writes the application to `ota_0`; `ota_1` is reserved for future updates over the air |
-| `model_a`, `model_b` | 2 × 256 KB | Model packages received through [provisioning](../docs/provisioning.md) |
+| `otadata`, `ota_0`, `ota_1` | 8 KB, 2 × 1792 KB | `idf.py flash` writes the application to `ota_0`; `ota_1` is reserved for future updates over the air |
+| `model` | 256 KB | The model package uploaded through [provisioning](../docs/provisioning.md), if any; otherwise the default package embedded in the application runs |
 | `coredump` | 64 KB | Reserved for `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH` |
 
 After switching from the old single-app layout, run a full `idf.py flash`, so the

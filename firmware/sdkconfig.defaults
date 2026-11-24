@@ -1,5 +1,9 @@
 # Defaults for the USB Serial/JTAG transport and the static CSI buffer pool.
 # Values in sdkconfig take precedence after menuconfig has been run.
+# FireBeetle 2 ESP32-C5 (DFR1222): 4 MB flash, custom partition table with model slots.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_TELEMETRY_INTERRUPT_TX=y
 CONFIG_CSI_POOL_SLOTS=16

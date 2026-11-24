@@ -32,6 +32,25 @@ idf.py build flash monitor
 
 Close the monitor with `Ctrl+]`.
 
+## Board and partitions
+
+The receiver and the emitter run on the DFRobot FireBeetle 2 ESP32-C5 (DFR1222,
+[wiki](https://wiki.dfrobot.com/dfr1222/)): 4 MB flash, no PSRAM, onboard LED on
+GPIO15, BOOT button on GPIO28. The chip has no floating-point unit, which shapes the
+on-device inference ([model package](../docs/model_package.md)).
+
+The receiver uses the custom table in [`partitions.csv`](partitions.csv):
+
+| Partition | Size | Use |
+|---|---:|---|
+| `nvs` | 24 KB | Wi-Fi driver data; later, the provisioned configuration and the boot counter |
+| `otadata`, `ota_0`, `ota_1` | 8 KB, 2 × 1664 KB | `idf.py flash` writes the application to `ota_0`; `ota_1` is reserved for future updates over the air |
+| `model_a`, `model_b` | 2 × 256 KB | Model packages received through [provisioning](../docs/provisioning.md) |
+| `coredump` | 64 KB | Reserved for `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH` |
+
+After switching from the old single-app layout, run a full `idf.py flash`, so the
+bootloader, the partition table and the application are all rewritten.
+
 ## Configuration
 
 ```powershell

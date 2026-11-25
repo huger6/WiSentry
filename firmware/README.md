@@ -51,6 +51,33 @@ The receiver uses the custom table in [`partitions.csv`](partitions.csv):
 After switching from the old single-app layout, run a full `idf.py flash`, so the
 bootloader, the partition table and the application are all rewritten.
 
+## Fall detection
+
+The receiver runs the fall detector itself (`main/inference/`, pure C), on every CSI frame:
+
+- **Model.** A model package (`docs/model_package.md`) holds the signal processing, the
+  int8/int16 network and the alarm rule. The default package is built in from
+  `main/model/default_model.wsm`. An uploaded package in the `model` partition replaces it
+  when it validates.
+- **Tasks.** The telemetry task copies each frame to the detector task (priority 3, below
+  telemetry). CSI capture stays on without a USB session; a collector session still
+  records everything as before.
+- **Output.** Alarms, severities and statistics go to the log, so they show up in the
+  collector's `.log` file. [`docs/firmware-validation.md`](../docs/firmware-validation.md)
+  lists the log lines and the measurements still pending.
+- **Configuration.** Options are under **WiSentry fall detection** in menuconfig. Turning
+  `WISENTRY_INFERENCE_ENABLE` off restores the capture-only behaviour.
+- **Changing the default model:**
+
+  ```powershell
+  python -m ml_pipeline.training.export build <run_id> --output firmware\main\model\default_model.wsm
+  ```
+
+  Add `--float-reference` to let the boot benchmark also time the float engine.
+
+The inference sources are compiled with `-O2` even in debug builds. The host tests compile
+the same files with clang, gcc or MSVC and compare them with the training code.
+
 ## Configuration
 
 ```powershell

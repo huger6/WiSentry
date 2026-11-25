@@ -1,0 +1,272 @@
+#include "inference_task.h"
+
+#include "sdkconfig.h"
+
+#if CONFIG_WISENTRY_INFERENCE_ENABLE
+
+#include <inttypes.h>
+#include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "inference/fall_detector.h"
+#include "model_store.h"
+
+static const char *TAG = "inference";         // ESP-IDF log tag for this module.
+
+// One CSI frame copied out of the capture pool, so pool slots return to capture at once.
+typedef struct {
+    uint64_t t_us;                            // Device timestamp of the frame.
+    uint16_t len;                             // CSI bytes in `csi`.
+    int8_t csi[CONFIG_WISENTRY_INFERENCE_MAX_CSI_LEN]; // Signed I/Q bytes.
+} inference_frame_t;
+
+typedef struct {
+    uint32_t windows;                         // Windows timed.
+    uint32_t window_us_min;                   // Fastest window: compute time without preemption.
+    uint32_t window_us_avg;                   // Mean GRU time per window.
+    uint32_t window_us_max;                   // Slowest window.
+    uint32_t sample_us_avg;                   // Mean front-end time per sample.
+} benchmark_t;
+
+typedef struct {
+    uint32_t frames;                          // Frames processed in the period.
+    uint64_t busy_us;                         // Time spent in fall_detector_push.
+    uint32_t push_max_us;                     // Slowest push (a window plus one sample).
+    uint64_t window_us;                       // Time of the pushes that ran a window.
+    uint32_t windows;                         // Pushes that ran a window.
+} period_stats_t;
+
+static QueueHandle_t s_frames;                // Frames waiting for the detector.
+static model_store_model_t s_model;           // Loaded package.
+static fall_detector_t s_detector;            // Detector state (buffers live in s_arena).
+static uint8_t *s_arena;                      // Detector arena, allocated once.
+static size_t s_arena_size;                   // Arena bytes.
+static bool s_enabled;                        // A model is loaded and the task exists.
+static volatile bool s_running;               // The task accepts frames (after the benchmark).
+static volatile uint32_t s_dropped;           // Frames lost because the queue was full.
+static volatile uint32_t s_oversize;          // Frames longer than CONFIG_WISENTRY_INFERENCE_MAX_CSI_LEN.
+static benchmark_t s_benchmark[2];            // Indexed by fall_mode_t.
+
+bool inference_enabled(void) { return s_enabled; }
+
+void inference_feed(const csi_packet_t *packet)
+{
+    if (!s_running || packet == NULL)
+        return;
+    if (packet->len > CONFIG_WISENTRY_INFERENCE_MAX_CSI_LEN) {
+        ++s_oversize;
+        return;
+    }
+    inference_frame_t frame;                  // Copied by the queue.
+    frame.t_us = packet->timestamp_us;
+    frame.len = packet->len;
+    memcpy(frame.csi, packet->csi_data, packet->len);
+    if (xQueueSend(s_frames, &frame, 0) != pdTRUE)
+        ++s_dropped;
+}
+
+static const char *severity_name(fall_severity_t severity)
+{
+    switch (severity) {
+    case FALL_SEVERITY_RECOVERED: return "recovered";
+    case FALL_SEVERITY_NO_RECOVERY: return "no_recovery";
+    default: return "unknown";
+    }
+}
+
+static void on_alarm(void *context, uint64_t t_us, float probability)
+{
+    (void)context;
+    ESP_LOGW(TAG, "ALARM t_us=%" PRIu64 " p=%d/1000", t_us, (int)(probability * 1000.0f + 0.5f));
+}
+
+static void on_severity(void *context, uint64_t alarm_t_us, fall_severity_t severity, uint32_t samples)
+{
+    (void)context;
+    ESP_LOGW(TAG, "SEVERITY alarm_t_us=%" PRIu64 " severity=%s samples=%" PRIu32,
+             alarm_t_us, severity_name(severity), samples);
+}
+
+#if CONFIG_WISENTRY_INFERENCE_BENCHMARK
+// Deterministic pseudo-random inputs in about [-4, 4] for the benchmark.
+static float benchmark_input(uint32_t *state)
+{
+    *state = *state * 1664525u + 1013904223u;
+    return (float)((int32_t)(*state >> 8) - (1 << 23)) / (float)(1 << 21);
+}
+
+// Time the network alone (front end per sample, GRU per window) in one engine.
+static void run_benchmark(fall_mode_t mode, uint32_t windows, benchmark_t *result)
+{
+    const wsm_package_t *package = &s_model.package;
+    if (mode == FALL_MODE_FLOAT && !package->has_float)
+        return;
+    static fall_model_t model;                // Large state: keep it off the stack.
+    inference_arena_t sizing = { NULL, 0, 0 }; // Sizing pass.
+    fall_model_layout(&model, package, mode, &sizing);
+    uint8_t *buffer = heap_caps_malloc(sizing.used, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (buffer == NULL) {
+        ESP_LOGW(TAG, "benchmark %s skipped: no %u bytes free", mode == FALL_MODE_INT ? "int" : "float",
+                 (unsigned)sizing.used);
+        return;
+    }
+    inference_arena_t arena = { buffer, sizing.used, 0 };
+    fall_model_layout(&model, package, mode, &arena);
+    fall_model_init(&model, package, mode);
+
+    float x[WSM_MAX_CHANNELS];                // One synthetic sample.
+    uint32_t state = 12345u;                  // Pseudo-random generator state.
+    uint64_t sample_us = 0;                   // Total front-end time.
+    uint64_t window_us = 0;                   // Total GRU time.
+    uint32_t samples = 0;                     // Samples pushed.
+    uint32_t done = 0;                        // Windows timed.
+    uint32_t slowest = 0;                     // Slowest window.
+    uint32_t fastest = UINT32_MAX;            // Fastest window.
+    while (done < windows) {
+        for (uint16_t c = 0; c < package->channels; ++c)
+            x[c] = benchmark_input(&state);
+        int64_t start = esp_timer_get_time();
+        bool ready = fall_model_push(&model, x);
+        sample_us += (uint64_t)(esp_timer_get_time() - start);
+        ++samples;
+        if (ready) {
+            start = esp_timer_get_time();
+            (void)fall_model_window_logit(&model);
+            uint32_t elapsed = (uint32_t)(esp_timer_get_time() - start);
+            window_us += elapsed;
+            slowest = elapsed > slowest ? elapsed : slowest;
+            fastest = elapsed < fastest ? elapsed : fastest;
+            ++done;
+            vTaskDelay(1);                    // Let the idle task feed the task watchdog.
+        } else if (samples % 64 == 0) {
+            vTaskDelay(1);
+        }
+    }
+    heap_caps_free(buffer);
+    result->windows = done;
+    result->window_us_min = fastest;
+    result->window_us_avg = (uint32_t)(window_us / done);
+    result->window_us_max = slowest;
+    result->sample_us_avg = (uint32_t)(sample_us / samples);
+}
+#endif
+
+static void log_statistics(const period_stats_t *period, int64_t period_us)
+{
+    const csi_dsp_stats_t *dsp = &s_detector.dsp.stats;
+    const fall_detector_stats_t *stats = &s_detector.stats;
+    uint32_t busy_permille = period_us > 0 ? (uint32_t)(period->busy_us * 1000u / (uint64_t)period_us) : 0;
+    uint32_t window_avg = period->windows ? (uint32_t)(period->window_us / period->windows) : 0;
+    ESP_LOGW(TAG, "stats frames=%" PRIu32 " busy=%" PRIu32 ".%" PRIu32 "%% push_max=%" PRIu32 "us window=%" PRIu32
+             "us | total windows=%" PRIu32 " gated=%" PRIu32 " alarms=%" PRIu32 " breaks=%" PRIu32
+             " rejected=%" PRIu32 " dropped=%" PRIu32 " oversize=%" PRIu32 " | heap=%" PRIu32 " min=%" PRIu32,
+             period->frames, busy_permille / 10, busy_permille % 10, period->push_max_us, window_avg,
+             stats->windows, stats->gated, stats->alarms, dsp->breaks, dsp->rejected_length, s_dropped, s_oversize,
+             (uint32_t)esp_get_free_heap_size(), (uint32_t)esp_get_minimum_free_heap_size());
+    const benchmark_t *ib = &s_benchmark[FALL_MODE_INT];
+    const benchmark_t *fb = &s_benchmark[FALL_MODE_FLOAT];
+    ESP_LOGW(TAG, "model %s src=%s hash=%s arena=%u | bench window min/avg/max int=%" PRIu32 "/%" PRIu32 "/%" PRIu32
+             "us float=%" PRIu32 "/%" PRIu32 "/%" PRIu32 "us | sample int=%" PRIu32 "us float=%" PRIu32 "us",
+             s_model.package.model_id, model_store_source_name(s_model.source), s_model.hash, (unsigned)s_arena_size,
+             ib->window_us_min, ib->window_us_avg, ib->window_us_max, fb->window_us_min, fb->window_us_avg,
+             fb->window_us_max, ib->sample_us_avg, fb->sample_us_avg);
+}
+
+static void inference_task(void *argument)
+{
+    (void)argument;
+#if CONFIG_WISENTRY_INFERENCE_BENCHMARK
+    run_benchmark(FALL_MODE_INT, CONFIG_WISENTRY_INFERENCE_BENCHMARK_WINDOWS, &s_benchmark[FALL_MODE_INT]);
+    run_benchmark(FALL_MODE_FLOAT, CONFIG_WISENTRY_INFERENCE_BENCHMARK_WINDOWS, &s_benchmark[FALL_MODE_FLOAT]);
+#endif
+    s_running = true;
+
+    static inference_frame_t frame;           // Received frame (kept off the stack).
+    period_stats_t period = { 0 };            // Statistics since the last log line.
+    int64_t period_us = (int64_t)CONFIG_WISENTRY_INFERENCE_STATS_PERIOD_S * 1000000;
+    int64_t period_start = esp_timer_get_time();
+    uint64_t last_frame_t = 0;                // Device timestamp of the last frame.
+    int64_t last_arrival = 0;                 // esp_timer time when it was processed.
+    bool have_frame = false;                  // last_frame_t is valid.
+    for (;;) {
+        if (xQueueReceive(s_frames, &frame, pdMS_TO_TICKS(100)) == pdTRUE) {
+            uint32_t windows_before = s_detector.stats.windows;
+            int64_t start = esp_timer_get_time();
+            fall_detector_push(&s_detector, frame.t_us, frame.csi, frame.len);
+            uint32_t elapsed = (uint32_t)(esp_timer_get_time() - start);
+            ++period.frames;
+            period.busy_us += elapsed;
+            period.push_max_us = elapsed > period.push_max_us ? elapsed : period.push_max_us;
+            if (s_detector.stats.windows != windows_before) {
+                period.window_us += elapsed;
+                ++period.windows;
+            }
+            last_frame_t = frame.t_us;
+            last_arrival = start;
+            have_frame = true;
+        }
+        int64_t now = esp_timer_get_time();
+        // Frame timestamps may come from the Wi-Fi RX clock, which drifts from esp_timer:
+        // advance the last frame time by the elapsed esp_timer time instead of using `now`.
+        if (have_frame && now > last_arrival)
+            fall_detector_tick(&s_detector, last_frame_t + (uint64_t)(now - last_arrival));
+        if (now - period_start >= period_us) {
+            log_statistics(&period, now - period_start);
+            memset(&period, 0, sizeof(period));
+            period_start = now;
+        }
+    }
+}
+
+esp_err_t inference_start(void)
+{
+    esp_err_t err = model_store_load(&s_model);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "no usable model package (%s): detection off", esp_err_to_name(err));
+        return ESP_OK;
+    }
+    if (s_model.package.csi_len > CONFIG_WISENTRY_INFERENCE_MAX_CSI_LEN) {
+        ESP_LOGW(TAG, "model expects %u CSI bytes, above WISENTRY_INFERENCE_MAX_CSI_LEN: detection off",
+                 (unsigned)s_model.package.csi_len);
+        model_store_release(&s_model);
+        return ESP_OK;
+    }
+    s_arena_size = fall_detector_arena_size(&s_model.package, FALL_MODE_INT);
+    s_arena = heap_caps_malloc(s_arena_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (s_arena == NULL) {
+        model_store_release(&s_model);
+        return ESP_ERR_NO_MEM;
+    }
+    fall_callbacks_t callbacks = { NULL, on_alarm, on_severity, NULL }; // Copied by the detector.
+    wsm_status_t status = fall_detector_init(&s_detector, &s_model.package, FALL_MODE_INT, s_arena, s_arena_size,
+                                             &callbacks);
+    if (status != WSM_OK) {
+        ESP_LOGE(TAG, "detector init failed: %s", wsm_status_name(status));
+        heap_caps_free(s_arena);
+        model_store_release(&s_model);
+        return ESP_FAIL;
+    }
+    s_frames = xQueueCreate(CONFIG_WISENTRY_INFERENCE_QUEUE_LENGTH, sizeof(inference_frame_t));
+    if (s_frames == NULL)
+        return ESP_ERR_NO_MEM;
+    if (xTaskCreate(inference_task, "inference", CONFIG_WISENTRY_INFERENCE_TASK_STACK_SIZE, NULL,
+                    CONFIG_WISENTRY_INFERENCE_TASK_PRIORITY, NULL) != pdPASS)
+        return ESP_ERR_NO_MEM;
+    s_enabled = true;
+    ESP_LOGW(TAG, "model %s (%s, sha256 %s...) arena=%u bytes", s_model.package.model_id,
+             model_store_source_name(s_model.source), s_model.hash, (unsigned)s_arena_size);
+    return ESP_OK;
+}
+
+#else // CONFIG_WISENTRY_INFERENCE_ENABLE: capture-only firmware.
+
+esp_err_t inference_start(void) { return ESP_OK; }
+bool inference_enabled(void) { return false; }
+void inference_feed(const csi_packet_t *packet) { (void)packet; }
+
+#endif

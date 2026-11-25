@@ -136,3 +136,57 @@ config TELEMETRY_INTERRUPT_TX
         for on-device transport comparison.
 
 endmenu
+
+menu "WiSentry fall detection"
+
+config WISENTRY_INFERENCE_ENABLE
+    bool "Run the fall detector on the receiver"
+    default y
+    help
+        Load a model package (the uploaded one when valid, otherwise the default
+        built in from main/model/default_model.wsm) and run it on every CSI frame.
+        CSI capture then stays on even without a USB collector session.
+
+config WISENTRY_INFERENCE_QUEUE_LENGTH
+    int "CSI frames buffered between telemetry and the detector"
+    range 8 128
+    default 32
+
+config WISENTRY_INFERENCE_MAX_CSI_LEN
+    int "Largest CSI frame handed to the detector (bytes)"
+    range 64 1008
+    default 128
+    help
+        Size of each queued frame. Must be at least the model package's csi_len
+        (106 bytes for the current models).
+
+config WISENTRY_INFERENCE_TASK_PRIORITY
+    int "Detector task priority (below telemetry)"
+    range 1 10
+    default 3
+
+config WISENTRY_INFERENCE_TASK_STACK_SIZE
+    int "Detector task stack size (bytes)"
+    range 3072 16384
+    default 6144
+
+config WISENTRY_INFERENCE_STATS_PERIOD_S
+    int "Detector statistics log period (s)"
+    range 1 600
+    default 10
+
+config WISENTRY_INFERENCE_BENCHMARK
+    bool "Time integer and float inference at boot"
+    default y
+    help
+        Before detection starts, time the network's windows in the integer engine
+        and, when the package carries float reference weights (export with
+        --float-reference), in the float engine. The results are repeated in every
+        statistics line, because boot logs are not kept for a later USB session.
+
+config WISENTRY_INFERENCE_BENCHMARK_WINDOWS
+    int "Windows timed per engine"
+    range 1 50
+    default 5
+
+endmenu

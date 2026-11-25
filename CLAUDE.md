@@ -111,7 +111,7 @@ Labels must come from `dataset/labels.md`, which defines discrete events (`fall_
 
 ### Receiver firmware (`firmware/main`)
 
-`app_main` creates a queue of **pool slot indices**, not packets, and then starts the services in order: telemetry (USB) → Wi-Fi → CSI capture → traffic generator.
+`app_main` creates a queue of **pool slot indices**, not packets, and then starts the services in order: fall detector (model load) → telemetry (USB) → Wi-Fi → CSI capture → traffic generator. When a model is loaded, CSI capture stays on outside USB sessions, so the detector always gets frames.
 
 - **`tasks/csi_capture.c`**: the Wi-Fi CSI callback, which runs about 100 times per second in driver context and must stay cheap: no logging, no locks, no copies through the queue. It applies its steps in this order:
   1. emitter BSSID filter
@@ -129,6 +129,15 @@ Labels must come from `dataset/labels.md`, which defines discrete events (`fall_
 - **`protocol_codec.c`**: a pure-C frame codec and stream decoder (CRC-32, bounded resync), also tested from Python.
 - **`traffic_generator.c`**: pings the gateway (the emitter) every `PING_INTERVAL_MS`. The replies are the CSI source.
 - **`diagnostics.c`**: assembles the 14 STAT counters. It also holds optional frame histograms (`CONFIG_CSI_FRAME_DIAGNOSTICS`), which are compiled out by default.
+- **`inference/`**: the pure-C fall detector, with no ESP-IDF headers so the host tests can compile it.
+  - It covers the package parser, the streaming signal path, the int8/int16 CnnGru (plus a float reference engine), and the alarms and severity.
+  - It keeps all state in one arena and never allocates.
+  - It is compiled with `-O2` even in debug builds.
+- **`inference_task.c`**: the ESP glue for the detector.
+  - It loads the model through `model_store.c`, allocates the arena once and runs the detector in its own task (priority 3, below telemetry).
+  - Telemetry copies every CSI frame to it with `inference_feed`.
+  - At boot it times the integer and float engines. It logs ALARM/SEVERITY lines, plus statistics every 10 s; these reach the host only as LOG frames during a collector session.
+- **`model_store.c`**: picks the uploaded package in the `model` partition (NVS flag `wisentry/model_up`) or the default package. The default comes from `main/model/default_model.wsm`, embedded 4-byte aligned by the generated `default_model.S`. Every package is checked against its SHA-256 trailer (PSA) and then parsed.
 
 Firmware style: static RAM, no heap in hot paths, and a trailing `//` comment on almost every variable and field declaration. Follow that style when editing.
 

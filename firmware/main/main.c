@@ -8,6 +8,7 @@
 #include "tasks/csi_packet.h"
 #include "tasks/csi_capture.h"
 #include "tasks/telemetry.h"
+#include "inference_task.h"
 #include "csi_config.h"
 
 static const char *TAG = "main";                  // ESP-IDF log tag for application startup.
@@ -24,7 +25,7 @@ static void initialize_nvs(void)
     ESP_ERROR_CHECK(err);
 }
 
-// Start the receiver services in dependency order: transport, Wi-Fi, and CSI.
+// Start the receiver services in dependency order: transport, detector, Wi-Fi, and CSI.
 void app_main(void)
 {
     esp_log_level_set("*", ESP_LOG_WARN);
@@ -37,6 +38,9 @@ void app_main(void)
         ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
     }
 
+    // Before telemetry redirects logging into USB frames, so the model check prints as
+    // plain text at boot (visible with `idf.py monitor`). Detection stays off without a model.
+    ESP_ERROR_CHECK(inference_start());
     ESP_ERROR_CHECK(telemetry_start(csi_queue, diagnostics_format_stats));
     ESP_ERROR_CHECK(wifi_connection_start(WIFI_CONNECT_TIMEOUT_MS));
 
@@ -46,6 +50,12 @@ void app_main(void)
     ESP_ERROR_CHECK(wifi_connection_get_gateway(&gateway));
     ESP_ERROR_CHECK(csi_capture_start(csi_queue, bssid));
     ESP_ERROR_CHECK(traffic_generator_start(&gateway));
+    if (inference_enabled())
+    {
+        // The detector needs CSI all the time, not only during a USB collector session.
+        telemetry_set_capture_always_on(true);
+        csi_capture_resume();
+    }
     telemetry_set_ready(true);
 
     // FreeRTOS tasks and the Wi-Fi driver keep the application running.

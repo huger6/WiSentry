@@ -16,6 +16,8 @@ typedef struct { uint8_t type; uint16_t length; uint8_t payload[PROTOCOL_MAX_PAY
 esp_err_t telemetry_start(QueueHandle_t csi_queue,
                           telemetry_stats_formatter_t stats_formatter); // Queue and optional STAT callback.
 void telemetry_set_ready(bool ready);
+// Keep CSI capture enabled outside USB sessions (on-device detection).
+void telemetry_set_capture_always_on(bool always_on);
 void telemetry_set_session_running(bool running);
 bool telemetry_send_control(uint8_t type, const uint8_t *payload, uint16_t length);
 void telemetry_reset_tx_drops(void);

@@ -19,6 +19,7 @@
 #include "traffic_generator.h"
 #include "esp_app_desc.h"
 #include "session_fsm.h"
+#include "inference_task.h"
 
 struct telemetry_context
 {
@@ -39,6 +40,7 @@ static uint8_t s_session_config[CONFIG_CSI_SESSION_MAX_CONFIG ? CONFIG_CSI_SESSI
 static uint8_t s_session_config_len;
 static uint8_t s_pending_reason;
 static uint32_t s_ack_send_fail;
+static volatile bool s_capture_always_on; // On-device detection needs CSI without a USB session.
 
 #define STATUS_REASON_NONE PROTOCOL_REASON_NONE
 #define STATUS_REASON_HOST_STOP PROTOCOL_REASON_HOST_STOP
@@ -50,6 +52,7 @@ static uint32_t s_ack_send_fail;
 #define START_BAD_CONFIG PROTOCOL_START_BAD_CONFIG
 
 void telemetry_set_ready(bool ready) { s_session_ready = ready; }
+void telemetry_set_capture_always_on(bool always_on) { s_capture_always_on = always_on; }
 void telemetry_set_session_running(bool running) { s_session_running = running; }
 void telemetry_reset_tx_drops(void) { s_tx_drops = 0; }
 
@@ -177,6 +180,9 @@ static void stop_session(struct telemetry_context *ctx, uint8_t reason)
     uint8_t slot;
     while (xQueueReceive(ctx->queue, &slot, 0) == pdTRUE)
         csi_capture_release(slot);
+    // A real stop keeps capture on for the detector; start_session (reason NONE) resumes it itself.
+    if (s_capture_always_on && reason != STATUS_REASON_NONE)
+        csi_capture_resume();
     s_pending_reason = reason;
 }
 
@@ -225,6 +231,12 @@ static void start_session(struct telemetry_context *ctx, const telemetry_control
     stop_session(ctx, STATUS_REASON_NONE);
     ++s_session_epoch;
     traffic_generator_pause_counting();
+    // Capture may be running for the detector even while IDLE: stop it and drop queued slots
+    // before resetting the counters, so the session starts from sequence 0.
+    csi_capture_pause();
+    uint8_t slot;
+    while (xQueueReceive(ctx->queue, &slot, 0) == pdTRUE)
+        csi_capture_release(slot);
     csi_capture_reset_session();
     traffic_generator_reset_stats();
     diagnostics_reset_csi_histograms();
@@ -309,7 +321,8 @@ static void telemetry_task(void *arg)
         if (xQueueReceive(ctx->queue, &slot, wait) == pdTRUE)
         {
             const csi_packet_t *p = csi_capture_packet(slot); // Packet referenced by the slot.
-            if (p && p->len <= CSI_SLOT_PAYLOAD_MAX)
+            inference_feed(p);                                // Copies the frame; never blocks.
+            if (s_session_running && p && p->len <= CSI_SLOT_PAYLOAD_MAX)
             {
                 payload[0] = (uint8_t)p->sequence;
                 payload[1] = (uint8_t)(p->sequence >> 8);

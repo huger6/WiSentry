@@ -197,8 +197,6 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `jump_stomp_clap/test194_20261122_115005_041452.csv` | Yes | No | No |
 | `jump_stomp_clap/test195_20261122_115036_078723.csv` | Yes | No | No |
 | `jump_stomp_clap/test196_20261122_115108_973785.csv` | Yes | No | No |
-| `laying/test209_20261122_125515_545121.csv` | Yes | No | No |
-| `laying/test210_20261122_125748_609270.csv` | Yes | No | No |
 | `lie_down_fast/test110_20261121_194050_742591.csv` | Yes | No | No |
 | `lie_down_fast/test111_20261121_194125_145389.csv` | Yes | No | No |
 | `lie_down_fast/test112_20261121_194156_282662.csv` | Yes | No | No |
@@ -223,6 +221,8 @@ Inventory of captures found in `dataset/raw/` and the status of their correspond
 | `lie_down_fast/test300_20261125_180028_019759.csv` | Yes | No | No |
 | `lie_down_fast/test301_20261125_180107_940304.csv` | Yes | No | No |
 | `lie_down_fast/test302_20261125_180146_191293.csv` | Yes | No | No |
+| `lying/test209_20261122_125515_545121.csv` | Yes | No | No |
+| `lying/test210_20261122_125748_609270.csv` | Yes | No | No |
 | `lying/test279_20261125_170451_706881.csv` | Yes | No | No |
 | `lying/test282_20261125_171914_697271.csv` | Yes | No | No |
 | `pet/test156_20261122_110512_935757.csv` | Yes | No | No |

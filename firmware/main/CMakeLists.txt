@@ -40,11 +40,16 @@ idf_component_register(
         ${collector_sources}
         "model_store.c"
         "inference_task.c"
+        "config_rules.c"
+        "config_store.c"
+        "uplink.c"
+        "uplink/uplink_messages.c"
+        "uplink/uplink_queue.c"
         ${inference_sources}
         ${model_sources}
     INCLUDE_DIRS "." "tasks"
     REQUIRES esp_event esp_netif esp_timer esp_wifi nvs_flash lwip esp_driver_usb_serial_jtag esp_app_format
-             esp_partition mbedtls
+             esp_partition mbedtls esp_http_client
 )
 
 # The detector runs on every CSI frame: build it optimized even when the rest of the

@@ -25,6 +25,9 @@ typedef struct
 // Configure CSI reception and connect accepted packets to the telemetry queue.
 esp_err_t csi_capture_start(QueueHandle_t csi_queue, const uint8_t emitter_bssid[6]); // Queue and source BSSID.
 
+// Accept CSI from another access point (after a reconnection to a different BSSID).
+void csi_capture_set_source(const uint8_t bssid[6]);
+
 // Return a snapshot of capture, filtering, queue, pool, and timing counters.
 csi_capture_stats_t csi_capture_get_stats(void);
 

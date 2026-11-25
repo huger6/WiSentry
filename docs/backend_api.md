@@ -59,6 +59,12 @@ occurred_at = time the request was received − age_ms
 The error is the network latency of that request, normally well under a second. The
 value stays correct for messages that waited in the queue during an outage.
 
+**Exception: messages kept across a reboot.** The receiver cannot know how long it was
+switched off. Their `age_ms` is the age when they were saved plus the time since the new
+boot: a lower bound, so `occurred_at` comes out later than the real time by the
+off-time. They keep their original `event_id`, whose `boot_count` is older than the one in
+the receiver's current heartbeats, so the backend can recognise them.
+
 ## `POST /v1/events`
 
 Each fall is reported in two stages, both with the same `event_id`:

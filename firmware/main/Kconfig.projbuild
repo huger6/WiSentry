@@ -212,3 +212,53 @@ config WISENTRY_INFERENCE_BENCHMARK_WINDOWS
     default 5
 
 endmenu
+
+menu "WiSentry backend"
+
+config WISENTRY_DEV_BACKEND_URL
+    string "Development backend URL (used until the receiver is provisioned)"
+    default ""
+    help
+        Base URL of the backend (docs/backend_api.md), for example
+        https://api.example.com or, with WISENTRY_ALLOW_HTTP, http://192.168.1.20:8080
+        for tools/mock_backend.py. A provisioned URL in NVS takes precedence. Leave it
+        empty to keep alarms local.
+
+config WISENTRY_DEV_DEVICE_TOKEN
+    string "Development device token"
+    default ""
+    help
+        Bearer token for the development backend (16-128 printable characters). A
+        provisioned token in NVS takes precedence.
+
+config WISENTRY_DEV_ROOM_ID
+    string "Development room identifier"
+    default "lab"
+
+config WISENTRY_DEV_ROOM_NAME
+    string "Development room name"
+    default "Lab"
+
+config WISENTRY_ALLOW_HTTP
+    bool "Allow plain http:// backend URLs (laboratory only)"
+    default n
+    help
+        Needed for the local mock backend. Without TLS, the token and the alerts travel
+        in clear text: never enable it in a deployed receiver.
+
+config WISENTRY_HEARTBEAT_INTERVAL_S
+    int "Heartbeat interval (s)"
+    range 60 3600
+    default 300
+
+config WISENTRY_UPLINK_TASK_PRIORITY
+    int "Uplink task priority (below the detector)"
+    range 1 10
+    default 2
+
+config WISENTRY_UPLINK_TASK_STACK_SIZE
+    int "Uplink task stack size (bytes)"
+    range 6144 16384
+    default 8192
+
+endmenu

@@ -12,7 +12,7 @@ WiSentry is a research project: **fall detection from Wi-Fi CSI (Channel State I
 | Two-board test setup | Infrastructure | Done. A second ESP32-C5 (`firmware/emitter`) acts as a SoftAP that stands in for a real router/AP. |
 | Wake-on-motion | Secondary | Not implemented. The receiver currently pings and captures all the time at about 100 Hz. |
 | Power efficiency | Secondary | Not implemented. |
-| Mobile app to provision the receiver (send the AP's SSID and password) | Secondary | Not implemented. The receiver's credentials are compile-time Kconfig values (`CONFIG_WIFI_SSID` / `CONFIG_WIFI_PASSWORD`). Provisioning will need runtime credential storage (NVS is already initialized in `main.c`) and a transport that has not been chosen yet. |
+| Mobile app to provision the receiver (send the AP's SSID and password) | Secondary | Protocol defined in `docs/provisioning.md`: BLE GATT first, with USB as fallback and binary TLV messages. The firmware side is still to come. The receiver already reads its configuration from NVS (`config_store.c`), falling back to Kconfig development values until it is provisioned. |
 | Room-aware dynamic models | Secondary (new idea) | Not implemented. The user would enter a 2D room map with estimated measurements (input method TBD), and the system would pick a model trained on datasets from similar rooms. Each recorded dataset therefore needs its room data stored with it, including the 2D shape. Already in place: model cards record each run's training rooms and people, `models/registry/` holds promoted models, `train --split room` measures how well models generalize across rooms, and `--init-from <run> --freeze-front --rooms R` fine-tunes a model for one room. |
 | Breathing detection after a fall | Optional, only if time allows | Not implemented. Breathing (~0.1–0.5 Hz) falls mostly below the current 0.5 Hz high-pass in `preprocessing/config.py`, so it will need its own band preset. |
 
@@ -34,6 +34,8 @@ Room metadata is limited to free-text/scalar session fields: `room`, `esp32_posi
 ```
 
 - Flash and start the emitter before the receiver. The receiver joins the emitter's SSID and channel automatically, so both must use the same SSID and password.
+- **Emitter router mode** (`EMITTER_UPLINK_ENABLE`): the emitter also joins a 5 GHz upstream network and forwards the receiver's traffic through NAPT, so alerts reach the backend. Its SoftAP then follows the upstream channel (one radio).
+- **Backend.** The API is specified in `docs/backend_api.md`, and a colleague implements it on another branch, so changes to that contract must be agreed with them. `tools/mock_backend.py` implements the device-facing part for tests.
 - The collector holds the COM port (default `COM19`). Stop it before running `idf.py flash`.
 - The collector reads declared values (ping interval, timeouts and so on) from the tracked `firmware/sdkconfig`. That file must match what is flashed, or the declared-vs-measured warnings in the metadata are wrong.
 
@@ -59,7 +61,8 @@ python -m pip install -r ml_pipeline\requirements-training.txt
 Some tests skip themselves:
 - The C tests compile pure-C firmware modules into a shared library and call them with ctypes:
   - the 5 in `tests/test_protocol.py` build `protocol_codec.c` and `session_fsm.c`;
-  - those in `tests/test_firmware_inference.py` build `firmware/main/inference/` together with `tests/c/inference_harness.c`.
+  - those in `tests/test_firmware_inference.py` build `firmware/main/inference/` together with `tests/c/inference_harness.c`;
+  - those in `tests/test_uplink.py` build `firmware/main/uplink/` and `config_rules.c`, and also exercise `tools/mock_backend.py`.
 
   `tests/c_build.py` picks the compiler: `WISENTRY_C_COMPILER`, then `clang`, `gcc` or `mingw32-gcc` on PATH, then MSVC found through vswhere (the Visual Studio Build Tools on this machine). The tests skip only when none of these exists.
 - `tests/test_training_models.py` needs `torch` and `tests/test_training_baseline.py` needs `sklearn`. Each skips when its package is missing.
@@ -90,6 +93,7 @@ python -m ml_pipeline.preprocessing.sampling <capture.csv>        # sampling-rat
 python -m ml_pipeline.data_collection.shift_markers <test N> <seconds> [--dry-run]   # shift a capture's F9 markers (e.g. 14 -1)
 python ml_pipeline\preprocessing\check_csv.py <capture.csv> [--remove-anomalies]
 .\clear_generation.ps1 [N] [-WhatIf]   # delete the latest N capture generations and everything derived from them
+python tools\mock_backend.py --token <token> [--port 8080] [--fail 503 --fail-count 3 --retry-after 5]   # local backend for the receiver's uplink
 ```
 
 ### Training
@@ -138,6 +142,16 @@ Labels must come from `dataset/labels.md`, which defines discrete events (`fall_
   - In collector builds, telemetry copies every CSI frame to it with `inference_feed`. In production builds, it reads the pool slots in place.
   - At boot it times the integer and float engines. It logs ALARM/SEVERITY lines, plus statistics every 10 s; these reach the host only as LOG frames during a collector session.
 - **`model_store.c`**: picks the uploaded package in the `model` partition (NVS flag `wisentry/model_up`) or the default package. The default comes from `main/model/default_model.wsm`, embedded 4-byte aligned by the generated `default_model.S`. Every package is checked against its SHA-256 trailer (PSA) and then parsed.
+- **`config_store.c`**: owns the receiver's NVS configuration (namespace `wisentry`): Wi-Fi, backend URL and token, room, and heartbeat interval.
+  - Each field falls back to a Kconfig development value until the receiver is provisioned.
+  - It also derives the device ID (`wisentry-<base MAC>`) and keeps the boot counter used in event IDs.
+  - The validation rules live in the pure-C `config_rules.c`.
+- **`uplink.c`**: delivers events and heartbeats to the backend over HTTPS (certificate bundle, keep-alive while messages are pending).
+  - It runs at priority 2, below the detector; a build-time check enforces this.
+  - The JSON bodies, status classification, backoff and queue policy are pure C in `uplink/`.
+  - A message is written to NVS (`ev0`..`ev15`) only when its first attempt fails.
+- **`wifi_connection.c`**: connects without blocking or aborting, and restricts itself to 5 GHz when the model's band is 5 GHz.
+  - After every reconnection, `main.c`'s link callback updates the CSI BSSID filter and the ping target, then notifies the uplink.
 
 Firmware style: static RAM, no heap in hot paths, and a trailing `//` comment on almost every variable and field declaration. Follow that style when editing.
 

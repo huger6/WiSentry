@@ -88,3 +88,21 @@ collector session (`dataset/raw/random/test237_…`).
   3 minutes (about 220 per hour), with window probabilities from 0.056 to 0.42 against a
   0.043 threshold. This matches the model's cross-validated false-alarm rate (about 150
   per hour); the firmware is not the cause. Every severity verdict was `recovered`.
+
+## Alerts to the backend (checkpoint 2)
+
+Setup:
+- the emitter in router mode;
+- the PC on the same upstream network, running `tools/mock_backend.py`;
+- the receiver built with `WISENTRY_ALLOW_HTTP` and the mock's URL and token.
+
+| Check | Expected |
+|---|---|
+| Heartbeat right after Wi-Fi connects, then every 5 minutes | Mock prints `HEARTBEAT … state=detecting`; the receiver logs `uplink: heartbeat -> 200` |
+| An alarm reaches the mock twice | `EVENT detected … severity=pending`, then about 20 s later `EVENT assessed … severity=recovered`, with the push the app would get |
+| Retries | With `--fail 503 --fail-count 3 --retry-after 5`, the receiver logs `-> 503 (will retry)` and delivers about 5 s later; the mock answers 200 to any repeat |
+| Messages kept across a reboot | Stop the mock, trigger an alarm, reset the receiver, restart the mock: the receiver logs `restored 1 undelivered message(s)` and delivers it with its original event ID |
+| Detector unaffected | `busy`, `breaks`, `dropped` and `capture_lost` as in the second measurement |
+| TLS (later, with the real backend) | First HTTPS request succeeds; heap minimum stays above about 60 KB |
+
+Not measured yet.

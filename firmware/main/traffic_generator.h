@@ -12,6 +12,8 @@ typedef struct
 
 esp_err_t traffic_generator_start(const esp_ip4_addr_t *target);
 esp_err_t traffic_generator_stop(void);
+// Point the pings at a new gateway (after a reconnection to another access point).
+esp_err_t traffic_generator_restart(const esp_ip4_addr_t *target);
 traffic_generator_stats_t traffic_generator_get_stats(void);
 void traffic_generator_reset_stats(void);
 void traffic_generator_pause_counting(void);

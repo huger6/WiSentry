@@ -207,6 +207,13 @@ esp_err_t csi_capture_start(QueueHandle_t csi_queue, const uint8_t emitter_bssid
     return ESP_OK;
 }
 
+void csi_capture_set_source(const uint8_t bssid[6])
+{
+    portENTER_CRITICAL(&s_session_mux);
+    memcpy(s_emitter_bssid, bssid, sizeof(s_emitter_bssid));
+    portEXIT_CRITICAL(&s_session_mux);
+}
+
 // Return counters and the measured clock-selection information for STAT frames.
 csi_capture_stats_t csi_capture_get_stats(void)
 {

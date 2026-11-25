@@ -16,6 +16,7 @@
 #include "inference/fall_detector.h"
 #include "model_store.h"
 #include "tasks/csi_capture.h"
+#include "uplink.h"
 
 static const char *TAG = "inference";         // ESP-IDF log tag for this module.
 
@@ -53,6 +54,19 @@ static volatile bool s_running;               // The task accepts frames (after 
 static volatile uint32_t s_dropped;           // Frames lost because the queue was full.
 static volatile uint32_t s_oversize;          // Frames longer than CONFIG_WISENTRY_INFERENCE_MAX_CSI_LEN.
 static benchmark_t s_benchmark[2];            // Indexed by fall_mode_t.
+static volatile int64_t s_last_window_us;     // esp_timer time of the last evaluated window.
+static volatile uint16_t s_rate_dhz;          // Frames per second x10 over the last statistics period.
+static volatile bool s_incompatible;          // Most frames of the last period had the wrong length.
+
+// Alarms waiting for their severity, to send the `assessed` message with the same event ID.
+typedef struct {
+    uint64_t alarm_t_us;                      // Alarm time in the frame time base (key).
+    int64_t detected_us;                      // esp_timer time of the detection.
+    uint32_t sequence;                        // Event number from the uplink (0 = not sent).
+    uint16_t probability_permille;            // Highest window probability.
+} pending_alarm_t;
+static pending_alarm_t s_pending[FALL_MAX_SEVERITY_TRACKERS + 2]; // Recent alarms (ring).
+static uint8_t s_pending_next;                // Next ring slot.
 
 bool inference_enabled(void) { return s_enabled; }
 
@@ -81,10 +95,24 @@ static const char *severity_name(fall_severity_t severity)
     }
 }
 
+static void on_window(void *context, uint64_t t_us, float logit, bool gated)
+{
+    (void)context;
+    (void)t_us;
+    (void)logit;
+    if (!gated)
+        s_last_window_us = esp_timer_get_time();
+}
+
 static void on_alarm(void *context, uint64_t t_us, float probability)
 {
     (void)context;
-    ESP_LOGW(TAG, "ALARM t_us=%" PRIu64 " p=%d/1000", t_us, (int)(probability * 1000.0f + 0.5f));
+    int64_t detected_us = esp_timer_get_time(); // Detection time for the message's age.
+    uint16_t permille = (uint16_t)(probability * 1000.0f + 0.5f);
+    uint32_t sequence = uplink_report_detected(permille, detected_us);
+    s_pending[s_pending_next] = (pending_alarm_t){ t_us, detected_us, sequence, permille };
+    s_pending_next = (uint8_t)((s_pending_next + 1u) % (sizeof(s_pending) / sizeof(s_pending[0])));
+    ESP_LOGW(TAG, "ALARM t_us=%" PRIu64 " p=%u/1000 event=%" PRIu32, t_us, (unsigned)permille, sequence);
 }
 
 static void on_severity(void *context, uint64_t alarm_t_us, fall_severity_t severity, uint32_t samples)
@@ -92,6 +120,36 @@ static void on_severity(void *context, uint64_t alarm_t_us, fall_severity_t seve
     (void)context;
     ESP_LOGW(TAG, "SEVERITY alarm_t_us=%" PRIu64 " severity=%s samples=%" PRIu32,
              alarm_t_us, severity_name(severity), samples);
+    static const uplink_severity_t mapping[] = { UPLINK_SEVERITY_UNKNOWN, UPLINK_SEVERITY_RECOVERED,
+                                                 UPLINK_SEVERITY_NO_RECOVERY }; // By fall_severity_t.
+    for (size_t i = 0; i < sizeof(s_pending) / sizeof(s_pending[0]); ++i) {
+        pending_alarm_t *alarm = &s_pending[i];
+        if (alarm->sequence != 0 && alarm->alarm_t_us == alarm_t_us) {
+            uplink_report_assessed(alarm->sequence, alarm->detected_us, alarm->probability_permille,
+                                   mapping[severity]);
+            alarm->sequence = 0;
+            return;
+        }
+    }
+}
+
+void inference_get_status(inference_status_t *status)
+{
+    memset(status, 0, sizeof(*status));
+    status->model_id = "";
+    status->model_hash = "";
+    status->model_source = "none";
+    if (!s_enabled)
+        return;
+    status->enabled = true;
+    status->detecting = s_last_window_us != 0 && esp_timer_get_time() - s_last_window_us < 2000000;
+    status->incompatible = s_incompatible;
+    status->csi_rate_dhz = s_rate_dhz;
+    status->model_band = s_model.package.wifi_band;
+    status->model_wifi_channel = s_model.package.wifi_channel;
+    status->model_id = s_model.package.model_id;
+    status->model_hash = s_model.hash;
+    status->model_source = model_store_source_name(s_model.source);
 }
 
 #if CONFIG_WISENTRY_INFERENCE_BENCHMARK
@@ -250,6 +308,11 @@ static void inference_task(void *argument)
         if (have_frame && now > last_arrival)
             fall_detector_tick(&s_detector, last_frame_t + (uint64_t)(now - last_arrival));
         if (now - period_start >= period_us) {
+            uint32_t rejected = s_detector.dsp.stats.rejected_length; // Cumulative wrong-length frames.
+            static uint32_t rejected_before;  // Value at the previous period.
+            s_rate_dhz = (uint16_t)((uint64_t)period.frames * 10000000u / (uint64_t)(now - period_start));
+            s_incompatible = period.frames > 0 && 2u * (rejected - rejected_before) > period.frames;
+            rejected_before = rejected;
             log_statistics(&period, now - period_start);
             memset(&period, 0, sizeof(period));
             period_start = now;
@@ -276,7 +339,7 @@ esp_err_t inference_start(QueueHandle_t slot_queue)
         model_store_release(&s_model);
         return ESP_ERR_NO_MEM;
     }
-    fall_callbacks_t callbacks = { NULL, on_alarm, on_severity, NULL }; // Copied by the detector.
+    fall_callbacks_t callbacks = { on_window, on_alarm, on_severity, NULL }; // Copied by the detector.
     wsm_status_t status = fall_detector_init(&s_detector, &s_model.package, FALL_MODE_INT, s_arena, s_arena_size,
                                              &callbacks);
     if (status != WSM_OK) {
@@ -305,5 +368,9 @@ esp_err_t inference_start(QueueHandle_t slot_queue)
 esp_err_t inference_start(QueueHandle_t slot_queue) { (void)slot_queue; return ESP_OK; }
 bool inference_enabled(void) { return false; }
 void inference_feed(const csi_packet_t *packet) { (void)packet; }
+void inference_get_status(inference_status_t *status)
+{
+    *status = (inference_status_t){ .model_id = "", .model_hash = "", .model_source = "none" };
+}
 
 #endif

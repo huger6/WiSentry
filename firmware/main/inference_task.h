@@ -27,3 +27,18 @@ bool inference_enabled(void);
 
 // Copy one CSI frame to the inference queue. Called from the telemetry task; never blocks.
 void inference_feed(const csi_packet_t *packet);
+
+// Detector state reported in heartbeats (docs/backend_api.md).
+typedef struct {
+    bool enabled;                             // A model is loaded and running.
+    bool detecting;                           // A window ran within the last 2 s.
+    bool incompatible;                        // Most CSI frames of the last period had the wrong length.
+    uint16_t csi_rate_dhz;                    // Frames per second x10 over the last statistics period.
+    uint8_t model_band;                       // WSM_BAND_* of the package.
+    uint8_t model_wifi_channel;               // Channel the package expects (0 = any).
+    const char *model_id;                     // "" without a model.
+    const char *model_hash;                   // First 8 bytes of the package SHA-256, hex.
+    const char *model_source;                 // default, uploaded, none.
+} inference_status_t;
+
+void inference_get_status(inference_status_t *status);

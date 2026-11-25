@@ -86,6 +86,41 @@ The receiver runs the fall detector itself (`main/inference/`, pure C), on every
 The inference sources are compiled with `-O2` even in debug builds. The host tests compile
 the same files with clang, gcc or MSVC and compare them with the training code.
 
+## Alerts to the backend
+
+Each alarm is sent to the backend twice ([contract](../docs/backend_api.md)): `detected`
+at once, then `assessed` with the severity about 20 s later. A heartbeat goes out every
+5 minutes and after every Wi-Fi connection.
+
+- **Delivery** (`uplink.c`):
+  - runs in a task at priority 2, below the detector, so TLS handshakes never delay
+    detection;
+  - waiting messages sit in a 16-message queue;
+  - a message goes to NVS only when its first attempt fails;
+  - retries follow the contract (backoff, `Retry-After`, 15 minutes after 401/403).
+- **Configuration** (`config_store.c`). The Wi-Fi credentials, backend URL, device token
+  and room come from NVS once the receiver is provisioned. Until then, each falls back
+  to Kconfig:
+  - Wi-Fi: **CSI capture configuration**;
+  - backend: **WiSentry backend** (`WISENTRY_DEV_BACKEND_URL`, `WISENTRY_DEV_DEVICE_TOKEN`,
+    `WISENTRY_DEV_ROOM_ID`, `WISENTRY_DEV_ROOM_NAME`).
+
+  With no valid backend, alarms are only logged.
+- **Wi-Fi.** The receiver joins only 5 GHz networks when the model needs it, keeps
+  reconnecting without rebooting, and follows a new BSSID or gateway after a
+  reconnection.
+
+**Testing without the real backend:**
+1. Start the mock on the PC:
+   `python tools\mock_backend.py --token dev-token-0123456789 --port 8080`.
+2. Put the emitter in router mode, on the same network as the PC
+   ([emitter README](emitter/README.md#router-mode-alerts-over-the-internet)).
+3. On the receiver, set `WISENTRY_DEV_BACKEND_URL=http://<PC IP>:8080`, the same token,
+   and `WISENTRY_ALLOW_HTTP=y`.
+
+The mock prints every event and heartbeat, plus the push it would send to the app.
+`--fail 503 --fail-count 3 --retry-after 5` exercises the retries.
+
 ## Configuration
 
 ```powershell

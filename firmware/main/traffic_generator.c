@@ -77,6 +77,17 @@ esp_err_t traffic_generator_stop(void)
     return err;
 }
 
+esp_err_t traffic_generator_restart(const esp_ip4_addr_t *target)
+{
+    if (s_session != NULL)
+    {
+        esp_err_t err = traffic_generator_stop();
+        if (err != ESP_OK)
+            return err;
+    }
+    return traffic_generator_start(target);
+}
+
 traffic_generator_stats_t traffic_generator_get_stats(void)
 {
     return (traffic_generator_stats_t){

@@ -1,0 +1,280 @@
+{
+  "protocol_version": 2,
+  "session_id": 1577803589,
+  "firmware_id": "9cb2007",
+  "start_ack": {
+    "host_time": "2026-11-25T17:22:22.310+00:00",
+    "device_timestamp_us": 5738693488,
+    "status": 0
+  },
+  "discarded_before_ack": 0,
+  "session_restarts": 0,
+  "status_count": 31,
+  "last_status": {
+    "state": 1,
+    "wifi_connected": true,
+    "uptime_us": 5781473495,
+    "reason": 0,
+    "session_id": 1577803589,
+    "rx_bytes": 18873,
+    "frames_ok": 1338,
+    "crc_errors": 0,
+    "version_errors": 0,
+    "cmd_dropped": 0,
+    "ack_send_fail": 0
+  },
+  "port": "COM20",
+  "subcarrier_mask": null,
+  "session": {
+    "room": "academy_3",
+    "esp32_position": "mesa frente direita",
+    "router_position": "mesa tras lado esquerdo",
+    "notes": "mateus prancha"
+  },
+  "firmware_config": {
+    "path": "C:\\Users\\hugoa\\Desktop\\WiSentry\\firmware\\sdkconfig",
+    "declared": {
+      "csi_session_heartbeat_timeout_ms": 5000,
+      "csi_session_max_config": 64,
+      "wifi_connect_timeout_ms": 30000,
+      "csi_expected_len": 0,
+      "ping_interval_ms": 10,
+      "ping_timeout_ms": 30,
+      "ping_payload_size": 16,
+      "telemetry_stats_period_ms": 1000,
+      "expected_ping_replies_per_second": 100.0,
+      "expected_csi_sampling_hz": 100.0,
+      "csi_expected_len_bytes": 0
+    }
+  },
+  "start_time": "2026-11-25T17:22:22.310+00:00",
+  "start_delay_seconds": 6.0,
+  "disconnect_gaps": [],
+  "serial_port_opened_at": "2026-11-25T17:22:22+00:00",
+  "end_time": "2026-11-25T17:23:05+00:00",
+  "frames": 4492,
+  "crc_errors": 0,
+  "resyncs": 0,
+  "sequence_gaps": 0,
+  "timestamp_jumps": [
+    {
+      "before_us": 5739312508,
+      "after_us": 5739370630,
+      "duration_s": 0.058122,
+      "row": 60,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5741560756,
+      "after_us": 5741624044,
+      "duration_s": 0.063288,
+      "row": 285,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5742746449,
+      "after_us": 5742817765,
+      "duration_s": 0.071316,
+      "row": 399,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5743383502,
+      "after_us": 5743476343,
+      "duration_s": 0.092841,
+      "row": 468,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5744028244,
+      "after_us": 5744113509,
+      "duration_s": 0.085265,
+      "row": 525,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5744379990,
+      "after_us": 5744445395,
+      "duration_s": 0.065405,
+      "row": 561,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5744456622,
+      "after_us": 5744508422,
+      "duration_s": 0.0518,
+      "row": 563,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5745161869,
+      "after_us": 5745212798,
+      "duration_s": 0.050929,
+      "row": 638,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5745794130,
+      "after_us": 5745859434,
+      "duration_s": 0.065304,
+      "row": 703,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5746183063,
+      "after_us": 5746240228,
+      "duration_s": 0.057165,
+      "row": 740,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5746272746,
+      "after_us": 5746343680,
+      "duration_s": 0.070934,
+      "row": 744,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5746875011,
+      "after_us": 5746944102,
+      "duration_s": 0.069091,
+      "row": 800,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5747086417,
+      "after_us": 5747150693,
+      "duration_s": 0.064276,
+      "row": 826,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5748327456,
+      "after_us": 5748389848,
+      "duration_s": 0.062392,
+      "row": 954,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5748444540,
+      "after_us": 5748501858,
+      "duration_s": 0.057318,
+      "row": 958,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5750424683,
+      "after_us": 5750474903,
+      "duration_s": 0.05022,
+      "row": 1159,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5750555827,
+      "after_us": 5750628227,
+      "duration_s": 0.0724,
+      "row": 1163,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5750678402,
+      "after_us": 5750742178,
+      "duration_s": 0.063776,
+      "row": 1167,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5751402183,
+      "after_us": 5751472674,
+      "duration_s": 0.070491,
+      "row": 1201,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5752175192,
+      "after_us": 5752269079,
+      "duration_s": 0.093887,
+      "row": 1337,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5752269079,
+      "after_us": 5752346003,
+      "duration_s": 0.076924,
+      "row": 1338,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5753893830,
+      "after_us": 5753945103,
+      "duration_s": 0.051273,
+      "row": 1480,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5754160314,
+      "after_us": 5754225497,
+      "duration_s": 0.065183,
+      "row": 1491,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5754239559,
+      "after_us": 5754309450,
+      "duration_s": 0.069891,
+      "row": 1493,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5765750629,
+      "after_us": 5765801553,
+      "duration_s": 0.050924,
+      "row": 2681,
+      "seq_missing": 0
+    },
+    {
+      "before_us": 5769344968,
+      "after_us": 5769395287,
+      "duration_s": 0.050319,
+      "row": 3041,
+      "seq_missing": 0
+    }
+  ],
+  "segment": {
+    "rows": 1238,
+    "duration_s": 12.28851,
+    "start_timestamp_us": 5769395287
+  },
+  "device_loss_counters": 0,
+  "device_loss_explained": 0,
+  "unexplained_sequence_gaps": 0,
+  "channel_rssi_summary": {
+    "start": {
+      "device_timestamp_us": 5738693755,
+      "channel": 36,
+      "rssi_dbm": -49
+    },
+    "end": {
+      "last_channel": 36,
+      "last_rssi_dbm": -49,
+      "channels_seen": {
+        "36": 4278
+      },
+      "rssi_min_dbm": -54,
+      "rssi_max_dbm": -47,
+      "rssi_mean_dbm": -49.83754090696587
+    }
+  },
+  "measured": {
+    "effective_sampling_hz": 100.06003602155236,
+    "ping_replies_per_second": 96.62802843399633,
+    "ping_replies": 4070,
+    "stat_elapsed_seconds": 42.12028399999999,
+    "dominant_csi_length_bytes": 106,
+    "csi_length_counts": {
+      "106": 4278
+    }
+  },
+  "firmware_config_warnings": [],
+  "planned_duration_seconds": 120.0
+}

@@ -1,0 +1,339 @@
+"""Export a trained run as a model package for the receiver (docs/model_package.md).
+
+    python -m ml_pipeline.training.export build <run> [--output PATH] [--model-id ID]
+                                                     [--float-reference] [--evaluate]
+    python -m ml_pipeline.training.export inspect <package.wsm>
+
+``build`` folds and quantizes the network, calibrating activations on the run's training
+captures (processed with the run's own subcarrier mask). It then reports the logit error of
+the integer network against the float one, and writes the package (by default
+``<run>/model.wsm``). ``--evaluate`` also compares event-level recall and false alarms of
+the float and integer networks on every capture. ``--float-reference`` adds the float
+weights, which the firmware needs to measure float inference on the device.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import math
+import re
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+from scipy import signal as sps
+
+from ml_pipeline.preprocessing import filters
+
+from .config import CACHE_DIR, RAW_DIR, REGISTRY_DIR
+from .dataset import Dataset, build_dataset, build_windows, load_parsed
+from .package import BAND_2G4, BAND_5G, BAND_ANY, FilterSpec, InputSpec, ModelPackage, PostprocessSpec, sha256_hex
+from .quantize import (FloatEngine, IntEngine, compare_logits, fold_network, quantize_input, quantize_network,
+                       sigmoid)
+from .registry import SavedRun, load_run
+
+EXPORTER_VERSION = 1
+
+
+# --------------------------------------------------------------------------------------
+# Data
+# --------------------------------------------------------------------------------------
+
+def run_dataset(run: SavedRun, log: Callable[[str], None]) -> Dataset:
+    """Every capture, processed with the run's subcarrier mask (the network's input columns)."""
+    dataset = build_dataset(run.dataset_config, log=log)
+    if list(dataset.subcarriers) == list(run.card["subcarriers"]):
+        return dataset
+
+    # Captures added after the run changed the global mask: reprocess with the run's mask.
+    from .evaluate import _replay_dataset
+
+    log("The global subcarrier mask changed since the run; reprocessing captures with the run's mask.")
+    captures = []
+    for capture in dataset.captures:
+        try:
+            replayed = _replay_dataset(run, RAW_DIR / capture.path, run.path).captures[0]
+        except ValueError as exc:
+            log(f"  skipped {capture.stem}: {exc}")
+            continue
+        replayed.room, replayed.person = capture.room, capture.person
+        captures.append(replayed)
+    return Dataset(run.dataset_config, f"{dataset.key}-run-mask", list(run.card["subcarriers"]), run.channels,
+                   captures, dataset.excluded, dataset.warnings, run.path)
+
+
+def training_captures(run: SavedRun, dataset: Dataset) -> list:
+    stems = {c["stem"] for c in run.card.get("training_captures", [])}
+    return [c for c in dataset.captures if c.stem in stems] or list(dataset.captures)
+
+
+def segments_of(captures: list) -> list[np.ndarray]:
+    return [c.signal[a:b].astype(np.float32) for c in captures for a, b in c.seg_bounds]
+
+
+def capture_channel(path: Path) -> int:
+    """Wi-Fi channel recorded in the first CSI row of a raw capture (0 if unknown)."""
+    with path.open(newline="", encoding="utf-8-sig") as source:
+        for row in csv.reader(source):
+            if row and row[0].strip() == "CSI" and len(row) > 2:
+                try:
+                    return int(row[2])
+                except ValueError:
+                    return 0
+    return 0
+
+
+# --------------------------------------------------------------------------------------
+# Package sections
+# --------------------------------------------------------------------------------------
+
+def input_spec(run: SavedRun, capture, wifi_channel: int | None, bandwidth_mhz: int) -> InputSpec:
+    cfg = run.dataset_config
+    path = RAW_DIR / capture.path
+    parsed = load_parsed(path, RAW_DIR, CACHE_DIR, cfg.max_discarded_fraction)
+    channel = capture_channel(path) if wifi_channel is None else wifi_channel
+    band = BAND_ANY if channel == 0 else (BAND_5G if channel >= 32 else BAND_2G4)
+    period = round(1e6 / cfg.target_fs)
+    return InputSpec(
+        csi_len=2 * int(parsed.amplitudes.shape[1]),
+        subcarriers=[int(s) for s in run.card["subcarriers"]],
+        wifi_band=band,
+        wifi_channel=channel,
+        bandwidth_mhz=bandwidth_mhz,
+        sample_period_us=period,
+        gap_us=round(cfg.segment_gap_factor * period),
+        trim_samples=round(cfg.transient_s * cfg.target_fs),
+    )
+
+
+def filter_spec(run: SavedRun) -> FilterSpec:
+    cfg = run.dataset_config
+    sos = filters.design_bandpass(cfg.band_config, cfg.target_fs)
+    return FilterSpec(
+        hampel_half_window=cfg.hampel_window // 2 if cfg.hampel_window else 0,
+        hampel_sigmas=cfg.hampel_sigmas,
+        hampel_min_scale=cfg.hampel_min_scale,
+        sos=sos,
+        zi=sps.sosfilt_zi(sos),
+    )
+
+
+def postprocess_spec(run: SavedRun) -> PostprocessSpec:
+    post, fs = run.postprocess_config, run.dataset_config.target_fs
+    probability = min(max(float(run.card["threshold"]), 1e-7), 1 - 1e-7)
+    return PostprocessSpec(
+        threshold_probability=probability,
+        threshold_logit=math.log(probability / (1 - probability)),
+        votes_needed=post.votes_needed,
+        votes_window=post.votes_window,
+        refractory_ms=round(post.refractory_s * 1000),
+        gate_threshold=run.card.get("gate_threshold"),
+        stillness_threshold=run.card.get("stillness_threshold"),
+        energy_window_samples=round(post.gate_window_s * fs),
+        severity_window_samples=round(post.severity_window_s * fs),
+        severity_min_samples=round(post.severity_min_s * fs),
+    )
+
+
+def default_model_id(run: SavedRun) -> str:
+    name = run.path.name if run.path.parent.resolve() == REGISTRY_DIR.resolve() else run.card["run_id"]
+    return re.sub(r"[^A-Za-z0-9._-]", "-", str(name))[:47]
+
+
+# --------------------------------------------------------------------------------------
+# Checks and evaluation
+# --------------------------------------------------------------------------------------
+
+def check_fold(run: SavedRun, engine: FloatEngine, segments: list[np.ndarray], steps: int, hop: int) -> float:
+    """Largest logit difference between the folded numpy network and the PyTorch model."""
+    import torch
+
+    from .models import stream_logits
+
+    cfg = run.model_config
+    needed = cfg.margin + steps * cfg.total_stride + 8 * hop * cfg.total_stride
+    segment = next((s for s in segments if s.shape[0] >= needed), None)
+    if segment is None:
+        return 0.0
+    starts = np.arange(0, segment.shape[0] - cfg.margin - steps * cfg.total_stride + 1, hop * cfg.total_stride)
+    torch_logits = stream_logits(run.model, torch.from_numpy(segment), starts, steps).numpy()
+    numpy_logits = engine.segment_logits(segment, steps, hop)
+    return float(np.abs(torch_logits.astype(np.float64) - numpy_logits).max())
+
+
+def _summary(result: dict) -> dict:
+    keys = ("fall_events", "fall_detected", "fall_recall", "false_alarms_total", "false_alarms_per_hour",
+            "state_hours", "window_ap", "window_f1", "latency_s", "severity")
+    return {key: result.get(key) for key in keys}
+
+
+def evaluate_quantized(run: SavedRun, dataset: Dataset, engine: IntEngine) -> dict:
+    """Event-level metrics of the float (PyTorch) and integer networks on every capture."""
+    from .evaluate import evaluate
+
+    windows = build_windows(dataset, run.window_config, run.model_config)
+    float_probs = run.predict(dataset, windows, np.ones(len(windows), dtype=bool))
+    int_probs = np.zeros(len(windows), dtype=np.float64)
+    stride = engine.net.total_stride
+
+    for c in np.unique(windows.capture):
+        rows_c = np.flatnonzero(windows.capture == c)
+        capture = dataset.captures[c]
+        for s in np.unique(windows.segment[rows_c]):
+            rows = rows_c[windows.segment[rows_c] == s]
+            a, b = (int(v) for v in capture.seg_bounds[s])
+            features = engine.front_end(quantize_input(capture.signal[a:b], engine.net.input_scale))[-1]
+            int_probs[rows] = sigmoid(engine.logits(features, (windows.start[rows] - a) // stride))
+
+    threshold = float(run.card["threshold"])
+    post, window_s = run.postprocess_config, run.window_config.window_s
+    stillness = run.card.get("stillness_threshold")
+    return {
+        "note": "final model on every current capture, its training captures included: "
+                "compare float with int, not with cross-validation",
+        "captures": len(dataset.captures),
+        "windows": int(len(windows)),
+        "window_decision_agreement": float(np.mean((float_probs >= threshold) == (int_probs >= threshold))),
+        "float": _summary(evaluate(dataset, windows, float_probs, threshold, post, window_s, stillness)),
+        "int": _summary(evaluate(dataset, windows, int_probs, threshold, post, window_s, stillness)),
+    }
+
+
+# --------------------------------------------------------------------------------------
+# Build
+# --------------------------------------------------------------------------------------
+
+def build_package(run: SavedRun, dataset: Dataset, model_id: str | None = None, float_reference: bool = False,
+                  evaluate: bool = False, wifi_channel: int | None = None, bandwidth_mhz: int = 0,
+                  log: Callable[[str], None] = print) -> ModelPackage:
+    if run.card["model"] != "cnn_gru" or run.model_config.arch != "cnn_gru":
+        raise ValueError("only cnn_gru runs can be exported to the receiver")
+    if run.dataset_config.normalization != "none":
+        raise ValueError("the receiver does not implement trailing_rms normalization")
+
+    fs, stride = run.dataset_config.target_fs, run.model_config.total_stride
+    core, hop = run.window_config.samples(fs, stride)
+    steps, hop_steps = core // stride, hop // stride
+
+    captures = training_captures(run, dataset)
+    calibration = segments_of(captures)
+    float_net = fold_network(run.model)
+    fold_error = check_fold(run, FloatEngine(float_net), calibration, steps, hop_steps)
+    if fold_error > 1e-3:
+        raise RuntimeError(f"folded network differs from the PyTorch model by {fold_error:.3g} (logit)")
+
+    log(f"Calibrating on {len(captures)} training captures ({sum(s.shape[0] for s in calibration)} samples)")
+    int_net, calibration_report = quantize_network(float_net, calibration, steps, hop_steps)
+    post = postprocess_spec(run)
+    log("Comparing integer and float logits")
+    comparison = compare_logits(float_net, int_net, calibration, post.threshold_logit)
+
+    metadata = {
+        "exporter_version": EXPORTER_VERSION,
+        "created": datetime.now().isoformat(timespec="seconds"),
+        "run_id": run.card["run_id"],
+        "arch": run.card["model"],
+        "split": run.card.get("split"),
+        "rooms": run.card.get("rooms", []),
+        "people": run.card.get("people", []),
+        "dataset_key": run.card.get("dataset_key"),
+        "git": run.card.get("git"),
+        "threshold": run.card["threshold"],
+        "cv": {key: (run.card.get("cv_pooled") or {}).get(key)
+               for key in ("fall_events", "fall_recall", "false_alarms_per_hour", "state_hours")},
+        "window": {"window_s": run.window_config.window_s, "hop_s": run.window_config.hop_s,
+                   "steps": steps, "hop_steps": hop_steps},
+        "quantization": {"fold_error": fold_error, **calibration_report, **comparison},
+    }
+    if evaluate:
+        log("Evaluating float and integer networks on every capture")
+        metadata["evaluation"] = evaluate_quantized(run, dataset, IntEngine(int_net))
+
+    return ModelPackage(
+        model_id=model_id or default_model_id(run),
+        input=input_spec(run, captures[0], wifi_channel, bandwidth_mhz),
+        filter=filter_spec(run),
+        network=int_net,
+        postprocess=post,
+        float_network=float_net if float_reference else None,
+        metadata=metadata,
+    )
+
+
+def describe(package: ModelPackage, data: bytes) -> list[str]:
+    spec, net, post = package.input, package.network, package.postprocess
+    band = {BAND_ANY: "any", BAND_2G4: "2.4 GHz", BAND_5G: "5 GHz"}[spec.wifi_band]
+    layers = ", ".join(f"{layer.out_channels}x(k{layer.kernel},s{layer.stride})" for layer in net.layers)
+    lines = [
+        f"model_id    {package.model_id}  ({len(data)} bytes, sha256 {sha256_hex(data)}...)",
+        f"input       csi_len={spec.csi_len} channels={len(spec.subcarriers)} band={band} "
+        f"wifi_channel={spec.wifi_channel} period={spec.sample_period_us} us gap={spec.gap_us} us "
+        f"trim={spec.trim_samples}",
+        f"filter      hampel h={package.filter.hampel_half_window} band-pass sections={len(package.filter.sos)}",
+        f"network     layers {layers}; GRU {net.input_dim}->{net.hidden}; window {net.window_steps} steps, "
+        f"hop {net.hop_steps}; float reference {'yes' if package.float_network is not None else 'no'}",
+        f"alarm       p>={post.threshold_probability:.4g} (logit {post.threshold_logit:.3f}), "
+        f"{post.votes_needed} of {post.votes_window} windows, refractory {post.refractory_ms} ms, "
+        f"gate {post.gate_threshold}, stillness {post.stillness_threshold}",
+    ]
+    quant = package.metadata.get("quantization", {})
+    if quant.get("windows"):
+        lines.append(f"quantization logit error mean {quant['logit_error_mean']:.4f}, p99 "
+                     f"{quant['logit_error_p99']:.4f}, max {quant['logit_error_max']:.4f}; decisions agree "
+                     f"{100 * quant['decision_agreement']:.2f}% of {quant['windows']} windows")
+    evaluation = package.metadata.get("evaluation")
+    if evaluation:
+        for name in ("float", "int"):
+            result = evaluation[name]
+            lines.append(f"{name:5s} recall {result['fall_recall']}  false alarms/h "
+                         f"{result['false_alarms_per_hour']}  ({result['fall_detected']}/{result['fall_events']} falls)")
+    return lines
+
+
+# --------------------------------------------------------------------------------------
+# Command line
+# --------------------------------------------------------------------------------------
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Export trained runs as receiver model packages.")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    build = sub.add_parser("build", help="Write a model package from a run")
+    build.add_argument("run", help="Run directory, or run id under models/runs or models/registry")
+    build.add_argument("--output", type=Path, help="Package path (default: <run>/model.wsm)")
+    build.add_argument("--model-id", help="Identifier reported by the receiver (default: registry name or run id)")
+    build.add_argument("--float-reference", action="store_true",
+                       help="Include float weights (needed to measure float inference on the device)")
+    build.add_argument("--evaluate", action="store_true",
+                       help="Compare float and integer recall and false alarms on every capture")
+    build.add_argument("--wifi-channel", type=int, help="Channel the model expects (default: from the data)")
+    build.add_argument("--bandwidth", type=int, default=0, help="Bandwidth in MHz to check (default: 0, unchecked)")
+
+    inspect = sub.add_parser("inspect", help="Describe a model package")
+    inspect.add_argument("package", type=Path)
+
+    args = parser.parse_args(argv)
+
+    if args.command == "inspect":
+        data = args.package.read_bytes()
+        for line in describe(ModelPackage.from_bytes(data), data):
+            print(line)
+        return 0
+
+    run = load_run(args.run)
+    dataset = run_dataset(run, print)
+    package = build_package(run, dataset, args.model_id, args.float_reference, args.evaluate,
+                            args.wifi_channel, args.bandwidth)
+    data = package.to_bytes()
+    target = args.output or run.path / "model.wsm"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    for line in describe(package, data):
+        print(line)
+    print(f"Package written to {target}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

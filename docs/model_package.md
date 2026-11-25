@@ -57,7 +57,8 @@ sample by sample, then the windowed network and the post-processing in
    last `window_steps` steps from a zero state and produces one logit.
 9. **Alarm.** An alarm fires when at least `votes_needed` of the last `votes_window`
    logits of the segment reach `threshold_logit`, and at least `refractory_ms` have
-   passed since the previous alarm. The refractory period carries across segments.
+   passed since the previous alarm. The refractory period carries across segments, and a
+   clock that goes backwards never ends it (as in `capture_alarms`).
 10. **Severity.** After an alarm, the firmware measures motion energy for up to
     `severity_window_samples`. Motion energy is the mean across subcarriers of the
     variance over a trailing `energy_window_samples` window, restarted at the alarm
@@ -89,8 +90,11 @@ the product of the front-end strides.
 
 ## Binary layout
 
-All integers are little-endian and all floats are IEEE 754 binary32. The firmware reads
-every field with byte copies, so the package needs no particular alignment in memory.
+All integers are little-endian and all floats are IEEE 754 binary32. Every section and
+every tensor starts at a multiple of 4 bytes, and the firmware places packages at 4-byte
+aligned addresses: the embedded default through an aligned `.incbin`, the `model`
+partition through a memory map. The parser rejects a misaligned buffer. It still reads
+fields with byte copies, so no access depends on the C compiler's aliasing rules.
 
 ```
 +--------------------+  offset 0
@@ -136,6 +140,7 @@ of 4.
 | 4 | `FILTER` | yes |
 | 5 | `NETWORK` | yes |
 | 6 | `POSTPROCESS` | yes |
+| 7 | `NETWORK_F32` | no |
 
 Each known type appears at most once. The firmware skips unknown types, so a newer
 exporter can add optional sections without breaking older firmware.
@@ -231,7 +236,7 @@ previous layer's `out_channels`):
 
 | Tensor | Type | Shape |
 |---|---|---|
-| `weight` | int8 | `[out][in][kernel]` (the PyTorch `Conv1d` layout) |
+| `weight` | int8 | `[out][kernel][in]`: PyTorch's `Conv1d` weight transposed, so each output is one contiguous dot product with the layer's last `kernel` inputs |
 | `bias` | int32 | `[out]`, in accumulator units |
 | `multiplier` | int32 | `[out]` |
 | `shift` | u8 | `[out]` |
@@ -258,6 +263,30 @@ Then the output layer:
 | `w_out` | int8 | `[H]` |
 | `w_out_scale` | f32 | scalar |
 | `out_bias` | f32 | scalar |
+
+### `NETWORK_F32` (7, optional)
+
+The same network in float32, with the normalization and BatchNorm folded in exactly as
+for `NETWORK`. The firmware's float engine runs it, for two purposes:
+- the host tests use it to check the signal path and the streaming without quantization
+  noise;
+- on the receiver, it measures what float inference costs on a chip without an FPU.
+
+Production packages leave it out. It adds about 4 bytes per weight; the exporter writes
+it with `--float-reference`.
+
+The section reuses `NETWORK`'s dimensions and holds only f32 arrays, in this order:
+
+| Tensor | Shape |
+|---|---|
+| For each front-end layer: `weight` | `[out][kernel][in]` |
+| For each front-end layer: `bias` | `[out]` |
+| `w_ih`, `b_ih` | `[3H][I]`, `[3H]` |
+| `w_hh`, `b_hh` | `[3H][H]`, `[3H]` |
+| `w_out`, `out_bias` | `[H]`, scalar |
+
+Float engine: `sigmoid(x) = 1 / (1 + e^−x)`, `tanh`, and PyTorch's GRU update
+`h = (1 − z) · n + z · h`.
 
 ### `POSTPROCESS` (6)
 
@@ -300,10 +329,11 @@ output.
 
 **Front-end layer.**
 ```
-acc[o] = bias[o] + Σᵢ Σⱼ weight[o][i][j] · in[i][t·stride + j]    # int32
+acc[o] = bias[o] + Σⱼ Σᵢ weight[o][j][i] · in[t·stride + j][i]    # int32
 out[o] = sat16(requant(acc[o], multiplier[o], shift[o]))
 ```
-With ReLU, `out[o] = max(0, out[o])`.
+With ReLU, `out[o] = max(0, out[o])`. The exporter checks every row's worst case,
+`|bias| + Σ|weight| · 32768`, so no accumulator can leave int32.
 
 The layer emits an output after its `n`-th input of the segment when `n ≥ kernel` and
 `(n − kernel) mod stride = 0`. The output uses the last `kernel` inputs in time order.
@@ -321,6 +351,7 @@ z  = sigmoid(gi_z + gh_z)                              # Q15
 n  = tanh(gi_n + ((r · gh_n) >> 15))                   # Q15, 64-bit product
 h  = clamp(n + ((z · (h − n)) >> 15), −32767, 32767)   # Q15
 ```
+`requant` saturates to int32, and the sums above are 64-bit, so no step can wrap around.
 
 **Activations.** A fixed 513-entry table:
 ```
@@ -358,7 +389,22 @@ A window votes for a fall when `logit ≥ threshold_logit`. Comparing logits avo
   - If the rounding gives `m = 2^31`, the exporter halves `m` and adds 1 to `e`.
   - Values of `M` outside (2^-32, 2^29] are rejected.
 - **Report.** The exporter compares the quantized logits with the float model on the
-  calibration windows and stores the error statistics in `METADATA`.
+  calibration windows and stores the error statistics in `METADATA`. With `--evaluate`, it
+  also stores the event-level recall and false alarms of both networks.
+- **Reference implementation.** `ml_pipeline/training/quantize.py` holds the folding, the
+  quantization, and a numpy version of this arithmetic. The tests check that numpy version
+  bit for bit against the C engine.
+
+### Exporter commands
+
+```powershell
+python -m ml_pipeline.training.export build <run> [--output PATH] [--model-id ID] [--float-reference] [--evaluate]
+python -m ml_pipeline.training.export inspect <package.wsm>
+```
+
+`<run>` is a run directory, a run id under `models/runs`, or a name under `models/registry`.
+The package goes to `<run>/model.wsm` unless `--output` is given. To change the model
+embedded in the firmware, write it to `firmware/main/model/default_model.wsm`.
 
 ## Validation rules
 

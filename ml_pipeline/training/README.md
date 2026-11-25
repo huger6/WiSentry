@@ -80,6 +80,32 @@ python -m ml_pipeline.training.registry list
 python -m ml_pipeline.training.registry promote <run_id> --name global_v1
 ```
 
+## Export to the receiver
+
+The receiver runs a quantized copy of a `cnn_gru` run, shipped as a model package
+([format](../../docs/model_package.md)):
+
+```powershell
+python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--output PATH]
+python -m ml_pipeline.training.export inspect models\runs\<run_id>\model.wsm
+```
+
+- **What `build` does:**
+  - folds the input normalization and the BatchNorm layers into the convolutions;
+  - checks the folded network against PyTorch;
+  - calibrates the int16 activation ranges on the run's training captures;
+  - quantizes the weights to int8;
+  - writes `<run>/model.wsm`.
+- **Report.** The package metadata records the logit error of the integer network
+  against the float one, and the share of windows where both take the same decision.
+  `--evaluate` adds recall and false alarms per hour for both networks, measured on every
+  capture with the final model.
+- **Bit-exact reference.** `quantize.py` holds a numpy copy of the firmware's integer
+  arithmetic. `tests/test_firmware_inference.py` checks it bit for bit against the C
+  engine in `firmware/main/inference/`. The same tests compare the C signal path,
+  networks, alarms and severity with this package's Python code.
+- **Not exportable:** baseline runs and `--normalization trailing_rms` runs.
+
 ## Outputs
 
 | Path | Content |

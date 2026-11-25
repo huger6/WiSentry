@@ -8,7 +8,7 @@ WiSentry is a research project: **fall detection from Wi-Fi CSI (Channel State I
 
 | Goal | Priority | Status |
 |---|---|---|
-| Fall detection from CSI | Primary | Capture, protocol, preprocessing and visualization are done. The training stack in `ml_pipeline/training/` (feature baseline, CnnGru, optional CnnTcn, event-level evaluation, model registry) is implemented, but no valid training data exists yet: `dataset/raw` was cleared after the beacon bug. On-device inference (`firmware/main/model/`) is an empty placeholder. |
+| Fall detection from CSI | Primary | Capture, protocol, preprocessing and visualization are done. The training stack in `ml_pipeline/training/` (feature baseline, CnnGru, optional CnnTcn, event-level evaluation, model registry) is implemented and has been trained on the current captures. The first `cnn_gru` run (2026-11-22) reaches 55 % event recall and about 150 false alarms per hour in cross-validation. The on-device engine is pure C in `firmware/main/inference/`: streaming signal path, int8/int16 CnnGru, alarms and severity. It reads model packages written by `training/export.py` (`docs/model_package.md`) and is parity-tested on the host against the training code. Integrating it into the receiver firmware is in progress on the `model-firmware` branch. |
 | Two-board test setup | Infrastructure | Done. A second ESP32-C5 (`firmware/emitter`) acts as a SoftAP that stands in for a real router/AP. |
 | Wake-on-motion | Secondary | Not implemented. The receiver currently pings and captures all the time at about 100 Hz. |
 | Power efficiency | Secondary | Not implemented. |
@@ -57,13 +57,17 @@ python -m pip install -r ml_pipeline\requirements-training.txt
 ```
 
 Some tests skip themselves:
-- The 5 C tests in `tests/test_protocol.py` compile `firmware/main/protocol_codec.c` and `session_fsm.c` into a shared library and call them with ctypes. They are skipped unless `clang`, `gcc` or `mingw32-gcc` is on PATH, or `WISENTRY_C_COMPILER` points to a compiler.
+- The C tests compile pure-C firmware modules into a shared library and call them with ctypes:
+  - the 5 in `tests/test_protocol.py` build `protocol_codec.c` and `session_fsm.c`;
+  - those in `tests/test_firmware_inference.py` build `firmware/main/inference/` together with `tests/c/inference_harness.c`.
+
+  `tests/c_build.py` picks the compiler: `WISENTRY_C_COMPILER`, then `clang`, `gcc` or `mingw32-gcc` on PATH, then MSVC found through vswhere (the Visual Studio Build Tools on this machine). The tests skip only when none of these exists.
 - `tests/test_training_models.py` needs `torch` and `tests/test_training_baseline.py` needs `sklearn`. Each skips when its package is missing.
 - `tests/conftest.py` provides synthetic in-memory datasets (`small_dataset`, `make_dataset`) for the training tests.
 
 ### Firmware
 
-**AI agents (Claude Code or any other) must not compile the firmware or run any ESP-IDF command** (`idf.py` in any form: build, flash, monitor, menuconfig, set-target, clean, fullclean, and so on). The user builds and flashes the firmware. After editing firmware code, stop and ask the user to build, flash and test it. Then work from the output or logs they report back. Running the Python test suite is still allowed, even though its C tests compile `protocol_codec.c` and `session_fsm.c` with a host compiler, because that does not touch ESP-IDF. The commands below are listed for reference only.
+**AI agents (Claude Code or any other) must not compile the firmware or run any ESP-IDF command** (`idf.py` in any form: build, flash, monitor, menuconfig, set-target, clean, fullclean, and so on). The user builds and flashes the firmware. After editing firmware code, stop and ask the user to build, flash and test it. Then work from the output or logs they report back. Running the Python test suite is still allowed, even though its C tests compile firmware sources (`protocol_codec.c`, `session_fsm.c`, `firmware/main/inference/`) with a host compiler, because that does not touch ESP-IDF. The commands below are listed for reference only.
 
 ESP-IDF v6.1 is installed at `C:\esp\v6.1\esp-idf`, as configured in `.vscode/settings.json`. The ESP-IDF environment must be active for `idf.py`.
 
@@ -97,6 +101,8 @@ python -m ml_pipeline.training.train --init-from <run_id> --freeze-front --rooms
 python -m ml_pipeline.training.evaluate replay <run_id> <raw capture.csv>     # probability/alarm plot
 python -m ml_pipeline.training.evaluate summary                               # docs/generated/training/summary.md
 python -m ml_pipeline.training.registry {list,promote <run_id> --name X}
+python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--output PATH]   # receiver model package
+python -m ml_pipeline.training.export inspect <package.wsm>
 ```
 
 Labels must come from `dataset/labels.md`, which defines discrete events (`fall_*`, `sit_abrupt`, ...) and continuous states (`empty_room`, `walking`, ...). During capture, the global hotkey (F9 by default) writes event markers to `<capture>.events.csv`. `map_buds.ahk` maps the play/pause button on earbuds to F9.

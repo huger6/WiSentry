@@ -45,6 +45,7 @@ esp_err_t traffic_generator_start(const esp_ip4_addr_t *target)
     config.timeout_ms = PING_TIMEOUT_MS;
     config.data_size = PING_PAYLOAD_SIZE;
     config.target_addr = address;
+    config.task_prio = PING_TASK_PRIORITY;     // Above the detector: a late ping is a CSI gap.
     esp_ping_callbacks_t callbacks = {
         .cb_args = NULL,
         .on_ping_success = ping_succeeded,

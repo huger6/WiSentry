@@ -19,12 +19,22 @@ static inline float load_f32(const uint8_t *base, size_t index)
     return value;
 }
 
+// Unrolled by four with independent sums: fewer branches and no chain of dependent adds.
+// Integer addition is exact, so the result is identical to the simple loop (the exporter
+// bounds every row's worst case below 2^31, which also bounds each partial sum).
 static inline int32_t dot_i8_i16(const int8_t *w, const int16_t *x, uint32_t n)
 {
-    int32_t acc = 0;                       // The exporter bounds every row below 2^31.
-    for (uint32_t i = 0; i < n; ++i)
-        acc += (int32_t)w[i] * x[i];
-    return acc;
+    int32_t a0 = 0, a1 = 0, a2 = 0, a3 = 0; // Partial sums.
+    uint32_t i = 0;                        // Next element.
+    for (; i + 4u <= n; i += 4u) {
+        a0 += (int32_t)w[i] * x[i];
+        a1 += (int32_t)w[i + 1u] * x[i + 1u];
+        a2 += (int32_t)w[i + 2u] * x[i + 2u];
+        a3 += (int32_t)w[i + 3u] * x[i + 3u];
+    }
+    for (; i < n; ++i)
+        a0 += (int32_t)w[i] * x[i];
+    return (a0 + a1) + (a2 + a3);
 }
 
 static inline float dot_f32(const uint8_t *w, const float *x, uint32_t n)

@@ -20,18 +20,47 @@ W (…) inference: ALARM t_us=… p=830/1000
 W (…) inference: SEVERITY alarm_t_us=… severity=recovered samples=2000
 ```
 
-The figures above are placeholders. No board measurement exists yet. Still to measure on
-the FireBeetle 2 ESP32-C5 at 240 MHz:
+The figures in the example lines are placeholders. `busy` is the share of wall time spent
+processing frames. The float benchmark only runs when the package carries float reference
+weights (`--float-reference`).
 
-| Measurement | Field | What is expected |
-|---|---|---|
-| Detector CPU load | `busy` | Signal path about 10 %, plus the integer GRU (estimated 5–10 %) |
-| Integer window cost | `window` (live), `bench window … int=` (min/avg/max) | Must stay well below the 240 ms hop |
-| Float window cost | `bench window … float=` (min/avg/max) | Estimated 260–520 M cycles/s of work, so it should not fit in real time; this measures by how much |
-| Free heap with the detector running | `heap`, `min` | Detector arena of 29.6 KB for the current model (integer engine); the float benchmark briefly adds about 17 KB at boot |
-| Frames lost before the detector | `dropped` (telemetry to detector queue), `capture_lost` (capture pool or slot queue full) | 0 |
-| CSI frames with another length than the package | `rejected` | 0 with the emitter on 5 GHz HT20 |
+### First board measurement (2026-11-25)
 
-`busy` is the share of wall time spent processing frames; the detector task runs below
-telemetry and above idle. The float benchmark needs a package exported with
-`--float-reference`; the default package embedded for this checkpoint includes it.
+Board and setup:
+- FireBeetle 2 ESP32-C5 at 240 MHz.
+- Model `20261122_191737_cnn_gru_capture_6957fa`, exported with float reference weights.
+- A 3-minute collector session (`dataset/raw/random/test235_…`).
+- Firmware as of the first integration, with the dot product not yet unrolled.
+
+| Measurement | Field | Measured | Note |
+|---|---|---|---|
+| Integer window (GRU over 100 steps) | `bench … int=` | 47.6 ms min, 47.9 ms mean | About 10 cycles per multiply-accumulate; the estimate was 4–6 |
+| Float window | `bench … float=` | 810 ms min, 815 ms mean | 17× the integer window, 3.4× the 240 ms hop |
+| Front end per sample | `sample int=` / `float=` | 214 µs / 2078 µs | |
+| Signal path plus front end per frame | `busy` with almost no windows | about 1.4 ms (15 % CPU) | Float math emulated in software: amplitudes, Hampel, band-pass, energy |
+| Free heap | `heap`, `min` | 115 KB, minimum 93 KB | Detector arena 29.6 KB |
+| Frames lost before the detector | `dropped`, `capture_lost` | 0, 0 | |
+| CSI frames of another length | `rejected` | 0 | |
+
+**Float inference cannot run in real time.** The windows alone would need 3.4× the CPU,
+and the float front end (2.08 ms × 100 frames/s) another 2×. The integer engine needs
+about 20 % of the CPU for windows every 240 ms, plus the signal path.
+
+**Bug found in this run: the ping task was starved.**
+- *Symptom.* `breaks` grew by one every ~5.2 s, and only ~2 windows ran every 10 s instead
+  of ~41.
+- *Evidence.* The capture itself had a 52 ms timestamp gap every 5.19 s, with no sequence
+  gaps, which means pings were never sent rather than frames lost.
+- *Cause.* ESP-IDF's ping task runs at priority 2, below the detector (3). A ~48 ms GRU
+  window delayed the next pings, and the resulting CSI gap exceeded the 50 ms segment
+  threshold.
+- *Loop.* Every break restarted the detector's 5.1 s warm-up, and the first window of the
+  next segment caused the next gap.
+- *Fix.* The ping task now runs at `CONFIG_PING_TASK_PRIORITY` (default 6). A build-time
+  check keeps it above the detector.
+- *Impact on data.* Captures recorded with the unfixed firmware carry these gaps and should
+  not be used for training.
+
+Still to measure after the fix:
+- the steady-state `busy` with a window every 240 ms;
+- the integer window with the unrolled dot product.

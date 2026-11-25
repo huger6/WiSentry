@@ -109,6 +109,17 @@ config PING_PAYLOAD_SIZE
     range 1 64
     default 16
 
+config PING_TASK_PRIORITY
+    int "Ping task priority"
+    range 1 17
+    default 6
+    help
+        The echo replies are the CSI source, so a ping delayed by any busier task shows
+        up as a gap in the CSI stream. ESP-IDF's default is 2, below the fall detector
+        (WISENTRY_INFERENCE_TASK_PRIORITY, 3), whose ~50 ms GRU windows then delayed
+        pings past the 50 ms segment gap. Keep this above the detector and telemetry
+        and below lwIP (18).
+
 config CSI_POOL_SLOTS
     int "Static CSI payload pool slots"
     range 4 50

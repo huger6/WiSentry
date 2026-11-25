@@ -61,6 +61,30 @@ about 20 % of the CPU for windows every 240 ms, plus the signal path.
 - *Impact on data.* Captures recorded with the unfixed firmware carry these gaps and should
   not be used for training.
 
-Still to measure after the fix:
-- the steady-state `busy` with a window every 240 ms;
-- the integer window with the unrolled dot product.
+### Second board measurement, after the fix (2026-11-25)
+
+Setup: integer-only package, unrolled dot product, `PING_TASK_PRIORITY` 6, and a 3-minute
+collector session (`dataset/raw/random/test237_…`).
+
+| Measurement | Measured |
+|---|---|
+| CSI stream | One continuous 180 s segment; no timestamp jumps; largest interval 37 ms; 100.0 pings/s |
+| Segment breaks in the detector | 0 |
+| Windows | 41–42 every 10 s (one every 0.24 s, as designed) |
+| Detector CPU load (`busy`) | 41–45 % |
+| Integer window | Boot benchmark 49.4 ms min; live 61–63 ms, including preemption by telemetry and Wi-Fi |
+| Front end per sample | 166 µs (214 µs before unrolling) |
+| Free heap | 115 KB, minimum 103 KB |
+| Frames lost or rejected | 0 |
+
+- **Unrolling.** The four-way unrolled dot product made the front end 22 % faster, but did
+  not speed up the GRU (47.6 → 49.4 ms). The GRU's cost is therefore probably not loop
+  overhead. Candidates to try next:
+  - reading the int8 weights from flash through the cache (the package is in flash);
+  - running the code itself from flash.
+- **CPU budget.** About 26 % goes to the GRU windows and about 15 % to the signal path and
+  front end.
+- **False alarms.** The session had random activity and no falls, and raised 11 alarms in
+  3 minutes (about 220 per hour), with window probabilities from 0.056 to 0.42 against a
+  0.043 threshold. This matches the model's cross-validated false-alarm rate (about 150
+  per hour); the firmware is not the cause. Every severity verdict was `recovered`.

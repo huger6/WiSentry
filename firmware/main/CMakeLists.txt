@@ -22,6 +22,12 @@ if(EXISTS "${WISENTRY_DEFAULT_MODEL}")
     list(APPEND model_sources "${default_model_asm}")
 endif()
 
+# USB collector protocol (dataset recording); left out of production builds.
+set(collector_sources)
+if(CONFIG_WISENTRY_USB_COLLECTOR)
+    list(APPEND collector_sources "tasks/telemetry.c" "host_session.c")
+endif()
+
 idf_component_register(
     SRCS
         "main.c"
@@ -29,10 +35,9 @@ idf_component_register(
         "traffic_generator.c"
         "diagnostics.c"
         "tasks/csi_capture.c"
-        "tasks/telemetry.c"
         "protocol_codec.c"
         "session_fsm.c"
-        "host_session.c"
+        ${collector_sources}
         "model_store.c"
         "inference_task.c"
         ${inference_sources}

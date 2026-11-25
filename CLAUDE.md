@@ -111,7 +111,7 @@ Labels must come from `dataset/labels.md`, which defines discrete events (`fall_
 
 ### Receiver firmware (`firmware/main`)
 
-`app_main` creates a queue of **pool slot indices**, not packets, and then starts the services in order: fall detector (model load) → telemetry (USB) → Wi-Fi → CSI capture → traffic generator. When a model is loaded, CSI capture stays on outside USB sessions, so the detector always gets frames.
+`app_main` creates a queue of **pool slot indices**, not packets, and then starts the services in order: fall detector (model load) → telemetry (USB) → Wi-Fi → CSI capture → traffic generator. When a model is loaded, CSI capture stays on outside USB sessions, so the detector always gets frames. With `CONFIG_WISENTRY_USB_COLLECTOR` off (production build), `telemetry.c` and `host_session.c` are not compiled: the detector task drains the slot queue itself and logs go to the plain console. That build cannot record datasets.
 
 - **`tasks/csi_capture.c`**: the Wi-Fi CSI callback, which runs about 100 times per second in driver context and must stay cheap: no logging, no locks, no copies through the queue. It applies its steps in this order:
   1. emitter BSSID filter
@@ -135,7 +135,7 @@ Labels must come from `dataset/labels.md`, which defines discrete events (`fall_
   - It is compiled with `-O2` even in debug builds.
 - **`inference_task.c`**: the ESP glue for the detector.
   - It loads the model through `model_store.c`, allocates the arena once and runs the detector in its own task (priority 3, below telemetry).
-  - Telemetry copies every CSI frame to it with `inference_feed`.
+  - In collector builds, telemetry copies every CSI frame to it with `inference_feed`. In production builds, it reads the pool slots in place.
   - At boot it times the integer and float engines. It logs ALARM/SEVERITY lines, plus statistics every 10 s; these reach the host only as LOG frames during a collector session.
 - **`model_store.c`**: picks the uploaded package in the `model` partition (NVS flag `wisentry/model_up`) or the default package. The default comes from `main/model/default_model.wsm`, embedded 4-byte aligned by the generated `default_model.S`. Every package is checked against its SHA-256 trailer (PSA) and then parsed.
 

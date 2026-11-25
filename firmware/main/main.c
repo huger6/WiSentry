@@ -25,7 +25,8 @@ static void initialize_nvs(void)
     ESP_ERROR_CHECK(err);
 }
 
-// Start the receiver services in dependency order: transport, detector, Wi-Fi, and CSI.
+// Start the receiver services in dependency order: detector, transport (collector builds),
+// Wi-Fi, and CSI.
 void app_main(void)
 {
     esp_log_level_set("*", ESP_LOG_WARN);
@@ -38,16 +39,24 @@ void app_main(void)
         ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
     }
 
+#if CONFIG_WISENTRY_USB_COLLECTOR
     // Before telemetry redirects logging into USB frames, so the model check prints as
     // plain text at boot (visible with `idf.py monitor`). Detection stays off without a model.
-    ESP_ERROR_CHECK(inference_start());
+    ESP_ERROR_CHECK(inference_start(NULL));        // Frames arrive through telemetry.
     ESP_ERROR_CHECK(telemetry_start(csi_queue, diagnostics_format_stats));
+#else
+    // Production: no USB protocol. The detector drains the capture queue itself.
+    ESP_ERROR_CHECK(inference_start(csi_queue));
+    if (!inference_enabled())
+        ESP_LOGE(TAG, "No usable model package and no USB collector: CSI capture stays off");
+#endif
     ESP_ERROR_CHECK(wifi_connection_start(WIFI_CONNECT_TIMEOUT_MS));
 
     uint8_t bssid[6];                              // Connected access-point BSSID.
     esp_ip4_addr_t gateway;
     ESP_ERROR_CHECK(wifi_connection_get_bssid(bssid));
     ESP_ERROR_CHECK(wifi_connection_get_gateway(&gateway));
+#if CONFIG_WISENTRY_USB_COLLECTOR
     ESP_ERROR_CHECK(csi_capture_start(csi_queue, bssid));
     ESP_ERROR_CHECK(traffic_generator_start(&gateway));
     if (inference_enabled())
@@ -57,6 +66,14 @@ void app_main(void)
         csi_capture_resume();
     }
     telemetry_set_ready(true);
+#else
+    if (inference_enabled())
+    {
+        ESP_ERROR_CHECK(csi_capture_start(csi_queue, bssid));
+        ESP_ERROR_CHECK(traffic_generator_start(&gateway));
+        csi_capture_resume();                      // No sessions: capture runs from now on.
+    }
+#endif
 
     // FreeRTOS tasks and the Wi-Fi driver keep the application running.
     vTaskDelete(NULL);

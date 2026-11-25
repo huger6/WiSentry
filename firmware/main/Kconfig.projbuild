@@ -2,6 +2,17 @@
 # the firmware as CONFIG_* values.
 menu "CSI capture configuration"
 
+config WISENTRY_USB_COLLECTOR
+    bool "USB collector protocol (dataset recording)" if WISENTRY_INFERENCE_ENABLE
+    default y
+    help
+        Stream CSI, STAT and LOG frames to serial_collector.py over USB Serial/JTAG
+        during host sessions (docs/protocol.md). Disable it for a production receiver:
+        the telemetry and host-session tasks and their buffers are left out, CSI goes
+        straight from capture to the fall detector, and logs go to the plain console.
+        Only the fall detector can then consume CSI, so this option can only be
+        disabled while WISENTRY_INFERENCE_ENABLE is on.
+
 config CSI_SESSION_HEARTBEAT_TIMEOUT_MS
     int "Default host heartbeat timeout (ms)"
     range 1000 60000

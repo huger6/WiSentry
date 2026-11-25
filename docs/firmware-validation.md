@@ -14,7 +14,7 @@ alarm and per severity verdict. These are USB LOG frames, so they only reach the
 during a collector session, and the collector writes them to the capture's `.log` file:
 
 ```
-W (…) inference: stats frames=1000 busy=7.9% push_max=31000us window=24100us | total windows=410 gated=0 alarms=0 breaks=1 rejected=0 dropped=0 oversize=0 | heap=… min=…
+W (…) inference: stats frames=1000 busy=7.9% push_max=31000us window=24100us | total windows=410 gated=0 alarms=0 breaks=1 rejected=0 dropped=0 oversize=0 capture_lost=0 | heap=… min=…
 W (…) inference: model 20261122_191737_cnn_gru_capture_6957fa src=default hash=f2a1748d60381a25 arena=… | bench window min/avg/max int=…/…/…us float=…/…/…us | sample int=…us float=…us
 W (…) inference: ALARM t_us=… p=830/1000
 W (…) inference: SEVERITY alarm_t_us=… severity=recovered samples=2000
@@ -29,7 +29,7 @@ the FireBeetle 2 ESP32-C5 at 240 MHz:
 | Integer window cost | `window` (live), `bench window … int=` (min/avg/max) | Must stay well below the 240 ms hop |
 | Float window cost | `bench window … float=` (min/avg/max) | Estimated 260–520 M cycles/s of work, so it should not fit in real time; this measures by how much |
 | Free heap with the detector running | `heap`, `min` | Detector arena of 29.6 KB for the current model (integer engine); the float benchmark briefly adds about 17 KB at boot |
-| Frames lost between telemetry and detector | `dropped` | 0 |
+| Frames lost before the detector | `dropped` (telemetry to detector queue), `capture_lost` (capture pool or slot queue full) | 0 |
 | CSI frames with another length than the package | `rejected` | 0 with the emitter on 5 GHz HT20 |
 
 `busy` is the share of wall time spent processing frames; the detector task runs below

@@ -67,6 +67,14 @@ The receiver runs the fall detector itself (`main/inference/`, pure C), on every
   lists the log lines and the measurements still pending.
 - **Configuration.** Options are under **WiSentry fall detection** in menuconfig. Turning
   `WISENTRY_INFERENCE_ENABLE` off restores the capture-only behaviour.
+- **Production build.** Turn `WISENTRY_USB_COLLECTOR` off (under **CSI capture
+  configuration**) for a receiver that only detects:
+  - the USB protocol, the telemetry and host-session tasks and their buffers are left out;
+  - the detector drains the capture queue itself, without copying frames;
+  - logs go to the plain console.
+
+  The option can only be turned off while `WISENTRY_INFERENCE_ENABLE` is on. Such a build
+  cannot record datasets: `serial_collector.py` gets no answer to START.
 - **Changing the default model:**
 
   ```powershell

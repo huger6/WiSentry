@@ -12,6 +12,7 @@ idf_component_register(
     SRCS
         "wifi_connection.c"
         "traffic_generator.c"
+        "ping_tracker.c"
         "diagnostics.c"
         "tasks/csi_capture.c"
         "protocol_codec.c"

@@ -154,6 +154,9 @@ One ESP-IDF project per firmware; the code the receivers share is in components.
 - **`session_fsm.c`**: a **pure** IDLE/RUNNING transition function with no hidden state, so it can be unit-tested from Python. CSI, STAT and LOG are only emitted while RUNNING. A heartbeat timeout or Wi-Fi loss returns the device to IDLE.
 - **`protocol_codec.c`**: a pure-C frame codec and stream decoder (CRC-32, bounded resync), also tested from Python.
 - **`traffic_generator.c`**: pings the gateway (the emitter) every `PING_INTERVAL_MS`. The replies are the CSI source.
+  - It never waits for a reply. ESP-IDF's `esp_ping`, used until 2026-11-26, waited up to `PING_TIMEOUT_MS` for each one, so under Wi-Fi contention it stopped sending. In test339 it sent only ~60 requests/s, although ~93 % of them were answered.
+  - A pacing task (`PING_TASK_PRIORITY`, `xTaskDelayUntil`) hands one tick per interval to the lwIP thread. The tick sends with the raw API, and a raw receive callback counts each reply as it arrives.
+  - `ping_tracker.c` is the pure-C bookkeeping, host-tested in `tests/test_ping_tracker.py`. A reply within `PING_TIMEOUT_MS` is `ping_ok`; an unanswered or unsent request is `ping_timeout`.
 - **`diagnostics.c`**: assembles the 14 STAT counters. It also holds optional frame histograms (`CONFIG_CSI_FRAME_DIAGNOSTICS`), which are compiled out by default.
 - **`fall_inference/`** (component): the pure-C fall detector, with no ESP-IDF headers so the host tests can compile it.
   - It covers the package parser, the streaming signal path, the int8/int16 CnnGru (plus a float reference engine), and the alarms and severity.
@@ -231,7 +234,7 @@ Read `docs/protocol.md` for the session semantics: START idempotency, which comm
 ### Health checks when reading captures
 
 - `rx` counts every driver callback before any filter, so `rx - ping_ok` stays around 0.9/s because of beacons.
-- The post-filter check is `queued - ping_ok`, which should be close to 0.
+- The post-filter check is `queued - ping_ok`, which should be close to 0. Under contention it can grow: a reply later than `PING_TIMEOUT_MS` still gives CSI but is not `ping_ok`.
 - `tx_drops` combines dropped CSI, STAT and LOG frames.
 - `docs/firmware-validation.md` lists the hardware measurements that are still pending: USB TX mode comparison, pool sizing and clock selection.
 

@@ -87,11 +87,21 @@ config PING_INTERVAL_MS
     int "SoftAP ping interval (ms)"
     range 1 60000
     default 10
+    help
+        One ICMP echo request to the gateway every interval, whether or not earlier
+        requests were answered. The echo replies are the CSI source, so this sets the
+        CSI rate (100 Hz by default). Rounded to FreeRTOS ticks (10 ms at 100 Hz).
 
 config PING_TIMEOUT_MS
     int "SoftAP ping timeout (ms)"
     range 1 60000
     default 30
+    help
+        A request still unanswered after this time counts as ping_timeout in STAT, and
+        a later reply to it no longer counts as ping_ok (its CSI is still captured).
+        Checked once per interval. It never delays the next request: unlike ESP-IDF's
+        esp_ping, which waited for each reply and stopped sending under Wi-Fi
+        contention (docs/firmware-validation.md).
 
 config PING_PAYLOAD_SIZE
     int "Ping payload size (bytes)"
@@ -103,11 +113,12 @@ config PING_TASK_PRIORITY
     range 1 17
     default 6
     help
-        The echo replies are the CSI source, so a ping delayed by any busier task shows
-        up as a gap in the CSI stream. ESP-IDF's default is 2, below the fall detector
-        (WISENTRY_INFERENCE_TASK_PRIORITY, 3), whose ~50 ms GRU windows then delayed
-        pings past the 50 ms segment gap. Keep this above the detector and telemetry
-        and below lwIP (18).
+        Priority of the task that wakes every PING_INTERVAL_MS and hands the next
+        request to the lwIP thread. A late wake-up skips that request, which shows up
+        as a gap in the CSI stream. ESP-IDF's ping default was 2, below the fall
+        detector (WISENTRY_INFERENCE_TASK_PRIORITY, 3), whose ~50 ms GRU windows then
+        delayed pings past the 50 ms segment gap. Keep this above the detector and
+        telemetry and below lwIP (18).
 
 config CSI_POOL_SLOTS
     int "Static CSI payload pool slots"

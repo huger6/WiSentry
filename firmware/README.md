@@ -89,7 +89,9 @@ options are defined in `components/csi_receiver/Kconfig.projbuild` and mapped to
 
 - **Emitter credentials.** `WIFI_SSID` and `WIFI_PASSWORD` must match the emitter. The
   detector uses them only until it is provisioned.
-- **Pings.** `PING_INTERVAL_MS` (10 ms by default) sets the CSI rate.
+- **Pings.** `PING_INTERVAL_MS` (10 ms by default) sets the CSI rate. A request goes out
+  every interval whether or not the earlier ones were answered. `PING_TIMEOUT_MS` (30 ms)
+  only decides when an unanswered request counts as `ping_timeout` in STAT.
 - **Pool.** `CONFIG_CSI_POOL_SLOTS` sizes the static pool. Tune it with the STAT free-heap
   and pool-exhaustion counters.
 - **USB transmit.** `CONFIG_TELEMETRY_INTERRUPT_TX` selects the buffered interrupt-driven

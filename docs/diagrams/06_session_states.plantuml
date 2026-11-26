@@ -1,5 +1,5 @@
 @startuml 06_session_states
-' Receiver session state machine (firmware/main/session_fsm.c).
+' Receiver session state machine (firmware/components/csi_receiver/session_fsm.c).
 ' Self-transitions are listed inside each state to keep the diagram readable.
 !pragma layout smetana
 title Receiver firmware - session states (session_fsm.c)

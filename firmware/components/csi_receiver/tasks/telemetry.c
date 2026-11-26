@@ -19,7 +19,6 @@
 #include "traffic_generator.h"
 #include "esp_app_desc.h"
 #include "session_fsm.h"
-#include "inference_task.h"
 
 struct telemetry_context
 {
@@ -41,6 +40,7 @@ static uint8_t s_session_config_len;
 static uint8_t s_pending_reason;
 static uint32_t s_ack_send_fail;
 static volatile bool s_capture_always_on; // On-device detection needs CSI without a USB session.
+static telemetry_frame_observer_t s_frame_observer; // Detector feed; NULL in the collector.
 
 #define STATUS_REASON_NONE PROTOCOL_REASON_NONE
 #define STATUS_REASON_HOST_STOP PROTOCOL_REASON_HOST_STOP
@@ -53,6 +53,7 @@ static volatile bool s_capture_always_on; // On-device detection needs CSI witho
 
 void telemetry_set_ready(bool ready) { s_session_ready = ready; }
 void telemetry_set_capture_always_on(bool always_on) { s_capture_always_on = always_on; }
+void telemetry_set_frame_observer(telemetry_frame_observer_t observer) { s_frame_observer = observer; }
 void telemetry_set_session_running(bool running) { s_session_running = running; }
 void telemetry_reset_tx_drops(void) { s_tx_drops = 0; }
 
@@ -146,10 +147,14 @@ static void send_status(uint8_t reason)
 
 static void send_start_ack(uint32_t session_id, uint8_t status, uint8_t config_len)
 {
-    const esp_app_desc_t *description = esp_app_get_description();
-    const char *firmware_id = description ? description->version : "unknown";
-    size_t max_len = description ? sizeof(description->version) : sizeof("unkown");
-    size_t firmware_len = strnlen(firmware_id, max_len);
+    // "<project>/<version>", e.g. "wisentry_collector/7551e61-dirty": the collector records
+    // which firmware project produced a capture, not only its commit.
+    const esp_app_desc_t *description = esp_app_get_description(); // Application image description.
+    char firmware_id[80];                         // Both fields are char[32]: at most 63 characters.
+    int written = description                     // Characters formatted (negative on error).
+        ? snprintf(firmware_id, sizeof(firmware_id), "%s/%s", description->project_name, description->version)
+        : snprintf(firmware_id, sizeof(firmware_id), "unknown");
+    size_t firmware_len = written < 0 ? 0 : strnlen(firmware_id, 64); // The wire field holds 64 bytes.
     uint8_t payload[16 + 64];
     put_u32(payload, session_id);
     payload[4] = status;
@@ -321,7 +326,8 @@ static void telemetry_task(void *arg)
         if (xQueueReceive(ctx->queue, &slot, wait) == pdTRUE)
         {
             const csi_packet_t *p = csi_capture_packet(slot); // Packet referenced by the slot.
-            inference_feed(p);                                // Copies the frame; never blocks.
+            if (s_frame_observer)
+                s_frame_observer(p);                          // Copies the frame; never blocks.
             if (s_session_running && p && p->len <= CSI_SLOT_PAYLOAD_MAX)
             {
                 payload[0] = (uint8_t)p->sequence;

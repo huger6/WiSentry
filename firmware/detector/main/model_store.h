@@ -8,7 +8,7 @@
 #include <stdbool.h>
 #include "esp_err.h"
 #include "esp_partition.h"
-#include "inference/model_package.h"
+#include "model_package.h"
 
 typedef enum {
     MODEL_SOURCE_NONE = 0,

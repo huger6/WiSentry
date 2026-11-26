@@ -3,6 +3,7 @@
 #include "esp_err.h"
 #include "freertos/queue.h"
 #include "protocol_codec.h"
+#include "tasks/csi_packet.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -18,6 +19,11 @@ esp_err_t telemetry_start(QueueHandle_t csi_queue,
 void telemetry_set_ready(bool ready);
 // Keep CSI capture enabled outside USB sessions (on-device detection).
 void telemetry_set_capture_always_on(bool always_on);
+// Called by the telemetry task with every captured frame, in or out of a USB session,
+// before the frame is streamed. It must copy what it needs and return at once (the
+// detector's inference_feed). Set it before telemetry_start; the collector leaves it unset.
+typedef void (*telemetry_frame_observer_t)(const csi_packet_t *packet);
+void telemetry_set_frame_observer(telemetry_frame_observer_t observer);
 void telemetry_set_session_running(bool running);
 bool telemetry_send_control(uint8_t type, const uint8_t *payload, uint16_t length);
 void telemetry_reset_tx_drops(void);

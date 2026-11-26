@@ -13,10 +13,14 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
-#include "inference/fall_detector.h"
+#include "fall_detector.h"
 #include "model_store.h"
 #include "tasks/csi_capture.h"
 #include "uplink.h"
+
+// Pings delayed by the detector's GRU windows become CSI gaps (see PING_TASK_PRIORITY help).
+_Static_assert(CONFIG_PING_TASK_PRIORITY > CONFIG_WISENTRY_INFERENCE_TASK_PRIORITY,
+               "PING_TASK_PRIORITY must be above WISENTRY_INFERENCE_TASK_PRIORITY");
 
 static const char *TAG = "inference";         // ESP-IDF log tag for this module.
 

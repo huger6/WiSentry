@@ -1,8 +1,8 @@
 """Model package format (``.wsm``): constants, writer and reader.
 
 The layout is documented in docs/model_package.md. The firmware parser is
-firmware/main/inference/model_package.c and its constants live in
-firmware/main/inference/wsm_format.h; tests/test_firmware_inference.py checks that the
+firmware/components/fall_inference/model_package.c and its constants live in
+firmware/components/fall_inference/wsm_format.h; tests/test_firmware_inference.py checks that the
 constants below match that header.
 """
 from __future__ import annotations

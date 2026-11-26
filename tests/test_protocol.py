@@ -21,7 +21,7 @@ def _c_library(name, source, exports):
     """Build a pure-C firmware module with clang, gcc or MSVC (tests/c_build.py), or skip."""
     if not c_build.available():
         pytest.skip(c_build.SKIP_REASON)
-    return ctypes.CDLL(str(c_build.build_library(name, (source,), exports, ('firmware/main',))))
+    return ctypes.CDLL(str(c_build.build_library(name, (source,), exports, ('firmware/components/csi_receiver',))))
 
 
 @pytest.mark.parametrize('vector', VECTORS, ids=lambda v: v['name'])
@@ -48,7 +48,7 @@ def test_decoder_resynchronizes_after_corruption():
 def test_v2_frame_types_roundtrip_fragmented_and_spec_matches_header():
     spec = json.loads((ROOT / 'protocol_spec.json').read_text())
     assert {name: int(value) for name, value in spec['types'].items()} == TYPE_IDS
-    header = (ROOT / 'firmware/main/protocol_codec.h').read_text()
+    header = (ROOT / 'firmware/components/csi_receiver/protocol_codec.h').read_text()
     for name, value in TYPE_IDS.items():
         assert f'PROTOCOL_{name} = {value}' in header
     assert spec['version'] == 2 and len(TYPES) == 8
@@ -69,7 +69,7 @@ def test_v2_frame_types_roundtrip_fragmented_and_spec_matches_header():
                           ('status_reason', 'PROTOCOL_REASON_')]:
         for name, value in spec[group].items():
             assert f'{prefix}{name} = {value}' in header
-    kconfig = (ROOT / 'firmware/main/Kconfig.projbuild').read_text()
+    kconfig = (ROOT / 'firmware/components/csi_receiver/Kconfig.projbuild').read_text()
     assert f'default {spec["default_heartbeat_timeout_ms"]}' in kconfig
     assert f'default {spec["min_heartbeat_timeout_ms"]}' in kconfig
     assert f'default {spec["max_config"]}' in kconfig
@@ -94,7 +94,7 @@ def test_decoder_distinguishes_crc_valid_legacy_version_from_corruption():
 
 
 def test_c_session_fsm_transitions_are_pure_and_cover_events():
-    fsm = _c_library('fsm', 'firmware/main/session_fsm.c', ('session_fsm_transition',))
+    fsm = _c_library('fsm', 'firmware/components/csi_receiver/session_fsm.c', ('session_fsm_transition',))
     class Transition(ctypes.Structure):
         _fields_ = [('state', ctypes.c_int), ('actions', ctypes.c_uint)]
     fsm.session_fsm_transition.argtypes = [ctypes.c_int, ctypes.c_int]
@@ -118,7 +118,7 @@ def test_c_session_fsm_transitions_are_pure_and_cover_events():
 
 
 def test_simulated_watchdog_renews_only_for_accepted_session_commands():
-    fsm = _c_library('fsm', 'firmware/main/session_fsm.c', ('session_fsm_transition',))
+    fsm = _c_library('fsm', 'firmware/components/csi_receiver/session_fsm.c', ('session_fsm_transition',))
     class Transition(ctypes.Structure):
         _fields_ = [('state', ctypes.c_int), ('actions', ctypes.c_uint)]
     fsm.session_fsm_transition.argtypes = [ctypes.c_int, ctypes.c_int]
@@ -150,7 +150,7 @@ def test_simulated_watchdog_renews_only_for_accepted_session_commands():
 
 
 def test_pure_c_codec_matches_shared_golden_vectors():
-    codec = _c_library('codec', 'firmware/main/protocol_codec.c', CODEC_EXPORTS)
+    codec = _c_library('codec', 'firmware/components/csi_receiver/protocol_codec.c', CODEC_EXPORTS)
     codec.protocol_encode.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint16,
                                        ctypes.c_void_p, ctypes.c_size_t]
     codec.protocol_encode.restype = ctypes.c_size_t
@@ -165,7 +165,7 @@ def test_pure_c_codec_matches_shared_golden_vectors():
 
 
 def test_pure_c_stream_decoder_is_incremental_bounded_and_reports_version_errors():
-    codec = _c_library('codec', 'firmware/main/protocol_codec.c', CODEC_EXPORTS)
+    codec = _c_library('codec', 'firmware/components/csi_receiver/protocol_codec.c', CODEC_EXPORTS)
     class Decoder(ctypes.Structure):
         _fields_ = [('bytes', ctypes.c_uint8 * 1034), ('used', ctypes.c_size_t),
                     ('crc_errors', ctypes.c_uint32), ('version_errors', ctypes.c_uint32)]
@@ -202,7 +202,7 @@ def test_pure_c_stream_decoder_is_incremental_bounded_and_reports_version_errors
 
 
 def test_c_status_codec_roundtrips_session_and_dropped_command_fields():
-    codec = _c_library('codec', 'firmware/main/protocol_codec.c', CODEC_EXPORTS)
+    codec = _c_library('codec', 'firmware/components/csi_receiver/protocol_codec.c', CODEC_EXPORTS)
     class Status(ctypes.Structure):
         _fields_ = [('state', ctypes.c_uint8), ('wifi_connected', ctypes.c_uint8),
                     ('uptime_us', ctypes.c_uint64), ('reason', ctypes.c_uint8),

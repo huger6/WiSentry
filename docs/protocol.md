@@ -41,7 +41,9 @@ RSSI `i8`, data length `u16`, then signed I/Q bytes. STAT is the existing 14
 
 START status values: OK=0, NOT_READY=1 (Wi-Fi disconnected), BUSY=2,
 BAD_CONFIG=3. A successful START_ACK timestamp marks the session's device time
-baseline. Firmware ID uses the ESP-IDF app descriptor version. Duplicate START
+baseline. Firmware ID is `<project>/<version>` from the ESP-IDF app descriptor,
+for example `wisentry_collector/7551e61-dirty` (at most 64 bytes); builds from
+before 2026-11-26 send only the version. Duplicate START
 with the same session ID, timeout and config is idempotent; reusing that ID with
 changed parameters returns BAD_CONFIG. A START with a new session ID while
 RUNNING stops and resets the old session, then starts a new session; repeated

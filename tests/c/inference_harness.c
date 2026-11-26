@@ -1,5 +1,5 @@
 // ctypes entry points for tests/test_firmware_inference.py. They drive the pure-C inference
-// modules of firmware/main/inference with whole recordings, so one call replaces thousands
+// modules of firmware/components/fall_inference with whole recordings, so one call replaces thousands
 // of per-frame ctypes calls. Test-only: this file is never part of the firmware.
 
 #include <math.h>

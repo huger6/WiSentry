@@ -1,9 +1,12 @@
 # Defaults for the USB Serial/JTAG transport and the static CSI buffer pool.
 # Values in sdkconfig take precedence after menuconfig has been run.
-# FireBeetle 2 ESP32-C5 (DFR1222): 4 MB flash, custom partition table with model slots.
+# FireBeetle 2 ESP32-C5 (DFR1222): 4 MB flash. The collector keeps the default
+# single-app partition table: it has no model partition.
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
-CONFIG_PARTITION_TABLE_CUSTOM=y
-CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+# The receivers need Wi-Fi CSI, which ESP-IDF leaves off by default. Keep these here:
+# `idf.py set-target` and a deleted sdkconfig rebuild the configuration from this file.
+CONFIG_ESP_WIFI_CSI_ENABLED=y
+CONFIG_CSI_FRAME_DIAGNOSTICS=y
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_TELEMETRY_INTERRUPT_TX=y
 CONFIG_CSI_POOL_SLOTS=16

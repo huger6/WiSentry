@@ -10,7 +10,7 @@
 #include "tasks/csi_capture.h"
 #include "tasks/telemetry.h"
 #include "inference_task.h"
-#include "inference/wsm_format.h"
+#include "wsm_format.h"
 #include "config_store.h"
 #include "uplink.h"
 #include "csi_config.h"
@@ -74,6 +74,7 @@ void app_main(void)
     // Before telemetry redirects logging into USB frames, so the model check prints as
     // plain text at boot (visible with `idf.py monitor`). Detection stays off without a model.
     ESP_ERROR_CHECK(inference_start(NULL));        // Frames arrive through telemetry.
+    telemetry_set_frame_observer(inference_feed);
     ESP_ERROR_CHECK(telemetry_start(csi_queue, diagnostics_format_stats));
 #else
     // Production: no USB protocol. The detector drains the capture queue itself.

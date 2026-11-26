@@ -8,7 +8,7 @@ The CSI timestamp source is selected by the device after 63 accepted-packet inte
 
 ## On-device fall detector
 
-The receiver runs the detector in `firmware/main/inference/` on every CSI frame. It logs
+The receiver runs the detector in `firmware/components/fall_inference/` on every CSI frame. It logs
 two lines every `CONFIG_WISENTRY_INFERENCE_STATS_PERIOD_S` (10 s), plus one line per
 alarm and per severity verdict. These are USB LOG frames, so they only reach the host
 during a collector session, and the collector writes them to the capture's `.log` file:

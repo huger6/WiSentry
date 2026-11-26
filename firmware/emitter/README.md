@@ -28,8 +28,8 @@ ESP-IDF 6.1 accepts multiples of 100 TU in the range 100–60000, with 100 TU
 as the default. Startup logs show both requested and effective beacon and DTIM
 values.
 
-The receiver firmware in `firmware` must use the same SSID and password. It
-automatically joins the emitter's channel. Flash and start the emitter before
+The receivers (`firmware/collector` and `firmware/detector`) must use the same SSID and password. They
+automatically join the emitter's channel. Flash and start the emitter before
 starting the receiver.
 
 ## Router mode (alerts over the Internet)

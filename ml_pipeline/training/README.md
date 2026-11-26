@@ -102,7 +102,7 @@ python -m ml_pipeline.training.export inspect models\runs\<run_id>\model.wsm
   capture with the final model.
 - **Bit-exact reference.** `quantize.py` holds a numpy copy of the firmware's integer
   arithmetic. `tests/test_firmware_inference.py` checks it bit for bit against the C
-  engine in `firmware/main/inference/`. The same tests compare the C signal path,
+  engine in `firmware/components/fall_inference/`. The same tests compare the C signal path,
   networks, alarms and severity with this package's Python code.
 - **Not exportable:** baseline runs and `--normalization trailing_rms` runs.
 

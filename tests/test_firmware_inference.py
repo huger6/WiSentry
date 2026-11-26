@@ -1,4 +1,4 @@
-"""Parity tests: on-device inference (firmware/main/inference) against the training code.
+"""Parity tests: on-device inference (firmware/components/fall_inference) against the training code.
 
 The pure-C modules are compiled into a shared library (tests/c_build.py) and driven through
 tests/c/inference_harness.c. Each stage is compared with the Python code it reimplements:
@@ -28,7 +28,7 @@ from ml_pipeline.training.quantize import (TANH_TABLE, FloatEngine, IntEngine, m
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ("tests/c/inference_harness.c",) + tuple(
-    f"firmware/main/inference/{name}.c"
+    f"firmware/components/fall_inference/{name}.c"
     for name in ("model_package", "csi_dsp", "fall_model", "fall_alarm", "fall_detector", "fixed_math"))
 EXPORTS = ("harness_parse", "harness_arena_size", "harness_tanh_table", "harness_tanh", "harness_sigmoid",
            "harness_requant", "harness_dsp_run", "harness_network_run", "harness_network_run_quantized",
@@ -49,7 +49,7 @@ U32, U64, I32 = ctypes.c_uint32, ctypes.c_uint64, ctypes.c_int32
 def lib():
     if not c_build.available():
         pytest.skip(c_build.SKIP_REASON)
-    library = ctypes.CDLL(str(c_build.build_library("inference", SOURCES, EXPORTS, ("firmware/main/inference",))))
+    library = ctypes.CDLL(str(c_build.build_library("inference", SOURCES, EXPORTS, ("firmware/components/fall_inference",))))
     signatures = {
         "harness_parse": ([P, U32, P, P, P], I32),
         "harness_arena_size": ([P, U32, I32], ctypes.c_int64),
@@ -235,7 +235,7 @@ def setup():
 # --------------------------------------------------------------------------------------
 
 def test_package_constants_match_firmware_header():
-    header = (ROOT / "firmware/main/inference/wsm_format.h").read_text()
+    header = (ROOT / "firmware/components/fall_inference/wsm_format.h").read_text()
     defined = {name: int(value, 0) for name, value in re.findall(r"#define WSM_(\w+) (0x[0-9A-Fa-f]+|\d+)", header)}
     for name, value in wsm.C_CONSTANTS.items():
         assert defined.get(name) == value, name

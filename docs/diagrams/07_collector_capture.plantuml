@@ -4,7 +4,7 @@ title Host collector - one capture (serial_collector.py)
 
 start
 :Parse arguments;
-:Read declared values from firmware/sdkconfig;
+:Read declared values from firmware/collector/sdkconfig;
 :Merge the session context
 (~--session-file, CLI options, ~--form);
 :Allocate test<generation>_<timestamp> paths

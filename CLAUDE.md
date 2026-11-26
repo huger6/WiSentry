@@ -8,11 +8,11 @@ WiSentry is a research project: **fall detection from Wi-Fi CSI (Channel State I
 
 | Goal | Priority | Status |
 |---|---|---|
-| Fall detection from CSI | Primary | Capture, protocol, preprocessing and visualization are done. The training stack in `ml_pipeline/training/` (feature baseline, CnnGru, optional CnnTcn, event-level evaluation, model registry) is implemented, but no valid training data exists yet: `dataset/raw` was cleared after the beacon bug. On-device inference (`firmware/main/model/`) is an empty placeholder. |
+| Fall detection from CSI | Primary | Capture, protocol, preprocessing and visualization are done. The training stack in `ml_pipeline/training/` (feature baseline, CnnGru, optional CnnTcn, event-level evaluation, model registry) is implemented and has been trained on the current captures. The first `cnn_gru` run (2026-11-22) reaches 55 % event recall and about 150 false alarms per hour in cross-validation. The on-device engine is pure C in `firmware/components/fall_inference/`: streaming signal path, int8/int16 CnnGru, alarms and severity. It reads model packages written by `training/export.py` (`docs/model_package.md`) and is parity-tested on the host against the training code. The `firmware/detector` project runs it on the receiver, with alerts to the backend. |
 | Two-board test setup | Infrastructure | Done. A second ESP32-C5 (`firmware/emitter`) acts as a SoftAP that stands in for a real router/AP. |
 | Wake-on-motion | Secondary | Not implemented. The receiver currently pings and captures all the time at about 100 Hz. |
 | Power efficiency | Secondary | Not implemented. |
-| Mobile app to provision the receiver (send the AP's SSID and password) | Secondary | Not implemented. The receiver's credentials are compile-time Kconfig values (`CONFIG_WIFI_SSID` / `CONFIG_WIFI_PASSWORD`). Provisioning will need runtime credential storage (NVS is already initialized in `main.c`) and a transport that has not been chosen yet. |
+| Mobile app to provision the receiver (send the AP's SSID and password) | Secondary | Protocol defined in `docs/provisioning.md`: BLE GATT first, with USB as fallback and binary TLV messages. The firmware side is still to come. The receiver already reads its configuration from NVS (`config_store.c`), falling back to Kconfig development values until it is provisioned. |
 | Room-aware dynamic models | Secondary (new idea) | Not implemented. The user would enter a 2D room map with estimated measurements (input method TBD), and the system would pick a model trained on datasets from similar rooms. Each recorded dataset therefore needs its room data stored with it, including the 2D shape. Already in place: model cards record each run's training rooms and people, `models/registry/` holds promoted models, `train --split room` measures how well models generalize across rooms, and `--init-from <run> --freeze-front --rooms R` fine-tunes a model for one room. |
 | Breathing detection after a fall | Optional, only if time allows | Not implemented. Breathing (~0.1–0.5 Hz) falls mostly below the current 0.5 Hz high-pass in `preprocessing/config.py`, so it will need its own band preset. |
 
@@ -30,12 +30,20 @@ Room metadata is limited to free-text/scalar session fields: `room`, `esp32_posi
 [Emitter ESP32-C5]  SoftAP, 5 GHz only, ch 36 by default
         ^  ICMP echo requests every PING_INTERVAL_MS (10 ms)
         |  echo replies = QoS data frames -> CSI at about 100 Hz
-[Receiver ESP32-C5] firmware/  --USB Serial/JTAG, binary protocol v2-->  host PC (Python collector)
+[Receiver ESP32-C5] firmware/collector (datasets) or firmware/detector (on-device model)
+        --USB Serial/JTAG, binary protocol v2-->  host PC (Python collector)
 ```
 
+- **Datasets are recorded with `firmware/collector`.** `firmware/detector` also speaks the USB protocol (with `WISENTRY_USB_COLLECTOR`), but only to watch the detector live. The 2026-11-25 academy_3 captures were recorded with the detector firmware by mistake, which motivated the per-project layout.
 - Flash and start the emitter before the receiver. The receiver joins the emitter's SSID and channel automatically, so both must use the same SSID and password.
+- **Emitter router mode** (`EMITTER_UPLINK_ENABLE`): the emitter also joins a 5 GHz upstream network and forwards the receiver's traffic through NAPT, so alerts reach the backend. Its SoftAP then follows the upstream channel (one radio).
+- **Backend.** The API is specified in `docs/backend_api.md`, and a colleague implements it on another branch, so changes to that contract must be agreed with them. `tools/mock_backend.py` implements the device-facing part for tests.
 - The collector holds the COM port (default `COM19`). Stop it before running `idf.py flash`.
-- The collector reads declared values (ping interval, timeouts and so on) from the tracked `firmware/sdkconfig`. That file must match what is flashed, or the declared-vs-measured warnings in the metadata are wrong.
+- The receiver's firmware ID is `<project>/<version>`, for example `wisentry_collector/7551e61-dirty`. The project name is always `wisentry_<folder>`, checked by `tests/test_firmware_layout.py`.
+  - The collector prints the ID at START_ACK, stores it as `firmware_id` in `.meta.json`, and warns when the project is not `collector`.
+  - It reads the declared values (ping interval, timeouts and so on) from `firmware/collector/sdkconfig`. After START_ACK it switches to the sdkconfig of the project named in the ID; `--firmware-config` overrides both.
+  - That tracked sdkconfig must match what is flashed, or the declared-vs-measured warnings in the metadata are wrong.
+  - Captures from before 2026-11-26 carry only the version in `firmware_id`.
 
 ## Commands
 
@@ -57,22 +65,27 @@ python -m pip install -r ml_pipeline\requirements-training.txt
 ```
 
 Some tests skip themselves:
-- The 5 C tests in `tests/test_protocol.py` compile `firmware/main/protocol_codec.c` and `session_fsm.c` into a shared library and call them with ctypes. They are skipped unless `clang`, `gcc` or `mingw32-gcc` is on PATH, or `WISENTRY_C_COMPILER` points to a compiler.
+- The C tests compile pure-C firmware modules into a shared library and call them with ctypes:
+  - the 5 in `tests/test_protocol.py` build `protocol_codec.c` and `session_fsm.c`;
+  - those in `tests/test_firmware_inference.py` build `firmware/components/fall_inference/` together with `tests/c/inference_harness.c`;
+  - those in `tests/test_uplink.py` build `firmware/detector/main/uplink/` and `config_rules.c`, and also exercise `tools/mock_backend.py`.
+
+  `tests/c_build.py` picks the compiler: `WISENTRY_C_COMPILER`, then `clang`, `gcc` or `mingw32-gcc` on PATH, then MSVC found through vswhere (the Visual Studio Build Tools on this machine). The tests skip only when none of these exists.
 - `tests/test_training_models.py` needs `torch` and `tests/test_training_baseline.py` needs `sklearn`. Each skips when its package is missing.
 - `tests/conftest.py` provides synthetic in-memory datasets (`small_dataset`, `make_dataset`) for the training tests.
 
 ### Firmware
 
-**AI agents (Claude Code or any other) must not compile the firmware or run any ESP-IDF command** (`idf.py` in any form: build, flash, monitor, menuconfig, set-target, clean, fullclean, and so on). The user builds and flashes the firmware. After editing firmware code, stop and ask the user to build, flash and test it. Then work from the output or logs they report back. Running the Python test suite is still allowed, even though its C tests compile `protocol_codec.c` and `session_fsm.c` with a host compiler, because that does not touch ESP-IDF. The commands below are listed for reference only.
+**AI agents (Claude Code or any other) must not compile the firmware or run any ESP-IDF command** (`idf.py` in any form: build, flash, monitor, menuconfig, set-target, clean, fullclean, and so on). The user builds and flashes the firmware. After editing firmware code, stop and ask the user to build, flash and test it. Then work from the output or logs they report back. Running the Python test suite is still allowed, even though its C tests compile firmware sources (`protocol_codec.c`, `session_fsm.c`, `firmware/components/fall_inference/`, `firmware/detector/main/uplink/`) with a host compiler, because that does not touch ESP-IDF. The commands below are listed for reference only.
 
 ESP-IDF v6.1 is installed at `C:\esp\v6.1\esp-idf`, as configured in `.vscode/settings.json`. The ESP-IDF environment must be active for `idf.py`.
 
 ```powershell
-cd firmware            # receiver; use firmware\emitter for the emitter
-idf.py set-target esp32c5   # first time only, or after switching chips
+cd firmware\collector  # or firmware\detector, firmware\emitter: one ESP-IDF project each
+# never idf.py set-target: the sdkconfig already targets esp32c5, and set-target rebuilds it from sdkconfig.defaults
 idf.py build
 idf.py flash monitor   # Ctrl+] exits the monitor
-idf.py menuconfig      # receiver: "CSI capture configuration"; emitter: "CSI emitter configuration"
+idf.py menuconfig      # receivers: "CSI capture configuration" (+ detector: "WiSentry fall detection", "WiSentry backend"); emitter: "CSI emitter configuration"
 ```
 
 ### Data pipeline
@@ -86,6 +99,7 @@ python -m ml_pipeline.preprocessing.sampling <capture.csv>        # sampling-rat
 python -m ml_pipeline.data_collection.shift_markers <test N> <seconds> [--dry-run]   # shift a capture's F9 markers (e.g. 14 -1)
 python ml_pipeline\preprocessing\check_csv.py <capture.csv> [--remove-anomalies]
 .\clear_generation.ps1 [N] [-WhatIf]   # delete the latest N capture generations and everything derived from them
+python tools\mock_backend.py --token <token> [--port 8080] [--fail 503 --fail-count 3 --retry-after 5]   # local backend for the receiver's uplink
 ```
 
 ### Training
@@ -97,15 +111,33 @@ python -m ml_pipeline.training.train --init-from <run_id> --freeze-front --rooms
 python -m ml_pipeline.training.evaluate replay <run_id> <raw capture.csv>     # probability/alarm plot
 python -m ml_pipeline.training.evaluate summary                               # docs/generated/training/summary.md
 python -m ml_pipeline.training.registry {list,promote <run_id> --name X}
+python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--output PATH]   # receiver model package
+python -m ml_pipeline.training.export inspect <package.wsm>
 ```
 
 Labels must come from `dataset/labels.md`, which defines discrete events (`fall_*`, `sit_abrupt`, ...) and continuous states (`empty_room`, `walking`, ...). During capture, the global hotkey (F9 by default) writes event markers to `<capture>.events.csv`. `map_buds.ahk` maps the play/pause button on earbuds to F9.
 
 ## Architecture
 
-### Receiver firmware (`firmware/main`)
+### Firmware layout (`firmware/`)
 
-`app_main` creates a queue of **pool slot indices**, not packets, and then starts the services in order: telemetry (USB) → Wi-Fi → CSI capture → traffic generator.
+One ESP-IDF project per firmware; the code the receivers share is in components. `firmware/README.md` has the overview.
+
+| Path | What | Uses |
+|---|---|---|
+| `firmware/collector/` | Dataset receiver: `main/main.c` only starts telemetry → Wi-Fi → CSI capture → pings. Default single-app partitions. | `csi_receiver` (its `CMakeLists.txt` lists only that component dir) |
+| `firmware/detector/` | Receiver with the detector: `main/` holds `main.c`, `inference_task.c`, `model_store.c`, `config_*.c`, `uplink*`, `model/default_model.wsm`. Custom `partitions.csv`. | `csi_receiver`, `fall_inference` |
+| `firmware/emitter/` | SoftAP (+ router mode) | ESP-IDF only |
+| `firmware/components/csi_receiver/` | `wifi_connection.c`, `traffic_generator.c`, `diagnostics.c`, `tasks/csi_capture.c`, and the USB protocol (`tasks/telemetry.c`, `host_session.c`, `protocol_codec.c`, `session_fsm.c`). Its `Kconfig.projbuild` is the "CSI capture configuration" menu. | both receivers |
+| `firmware/components/fall_inference/` | Pure-C detector | detector |
+
+- Shared code changes once, in the component; settings do not: `collector/sdkconfig` and `detector/sdkconfig` are separate, so a shared setting (e.g. the ping interval) must be changed in both.
+- The detector's production build (`WISENTRY_USB_COLLECTOR=n`) drops `telemetry.c` and `host_session.c` from `csi_receiver`: its `CMakeLists.txt` checks `CONFIG_WISENTRY_USB_COLLECTOR`, which only the detector defines.
+- `telemetry.c` knows nothing about the detector. The detector registers `telemetry_set_frame_observer(inference_feed)` before `telemetry_start`, and the telemetry task hands every frame to it.
+
+### Receiver firmware
+
+`app_main` creates a queue of **pool slot indices**, not packets, and then starts the services in order. Collector: telemetry (USB) → Wi-Fi → CSI capture → traffic generator, and capture runs only during sessions. Detector: fall detector (model load) → telemetry → uplink → Wi-Fi → CSI capture → traffic generator. When a model is loaded, CSI capture stays on outside USB sessions, so the detector always gets frames. With `CONFIG_WISENTRY_USB_COLLECTOR` off (production build), the detector task drains the slot queue itself and logs go to the plain console. That build cannot record datasets.
 
 - **`tasks/csi_capture.c`**: the Wi-Fi CSI callback, which runs about 100 times per second in driver context and must stay cheap: no logging, no locks, no copies through the queue. It applies its steps in this order:
   1. emitter BSSID filter
@@ -122,13 +154,35 @@ Labels must come from `dataset/labels.md`, which defines discrete events (`fall_
 - **`session_fsm.c`**: a **pure** IDLE/RUNNING transition function with no hidden state, so it can be unit-tested from Python. CSI, STAT and LOG are only emitted while RUNNING. A heartbeat timeout or Wi-Fi loss returns the device to IDLE.
 - **`protocol_codec.c`**: a pure-C frame codec and stream decoder (CRC-32, bounded resync), also tested from Python.
 - **`traffic_generator.c`**: pings the gateway (the emitter) every `PING_INTERVAL_MS`. The replies are the CSI source.
+  - It never waits for a reply. ESP-IDF's `esp_ping`, used until 2026-11-26, waited up to `PING_TIMEOUT_MS` for each one, so under Wi-Fi contention it stopped sending. In test339 it sent only ~60 requests/s, although ~93 % of them were answered.
+  - A pacing task (`PING_TASK_PRIORITY`, `xTaskDelayUntil`) hands one tick per interval to the lwIP thread. The tick sends with the raw API, and a raw receive callback counts each reply as it arrives.
+  - `ping_tracker.c` is the pure-C bookkeeping, host-tested in `tests/test_ping_tracker.py`. A reply within `PING_TIMEOUT_MS` is `ping_ok`; an unanswered or unsent request is `ping_timeout`.
 - **`diagnostics.c`**: assembles the 14 STAT counters. It also holds optional frame histograms (`CONFIG_CSI_FRAME_DIAGNOSTICS`), which are compiled out by default.
+- **`fall_inference/`** (component): the pure-C fall detector, with no ESP-IDF headers so the host tests can compile it.
+  - It covers the package parser, the streaming signal path, the int8/int16 CnnGru (plus a float reference engine), and the alarms and severity.
+  - It keeps all state in one arena and never allocates.
+  - It is compiled with `-O2` even in debug builds.
+- **`inference_task.c`**: the ESP glue for the detector.
+  - It loads the model through `model_store.c`, allocates the arena once and runs the detector in its own task (priority 3, below telemetry).
+  - With `WISENTRY_USB_COLLECTOR` on, telemetry copies every CSI frame to it through the frame observer (`inference_feed`). In production builds, it reads the pool slots in place.
+  - At boot it times the integer and float engines. It logs ALARM/SEVERITY lines, plus statistics every 10 s; these reach the host only as LOG frames during a collector session.
+- **`model_store.c`**: picks the uploaded package in the `model` partition (NVS flag `wisentry/model_up`) or the default package. The default comes from `firmware/detector/main/model/default_model.wsm`, embedded 4-byte aligned by the generated `default_model.S`. Every package is checked against its SHA-256 trailer (PSA) and then parsed.
+- **`config_store.c`**: owns the receiver's NVS configuration (namespace `wisentry`): Wi-Fi, backend URL and token, room, and heartbeat interval.
+  - Each field falls back to a Kconfig development value until the receiver is provisioned.
+  - It also derives the device ID (`wisentry-<base MAC>`) and keeps the boot counter used in event IDs.
+  - The validation rules live in the pure-C `config_rules.c`.
+- **`uplink.c`**: delivers events and heartbeats to the backend over HTTPS (certificate bundle, keep-alive while messages are pending).
+  - It runs at priority 2, below the detector; a build-time check enforces this.
+  - The JSON bodies, status classification, backoff and queue policy are pure C in `uplink/`.
+  - A message is written to NVS (`ev0`..`ev15`) only when its first attempt fails.
+- **`wifi_connection.c`**: connects without blocking or aborting, and restricts itself to 5 GHz when the model's band is 5 GHz.
+  - After every reconnection, `main.c`'s link callback updates the CSI BSSID filter and the ping target, then notifies the uplink.
 
 Firmware style: static RAM, no heap in hot paths, and a trailing `//` comment on almost every variable and field declaration. Follow that style when editing.
 
 ### Wire protocol (v2): one spec, three implementations
 
-`protocol_spec.json` is the **source of truth**. Python (`ml_pipeline/data_collection/protocol.py`) loads it at import time. The tests check that the constants in `firmware/main/protocol_codec.h` match the spec. `docs/protocol_golden_vectors.json` holds complete encoded frames that both the Python and the C codecs must reproduce exactly.
+`protocol_spec.json` is the **source of truth**. Python (`ml_pipeline/data_collection/protocol.py`) loads it at import time. The tests check that the constants in `firmware/components/csi_receiver/protocol_codec.h` match the spec. `docs/protocol_golden_vectors.json` holds complete encoded frames that both the Python and the C codecs must reproduce exactly.
 
 A protocol change must update all of these together:
 
@@ -180,7 +234,7 @@ Read `docs/protocol.md` for the session semantics: START idempotency, which comm
 ### Health checks when reading captures
 
 - `rx` counts every driver callback before any filter, so `rx - ping_ok` stays around 0.9/s because of beacons.
-- The post-filter check is `queued - ping_ok`, which should be close to 0.
+- The post-filter check is `queued - ping_ok`, which should be close to 0. Under contention it can grow: a reply later than `PING_TIMEOUT_MS` still gives CSI but is not `ping_ok`.
 - `tx_drops` combines dropped CSI, STAT and LOG frames.
 - `docs/firmware-validation.md` lists the hardware measurements that are still pending: USB TX mode comparison, pool sizing and clock selection.
 

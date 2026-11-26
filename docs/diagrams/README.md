@@ -6,7 +6,7 @@ describes; update the diagram when that code changes.
 | Diagram | Type | What it shows |
 |---|---|---|
 | [01_project_workflow](./01_project_workflow.plantuml) | Activity (swimlanes) | End to end: flashing both boards, collecting labeled captures, training, promoting a model. |
-| [02_receiver_startup](./02_receiver_startup.plantuml) | Activity | Receiver boot (`firmware/main/main.c`): NVS, telemetry and host-session tasks, Wi-Fi, CSI capture, traffic generator. |
+| [02_receiver_startup](./02_receiver_startup.plantuml) | Activity | Receiver boot (`firmware/collector/main/main.c`): NVS, telemetry and host-session tasks, Wi-Fi, CSI capture, traffic generator. |
 | [03_csi_callback](./03_csi_callback.plantuml) | Decision tree | Filters and counters applied to every CSI frame (`tasks/csi_capture.c`). |
 | [04_telemetry_task](./04_telemetry_task.plantuml) | Activity | Telemetry loop (`tasks/telemetry.c`): commands, CSI frames, STAT, watchdog and Wi-Fi checks. |
 | [05_session_commands](./05_session_commands.plantuml) | Decision tree | How START, HEARTBEAT and STOP are handled, including every START_ACK status. |

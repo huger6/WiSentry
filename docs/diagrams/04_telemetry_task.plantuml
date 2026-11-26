@@ -1,5 +1,5 @@
 @startuml 04_telemetry_task
-' Main loop of the single consumer task (firmware/main/tasks/telemetry.c).
+' Main loop of the single consumer task (firmware/components/csi_receiver/tasks/telemetry.c).
 title Receiver firmware - telemetry task loop
 
 start

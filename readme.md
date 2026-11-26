@@ -26,10 +26,14 @@ Setup, options and outputs are in the
 
 ## Modules
 
-- [ESP-IDF firmware](./firmware/README.md): C application for the ESP32-C5,
-  CSI capture, and UART telemetry.
-- [CSI emitter firmware](./firmware/emitter/README.md): standalone SoftAP and
-  UDP traffic source for two-board captures.
+- [ESP-IDF firmware](./firmware/README.md): one ESP-IDF project per firmware,
+  with the shared receiver code in `firmware/components`:
+  - [collector](./firmware/collector/README.md): receiver for dataset recording
+    (CSI over USB, no model);
+  - [detector](./firmware/detector/README.md): receiver with the on-device fall
+    detector and alerts to the backend;
+  - [emitter](./firmware/emitter/README.md): SoftAP that answers the receiver's
+    pings, for two-board captures.
 - [Machine learning pipeline](./ml_pipeline/README.md): labeled capture and
   CSI file preprocessing.
 - [Fall-detection training](./ml_pipeline/training/README.md): baseline and
@@ -43,7 +47,7 @@ Setup, options and outputs are in the
 ## Overall workflow
 
    1. Build and flash the [emitter firmware](./firmware/emitter/README.md) to one ESP32-C5.
-   2. Build and flash the [receiver firmware](./firmware/README.md) to the other ESP32-C5.
+   2. Build and flash the [collector firmware](./firmware/collector/README.md) to the other ESP32-C5.
    3. Capture data with the [collector](./ml_pipeline/README.md).
    4. Store captures in `dataset/raw/<label>/`.
    5. Run [preprocessing](./ml_pipeline/README.md).

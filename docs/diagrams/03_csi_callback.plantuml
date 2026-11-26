@@ -1,5 +1,5 @@
 @startuml 03_csi_callback
-' Decision tree applied to every CSI frame (firmware/main/tasks/csi_capture.c).
+' Decision tree applied to every CSI frame (firmware/components/csi_receiver/tasks/csi_capture.c).
 title Receiver firmware - CSI callback (per frame, ~100 per second)
 
 start

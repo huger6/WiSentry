@@ -1,0 +1,274 @@
+# Backend API (version 1)
+
+This document is the contract between the receiver firmware and the backend. The
+backend receives fall alerts and heartbeats from receivers and forwards alerts to the
+caregivers' phones as FCM push notifications. The last section lists what a real backend
+must implement. `tools/mock_backend.py` implements the device-facing part, for testing
+the firmware without a real backend.
+
+```
+Receiver --HTTPS POST /v1/events-----> Backend --FCM--> Caregiver app
+         --HTTPS POST /v1/heartbeat--> (device status, "detector online")
+
+App --(backend's own API, not part of this contract)--> Backend   register a device, get its token
+App --BLE/USB provisioning (provisioning.md)---------> Receiver  Wi-Fi, backend URL, token, room
+```
+
+## Transport and authentication
+
+- **HTTPS only.**
+  - TLS 1.2 or 1.3, with SNI.
+  - The server certificate must chain to a public CA in the ESP-IDF certificate bundle
+    (Let's Encrypt, Google Trust Services as used by Firebase/Cloud Run, and so on).
+    Self-signed certificates are not supported.
+  - Plain HTTP works only with firmware built with the laboratory option
+    `CONFIG_WISENTRY_ALLOW_HTTP`, for the mock backend.
+- **Endpoints.** The receiver stores a base URL (`backend_url`, e.g.
+  `https://api.example.com` or `https://api.example.com/wisentry`) and appends the paths
+  below.
+- **Headers.**
+  - `Authorization: Bearer <device_token>`. The token is unique per device and issued by
+    the backend.
+  - `Content-Type: application/json`. The body is UTF-8, without compression, and at
+    most 1 KB.
+  - `User-Agent: WiSentry/<firmware_version>`.
+- **Device timeouts.** 10 s to connect (including TLS) and 15 s for the whole request.
+
+## Identifiers
+
+| Name | Format | Example |
+|---|---|---|
+| `device_id` | `wisentry-` + 12 lowercase hex digits of the base MAC | `wisentry-a0b1c2d3e4f5` |
+| `event_id` | `<device_id>-<boot_count>-<sequence>` | `wisentry-a0b1c2d3e4f5-12-3` |
+
+- `boot_count` is kept in NVS and increases at every boot. `sequence` restarts at 1 on
+  every boot.
+- An `event_id` is therefore unique without a clock, and it stays the same when a message
+  is retried or survives a reboot in the persistent queue.
+
+## Time
+
+The receiver does not sync a wall clock. Every message carries `age_ms`: the
+milliseconds between the detection and the moment this attempt was sent, measured with
+the device's monotonic clock. The backend computes:
+
+```
+occurred_at = time the request was received − age_ms
+```
+
+The error is the network latency of that request, normally well under a second. The
+value stays correct for messages that waited in the queue during an outage.
+
+**Exception: messages kept across a reboot.** The receiver cannot know how long it was
+switched off. Their `age_ms` is the age when they were saved plus the time since the new
+boot: a lower bound, so `occurred_at` comes out later than the real time by the
+off-time. They keep their original `event_id`, whose `boot_count` is older than the one in
+the receiver's current heartbeats, so the backend can recognise them.
+
+## `POST /v1/events`
+
+Each fall is reported in two stages, both with the same `event_id`:
+
+| Stage | Sent | `severity` |
+|---|---|---|
+| `detected` | As soon as the alarm fires | `pending` |
+| `assessed` | About 20 s later, after the stillness check | `no_recovery`, `recovered` or `unknown` |
+
+```json
+{
+  "schema": 1,
+  "device_id": "wisentry-a0b1c2d3e4f5",
+  "event_id": "wisentry-a0b1c2d3e4f5-12-3",
+  "stage": "detected",
+  "type": "possible_fall",
+  "severity": "pending",
+  "age_ms": 840,
+  "room_id": "sala-01",
+  "room_name": "Sala de estar",
+  "probability": 0.91,
+  "model_id": "global_v1",
+  "model_hash": "3fa2c1d4e5f60718",
+  "firmware": "0.4.0"
+}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `schema` | int | `1`. A backend must ignore fields it does not know. |
+| `device_id` | string | Must match the device the token belongs to. |
+| `event_id` | string | Idempotency key. |
+| `stage` | string | `detected` or `assessed`. |
+| `type` | string | `possible_fall` (the only type in version 1). |
+| `severity` | string | `pending` for `detected`. For `assessed`: `no_recovery` (still after the fall), `recovered` (moving again) or `unknown` (not enough data, e.g. the CSI stream stopped). |
+| `age_ms` | int | See [Time](#time). |
+| `room_id`, `room_name` | string | From provisioning. |
+| `probability` | number | Highest window probability of the alarm, 0–1. Useful for research and false-alarm analysis. |
+| `model_id`, `model_hash` | string | The package that raised the alarm ([model_package.md](model_package.md)). |
+| `firmware` | string | Firmware version. |
+
+**Idempotency.** The receiver may send the same `(event_id, stage)` more than once,
+because a response can be lost after the backend stored the event. The backend must
+reply 2xx to duplicates without sending a second push. An `assessed` message can, in
+rare cases, arrive for an event the backend never stored (for example, the `detected`
+message was dropped after a permanent error). The backend should then create the event
+from it.
+
+## `POST /v1/heartbeat`
+
+Sent:
+- every `heartbeat_interval_s` (default 300 s);
+- right after Wi-Fi connects;
+- once during provisioning, to test the token (`COMMIT_CONFIG` in
+  [provisioning.md](provisioning.md)).
+
+```json
+{
+  "schema": 1,
+  "device_id": "wisentry-a0b1c2d3e4f5",
+  "firmware": "0.4.0",
+  "boot_count": 12,
+  "uptime_s": 3600,
+  "reset_reason": "power_on",
+  "state": "detecting",
+  "room_id": "sala-01",
+  "rssi": -48,
+  "wifi_channel": 36,
+  "csi_rate_hz": 99.6,
+  "model_id": "global_v1",
+  "model_hash": "3fa2c1d4e5f60718",
+  "model_source": "default",
+  "model_status": "ok",
+  "warnings": [],
+  "pending_events": 0,
+  "last_error": "",
+  "free_heap": 123456
+}
+```
+
+| Field | Values |
+|---|---|
+| `state` | `provisioning` (window open, detection paused), `warming_up` (filling the first window after a start or a gap), `detecting`, `no_model`, `model_incompatible` (CSI frames do not match the package's `csi_len`) |
+| `reset_reason` | `power_on`, `software`, `panic`, `watchdog`, `brownout`, `other` |
+| `model_source` | `default` (embedded in the firmware), `uploaded`, `none` |
+| `model_status` | `ok`, `incompatible`, `none` |
+| `warnings` | Any of `channel_mismatch`, `bandwidth_mismatch`, `low_csi_rate`, `queue_full` |
+| `last_error` | Short machine-readable text, e.g. `http_503`, `tls`, `auth_401`; empty when the last request succeeded |
+
+The response is any 2xx. A JSON body is optional. Version 1 reads one optional field:
+
+```json
+{ "heartbeat_interval_s": 300 }
+```
+
+## Responses and retries
+
+| Response | Device behaviour |
+|---|---|
+| 2xx | Delivered; removed from the queue. |
+| 400, 404, 409, 413, 422 | Permanent error; the message is dropped and `last_error` records the status. |
+| 401, 403 | Token rejected. The message stays queued and is retried every 15 minutes; `last_error = auth_<status>`. Re-provisioning with a new token clears it. |
+| 408, 429, 5xx, DNS, connection, TLS errors, timeouts | Retried with exponential backoff: 2 s doubling up to 300 s, with ±20 % jitter. A `Retry-After` header in seconds is honoured, up to 300 s. |
+
+**Queue.**
+- Events wait in a FIFO queue of 16 messages, kept in NVS, so a `detected` event
+  survives a reboot or a power cut.
+- Messages are sent in order. An `assessed` message is therefore never delivered before
+  its `detected` message.
+- When the queue is full, the oldest `assessed` message is dropped first, then the
+  oldest `detected` message. The heartbeat then carries the `queue_full` warning.
+- Heartbeats are not queued: only the latest one is sent.
+
+## Push notifications expected by the app
+
+The app (`mobile/`) already parses an FCM data message with `type = possible_fall` and
+the fields below. All FCM data values are strings.
+
+```json
+{
+  "type": "possible_fall",
+  "event_id": "wisentry-a0b1c2d3e4f5-12-3",
+  "room_id": "sala-01",
+  "room_name": "Sala de estar",
+  "occurred_at": "2026-11-24T17:00:00Z",
+  "severity": "pending"
+}
+```
+
+For the `assessed` stage, the backend sends a second data message:
+
+```json
+{
+  "type": "severity_update",
+  "event_id": "wisentry-a0b1c2d3e4f5-12-3",
+  "severity": "no_recovery"
+}
+```
+
+- The current app ignores `severity` and the `severity_update` type, and it ignores
+  incoming alerts whose `event_id` it already has. The app needs a change to show
+  severity.
+- A `no_recovery` update deserves a high-priority notification of its own ("sem
+  recuperação").
+
+## What the real backend must implement
+
+1. **Device registry.**
+   - Store `device_id`, a hash of the device token (SHA-256, compared in constant time),
+     `room_id`, `room_name`, the caregivers linked to the device, `last_seen` and the
+     last heartbeat.
+2. **Registration for the app.** This is the backend's own API, outside this contract.
+   - The authenticated app registers a device by its `device_id` (read with
+     `GET_INFO` during provisioning).
+   - The backend generates a token (32 random bytes, base64url, 43 characters) and
+     returns it once.
+   - The app then sends it to the receiver with `SET_CONFIG`.
+   - Re-registering the device replaces the token.
+3. **Caregiver FCM tokens.**
+   - An endpoint where the app registers and refreshes its FCM token. The app already
+     obtains the token and watches for refreshes, but does not send it anywhere yet.
+4. **`POST /v1/events`.**
+   - Authenticate, then validate the body and check that `device_id` matches the
+     token.
+   - Upsert by `event_id` and compute `occurred_at`.
+   - On the first `detected`, push `possible_fall` to every caregiver of the device.
+   - On `assessed`, update the event and push `severity_update`.
+   - Answer 2xx quickly. Push failures must not turn into errors for the device, or it
+     would retry.
+5. **`POST /v1/heartbeat`.** Authenticate, update `last_seen` and the status, and answer
+   2xx.
+6. **Offline detection.** A periodic job marks a device offline when `last_seen` is
+   older than 3 × its heartbeat interval (15 min by default) and notifies its caregivers
+   once. This covers a known gap of the app: it cannot yet tell whether the detector is
+   running.
+7. **Rate limiting.**
+   - Cap pushes per device, for example 30 per hour.
+   - Above the cap, store the events and still answer 2xx, but suppress the pushes.
+   - This matters: the current model reaches about 150 false alarms per hour in
+     cross-validation.
+8. **Event log for research.** Keep every payload (`probability`, `model_id`,
+   `model_hash`, severity). Ideally, also let the caregiver confirm or reject an alert in
+   the app. Those answers become field labels for retraining.
+9. **Secrets.** The FCM server credentials and the token-signing material stay on the
+   backend. They never go into the firmware, the app or Git.
+
+## Mock backend
+
+`tools/mock_backend.py` implements both endpoints with the Python standard library,
+over plain HTTP. It is added together with the firmware uplink.
+
+- Start it with a fixed token.
+- Provision the receiver with `http://<pc-ip>:<port>` as its backend URL. This needs
+  firmware built with `CONFIG_WISENTRY_ALLOW_HTTP`.
+- It prints every event and heartbeat, and computes `occurred_at` as above.
+- It can answer with chosen error codes, to exercise the retry rules.
+
+## Future extensions (not in version 1)
+
+- **Model download.** A heartbeat response would carry
+  `"desired_model": {"model_id", "sha256", "size", "url"}`. The receiver would download
+  the package into its `model` partition, with the same checks as a provisioning
+  transfer. The default package would run during the download.
+  This would let the backend or the app switch a room's model without a phone near the
+  device.
+- **Wall-clock time.** Once the receiver syncs time over SNTP, messages could carry
+  `occurred_at` directly. `age_ms` would stay as a cross-check.

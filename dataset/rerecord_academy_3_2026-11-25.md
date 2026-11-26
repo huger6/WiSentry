@@ -27,6 +27,10 @@ Result: **75 acceptable, 23 not acceptable.**
 
 **Total: 18 event captures of 20 s and 2 state captures of 2 min, about 30–40 min with resets.**
 
+The 20 captures in the "Replaces" column were deleted on 2026-11-26, before re-recording, together with their `.events.csv` and `logs/<stem>/` folders. They remain in git history. `fall_forward` 238, 240 and 241 were kept: they are not acceptable, but nothing will replace them.
+
+The cause was confirmed on 2026-11-26. A speedtest on another network on channel 36, next to the boards, reproduced the gaps. Most of the lost samples came from the receiver's ping loop, which waits up to 30 ms for each reply before it sends the next ping.
+
 - The `fall_from_chair` count includes 6 captures from 2026-11-18. The target is 2 per direction, and both missing ones are falls to the right.
 - These labels need nothing: `fall_forward` (13 / 12), `fall_backward` (12 / 12), `fall_side_right` (8 / 8), `fall_recovered` (12 / 12) and `crouch_kneel` (10 / 10). Their counts include the 2026-11-18 captures, counted as the trainer counts them, even though those use the old 8–10 s layout.
 - `fall_forward` 238, 240 and 241 are not acceptable, but the target is met without them.
@@ -43,11 +47,13 @@ Result: **75 acceptable, 23 not acceptable.**
 
    `Long gaps: 0%` means the capture is clean. Any other value: repeat the capture straight away, while still in the room. For reference, test248 had 3 gaps and shows 0.15 %.
 4. Check which firmware recorded the capture: `firmware_id` in its `.meta.json`.
-5. Recommended: once a replacement is recorded and checked, delete the capture it replaces (the CSV, the `.events.csv` and `logs/<stem>/`). The trainer already excludes 8 of them, but the other 15 stay in training with partial data, and in the event captures the event sits near a segment edge.
+5. Keep laptops near the boards off 5 GHz Wi-Fi during captures, including the collector PC, which only needs USB.
 
 ## Per-capture verdicts
 
 ### Not acceptable (23)
+
+The captures marked "Yes" were deleted on 2026-11-26.
 
 | Capture | Label | Reason | Re-record |
 |---|---|---|---|

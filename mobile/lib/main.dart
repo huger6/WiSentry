@@ -55,6 +55,7 @@ class _AlertListPageState extends State<AlertListPage> {
   final _repository = AlertRepository();
   late final NotificationService _notifications;
   late final BackendApi? _backendApi;
+  late final AppLifecycleListener _lifecycle;
   List<Alert> _alerts = [];
   List<CaregiverDevice> _devices = [];
   String? _caregiverEmail;
@@ -81,12 +82,22 @@ class _AlertListPageState extends State<AlertListPage> {
               return auth.currentUser?.getIdToken();
             },
           );
+    // Mostra os alertas recebidos enquanto a app esteve em segundo plano.
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_reloadAlerts()),
+    );
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _reloadAlerts() async {
     final alerts = await _repository.load();
+    if (mounted) setState(() => _alerts = alerts);
+  }
+
+  Future<void> _load() async {
     await _notifications.initialize(onTokenUpdated: _registerFcmToken);
+    // Carregar depois inclui o alerta que eventualmente tenha aberto a app.
+    final alerts = await _repository.load();
     if (!mounted) return;
     setState(() {
       _alerts = alerts;
@@ -175,30 +186,39 @@ class _AlertListPageState extends State<AlertListPage> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     unawaited(_notifications.dispose());
     _backendApi?.close();
     super.dispose();
   }
 
-  Future<void> _receiveAlert(Alert alert) async {
-    final updated = _repository.merge(_alerts, alert);
-    if (updated.length == _alerts.length) return;
-    await _repository.save(updated);
+  // As alterações partem sempre da lista guardada, que pode ser mais recente que _alerts.
+  Future<List<Alert>> _changeAlerts(
+    List<Alert> Function(List<Alert> alerts) change,
+  ) async {
+    final updated = await _repository.update(change);
     if (mounted) setState(() => _alerts = updated);
+    return updated;
+  }
+
+  Future<void> _receiveAlert(Alert alert) async {
+    await _changeAlerts((stored) => _repository.merge(stored, alert));
   }
 
   Future<void> _acknowledge(Alert alert) async {
-    final updated = _repository.acknowledge(_alerts, alert.eventId);
-    await _repository.save(updated);
-    if (mounted) setState(() => _alerts = updated);
+    await _changeAlerts(
+      (stored) => _repository.acknowledge(stored, alert.eventId),
+    );
   }
 
   Future<Alert?> _updateSeverity(String eventId, String severity) async {
-    if (!_alerts.any((alert) => alert.eventId == eventId)) return null;
-    final updated = _repository.updateSeverity(_alerts, eventId, severity);
-    await _repository.save(updated);
-    if (mounted) setState(() => _alerts = updated);
-    return updated.firstWhere((alert) => alert.eventId == eventId);
+    final updated = await _changeAlerts(
+      (stored) => _repository.updateSeverity(stored, eventId, severity),
+    );
+    for (final alert in updated) {
+      if (alert.eventId == eventId) return alert;
+    }
+    return null;
   }
 
   Future<void> _simulate() async {
@@ -231,8 +251,7 @@ class _AlertListPageState extends State<AlertListPage> {
         ? const Center(child: CircularProgressIndicator())
         : RefreshIndicator(
             onRefresh: () async {
-              final alerts = await _repository.load();
-              if (mounted) setState(() => _alerts = alerts);
+              await _reloadAlerts();
               await _refreshBackend();
             },
             child: ListView(

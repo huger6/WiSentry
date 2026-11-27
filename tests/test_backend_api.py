@@ -9,6 +9,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from backend.app import notifications
 from backend.app.main import create_app
 from backend.app.link_caregiver import set_caregiver_device_link
 from backend.app.models import (
@@ -365,24 +366,282 @@ def test_device_push_limit_suppresses_notifications_but_keeps_events(
     _associate_caregiver_with_fcm_token(engine)
     headers = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
 
-    for sequence in range(1, 32):
+    for sequence in range(1, 62):
         payload = event_payload()
         payload["event_id"] = f"{DEVICE_ID}-12-{sequence}"
         response = client.post("/v1/events", json=payload, headers=headers)
         assert response.status_code == 200
 
     with Session(engine) as session:
-        assert session.scalar(select(func.count()).select_from(DeviceEvent)) == 31
+        assert session.scalar(select(func.count()).select_from(DeviceEvent)) == 61
         assert session.scalar(
             select(func.count())
             .select_from(NotificationOutbox)
             .where(NotificationOutbox.status == "queued")
-        ) == 30
+        ) == 60
         assert session.scalar(
             select(func.count())
             .select_from(NotificationOutbox)
             .where(NotificationOutbox.status == "suppressed")
         ) == 1
+
+
+def _post_event(
+    client: TestClient, sequence: int, stage: str = "detected", severity: str = "pending"
+):
+    payload = event_payload(stage, severity)
+    payload["event_id"] = f"{DEVICE_ID}-12-{sequence}"
+    return client.post(
+        "/v1/events",
+        json=payload,
+        headers={"Authorization": f"Bearer {DEVICE_TOKEN}"},
+    )
+
+
+def _outbox(engine: Engine) -> dict[str, NotificationOutbox]:
+    with Session(engine) as session:
+        return {
+            item.notification_key: item
+            for item in session.scalars(select(NotificationOutbox))
+        }
+
+
+def test_assessed_without_detected_announces_the_fall_once(
+    backend: tuple[TestClient, Engine],
+) -> None:
+    client, engine = backend
+    _associate_caregiver_with_fcm_token(engine)
+
+    _post_event(client, 1, "assessed", "no_recovery")
+    _post_event(client, 1)
+
+    queued = list(_outbox(engine).values())
+    assert len(queued) == 1
+    assert queued[0].data["type"] == "possible_fall"
+    assert queued[0].data["severity"] == "no_recovery"
+    assert queued[0].data["room_name"] == "Sala de estar"
+
+
+def test_push_limit_counts_alerts_but_not_updates_or_offline(
+    backend: tuple[TestClient, Engine],
+) -> None:
+    client, engine = backend
+    _associate_caregiver_with_fcm_token(engine)
+
+    for sequence in range(1, 61):
+        _post_event(client, sequence)
+        _post_event(client, sequence, "assessed", "recovered")
+    # Acima do limite: um alerta recuperado, um sem recuperação e um só com "assessed".
+    _post_event(client, 61)
+    _post_event(client, 61, "assessed", "recovered")
+    _post_event(client, 62)
+    _post_event(client, 62, "assessed", "no_recovery")
+    _post_event(client, 63, "assessed", "no_recovery")
+    now = datetime.now(timezone.utc)
+    with Session(engine) as session:
+        device = session.get(Device, DEVICE_ID)
+        device.last_seen = now - timedelta(seconds=901)
+        session.commit()
+    sent: list[dict[str, str]] = []
+    for _ in range(2):  # Há mais entregas do que as que cabem num lote.
+        run_worker_once(
+            client.app.state.session_factory,
+            sender=lambda _token, data: sent.append(data),
+            now=now,
+        )
+
+    outbox = _outbox(engine)
+    event = f"event:{DEVICE_ID}-12"
+    assert outbox[f"{event}-60:detected"].status != "suppressed"
+    assert outbox[f"{event}-60:assessed"].status != "suppressed"
+    assert outbox[f"{event}-61:detected"].status == "suppressed"
+    assert f"{event}-61:assessed" not in outbox
+    assert outbox[f"{event}-62:detected"].status == "suppressed"
+    above_limit = {
+        data["event_id"].rsplit("-", 1)[1]: (data["type"], data["severity"])
+        for data in sent
+        if data.get("event_id", "").endswith(("-61", "-62", "-63"))
+    }
+    assert above_limit == {
+        "62": ("possible_fall", "no_recovery"),
+        "63": ("possible_fall", "no_recovery"),
+    }
+    assert [data["type"] for data in sent].count("device_offline") == 1
+
+
+def test_update_overtaking_a_failed_alert_is_sent_as_the_alert(
+    backend: tuple[TestClient, Engine],
+) -> None:
+    client, engine = backend
+    _associate_caregiver_with_fcm_token(engine)
+    session_factory = client.app.state.session_factory
+
+    def failing_sender(_token: str, _data: dict[str, str]) -> None:
+        raise TransientFcmError("temporary network failure")
+
+    _post_event(client, 1)
+    run_worker_once(session_factory, sender=failing_sender)
+    _post_event(client, 1, "assessed", "recovered")
+
+    sent: list[dict[str, str]] = []
+    # Primeiro só a atualização está pronta; mais tarde venceria a nova tentativa do alerta.
+    for delay_s in (1, 10):
+        run_worker_once(
+            session_factory,
+            sender=lambda _token, data: sent.append(data),
+            now=datetime.now(timezone.utc) + timedelta(seconds=delay_s),
+        )
+
+    assert [(data["type"], data["severity"]) for data in sent] == [
+        ("possible_fall", "recovered")
+    ]
+    assert {item.status for item in _outbox(engine).values()} == {"completed"}
+
+
+def test_alert_and_update_of_the_same_batch_are_sent_in_order(
+    backend: tuple[TestClient, Engine],
+) -> None:
+    client, engine = backend
+    _associate_caregiver_with_fcm_token(engine)
+    _post_event(client, 1)
+    _post_event(client, 1, "assessed", "no_recovery")
+
+    sent: list[str] = []
+    run_worker_once(
+        client.app.state.session_factory,
+        sender=lambda _token, data: sent.append(data["type"]),
+    )
+
+    assert sent == ["possible_fall", "severity_update"]
+
+
+def test_unexpected_sender_error_is_retried_and_does_not_block_others(
+    backend: tuple[TestClient, Engine],
+) -> None:
+    client, engine = backend
+    _associate_caregiver_with_fcm_token(engine)
+    _post_event(client, 1)
+    _post_event(client, 2)
+    sent: list[str] = []
+
+    def sender(_token: str, data: dict[str, str]) -> None:
+        if data["event_id"].endswith("-1"):
+            raise ValueError("unexpected")
+        sent.append(data["event_id"])
+
+    assert run_worker_once(client.app.state.session_factory, sender=sender) == (0, 2)
+
+    assert sent == [f"{DEVICE_ID}-12-2"]
+    with Session(engine) as session:
+        statuses = session.scalars(select(NotificationDelivery.status)).all()
+        assert sorted(statuses) == ["queued", "sent"]
+
+
+def test_delivery_expires_and_retry_delay_is_capped(
+    backend: tuple[TestClient, Engine],
+) -> None:
+    client, engine = backend
+    _associate_caregiver_with_fcm_token(engine)
+    _post_event(client, 1)
+    session_factory = client.app.state.session_factory
+    attempts: list[str] = []
+
+    def failing_sender(token: str, _data: dict[str, str]) -> None:
+        attempts.append(token)
+        raise TransientFcmError("temporary network failure")
+
+    now = datetime.now(timezone.utc)
+    for _ in range(10):
+        run_worker_once(session_factory, sender=failing_sender, now=now)
+        with Session(engine) as session:
+            next_attempt = session.scalar(select(NotificationDelivery)).next_attempt_at
+        next_attempt = next_attempt.replace(tzinfo=timezone.utc)
+        assert next_attempt - now <= timedelta(seconds=60)
+        now = next_attempt
+
+    run_worker_once(session_factory, sender=failing_sender, now=now + timedelta(days=1))
+
+    assert len(attempts) == 10
+    with Session(engine) as session:
+        delivery = session.scalar(select(NotificationDelivery))
+        assert (delivery.status, delivery.last_error) == ("failed", "expired")
+
+
+def test_worker_loop_survives_a_failed_cycle(monkeypatch: pytest.MonkeyPatch) -> None:
+    class StopLoop(BaseException):
+        pass
+
+    cycles: list[int] = []
+
+    def run_once(*_args) -> None:
+        cycles.append(1)
+        if len(cycles) == 1:
+            raise RuntimeError("database unavailable")
+        raise StopLoop
+
+    monkeypatch.setattr(notifications, "run_worker_once", run_once)
+    monkeypatch.setattr(notifications.time, "sleep", lambda _seconds: None)
+
+    with pytest.raises(StopLoop):
+        notifications.run_worker_forever(session_factory=None)
+
+    assert len(cycles) == 2
+
+
+@pytest.mark.parametrize(
+    ("data", "priority"),
+    [
+        ({"type": "possible_fall", "severity": "pending"}, "high"),
+        ({"type": "severity_update", "severity": "no_recovery"}, "high"),
+        ({"type": "severity_update", "severity": "recovered"}, "normal"),
+        ({"type": "device_offline"}, "high"),
+    ],
+)
+def test_fcm_android_priority(
+    monkeypatch: pytest.MonkeyPatch, data: dict[str, str], priority: str
+) -> None:
+    sent = []
+    monkeypatch.setattr(notifications, "_get_firebase_app", lambda: None)
+    monkeypatch.setattr(
+        notifications.messaging, "send", lambda message, app: sent.append(message)
+    )
+
+    notifications.send_fcm_message("fcm-device-token-0123456789", data)
+
+    assert sent[0].android.priority == priority
+
+
+def test_concurrent_duplicate_event_is_acknowledged(
+    backend: tuple[TestClient, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, engine = backend
+    _associate_caregiver_with_fcm_token(engine)
+    _post_event(client, 1)
+    original_get = Session.get
+    missed: list[bool] = []
+
+    def stale_get(self, entity, ident, *args, **kwargs):
+        # A primeira consulta não vê o evento, como numa inserção concorrente.
+        if entity is DeviceEvent and not missed:
+            missed.append(True)
+            return None
+        return original_get(self, entity, ident, *args, **kwargs)
+
+    monkeypatch.setattr(Session, "get", stale_get)
+
+    response = _post_event(client, 1)
+
+    assert response.status_code == 200
+    assert response.json()["duplicate"] is True
+
+
+@pytest.mark.parametrize("interval", [59, 3601])
+def test_registration_rejects_heartbeat_interval_outside_device_range(
+    backend: tuple[TestClient, Engine], interval: int
+) -> None:
+    _, engine = backend
+    with Session(engine) as session, pytest.raises(ValueError):
+        register_device(session, DEVICE_ID, "sala-01", "Sala", interval)
 
 
 def test_worker_detects_offline_device_and_sends_one_notification(

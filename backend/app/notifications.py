@@ -25,9 +25,10 @@ from backend.app.models import (
 
 
 logger = logging.getLogger(__name__)
-MAX_PUSHES_PER_DEVICE_PER_HOUR = 30
+MAX_ALERTS_PER_DEVICE_PER_HOUR = 60
 WORKER_POLL_INTERVAL_S = 5
-MAX_RETRY_DELAY_S = 3600
+MAX_RETRY_DELAY_S = 60
+MAX_NOTIFICATION_AGE = timedelta(hours=24)
 STALE_DELIVERY_LEASE = timedelta(minutes=5)
 
 FcmSender = Callable[[str, dict[str, str]], None]
@@ -43,10 +44,22 @@ class TransientFcmError(Exception):
 
 def send_fcm_message(token: str, data: dict[str, str]) -> None:
     """Envia uma mensagem de dados para uma instalação através do Firebase Admin."""
+    # Uma mensagem de dados com prioridade normal pode ficar retida com o telemóvel em
+    # repouso. As atualizações que não mostram notificação ficam em "normal", porque o
+    # Android despromove as apps que usam prioridade alta sem avisar o utilizador.
+    silent = (
+        data.get("type") == "severity_update" and data.get("severity") != "no_recovery"
+    )
     try:
         app = _get_firebase_app()
         messaging.send(
-            messaging.Message(token=token, data=data),
+            messaging.Message(
+                token=token,
+                data=data,
+                android=messaging.AndroidConfig(
+                    priority="normal" if silent else "high"
+                ),
+            ),
             app=app,
         )
     except (messaging.UnregisteredError, messaging.SenderIdMismatchError) as error:
@@ -69,7 +82,7 @@ def enqueue_notification(
     data: dict[str, str],
     now: datetime,
 ) -> NotificationOutbox | None:
-    """Guarda uma notificação e os destinatários, respeitando o limite horário."""
+    """Guarda uma notificação e os destinatários; o limite horário aplica-se aos alertas."""
     token_ids = session.scalars(
         select(CaregiverFcmToken.token_id)
         .join(
@@ -93,17 +106,22 @@ def enqueue_notification(
     if existing is not None:
         return existing
 
-    window_start = now - timedelta(hours=1)
-    push_count = session.scalar(
-        select(func.count())
-        .select_from(NotificationOutbox)
-        .where(
-            NotificationOutbox.device_id == device.device_id,
-            NotificationOutbox.created_at >= window_start,
-            NotificationOutbox.status != "suppressed",
+    # Só os alertas de queda contam: as atualizações seguem o respetivo alerta e há no
+    # máximo um aviso offline por episódio, que não se pode perder. Uma queda sem
+    # recuperação passa sempre.
+    is_suppressed = False
+    if message_type == "possible_fall" and data.get("severity") != "no_recovery":
+        alert_count = session.scalar(
+            select(func.count())
+            .select_from(NotificationOutbox)
+            .where(
+                NotificationOutbox.device_id == device.device_id,
+                NotificationOutbox.message_type == "possible_fall",
+                NotificationOutbox.created_at >= now - timedelta(hours=1),
+                NotificationOutbox.status != "suppressed",
+            )
         )
-    )
-    is_suppressed = (push_count or 0) >= MAX_PUSHES_PER_DEVICE_PER_HOUR
+        is_suppressed = (alert_count or 0) >= MAX_ALERTS_PER_DEVICE_PER_HOUR
     notification = NotificationOutbox(
         notification_key=notification_key,
         device_id=device.device_id,
@@ -138,10 +156,18 @@ def enqueue_event_notification(
     severity: str,
 ) -> NotificationOutbox | None:
     """Cria o payload FCM esperado pela app para uma etapa de uma queda."""
-    if stage == "detected":
-        message_type = "possible_fall"
+    alert_key = f"event:{event_id}:detected"
+    alert = session.scalar(
+        select(NotificationOutbox).where(
+            NotificationOutbox.notification_key == alert_key
+        )
+    )
+    if alert is None:
+        # A app ainda não conhece o evento (primeira etapa, "detected" que nunca chegou ou
+        # sem destinatários na altura): anuncia-o como queda, com a gravidade atual.
+        notification_key = alert_key
         data = {
-            "type": message_type,
+            "type": "possible_fall",
             "event_id": event_id,
             "room_id": room_id,
             "room_name": room_name,
@@ -150,10 +176,15 @@ def enqueue_event_notification(
             .replace("+00:00", "Z"),
             "severity": severity,
         }
+    elif stage == "detected":
+        # O alerta já foi anunciado pela etapa "assessed".
+        return alert
+    elif alert.status == "suppressed" and severity != "no_recovery":
+        return None
     else:
-        message_type = "severity_update"
+        notification_key = f"event:{event_id}:assessed"
         data = {
-            "type": message_type,
+            "type": "severity_update",
             "event_id": event_id,
             "severity": severity,
         }
@@ -161,8 +192,8 @@ def enqueue_event_notification(
     return enqueue_notification(
         session=session,
         device=device,
-        notification_key=f"event:{event_id}:{stage}",
-        message_type=message_type,
+        notification_key=notification_key,
+        message_type=data["type"],
         data=data,
         now=datetime.now(timezone.utc),
     )
@@ -270,6 +301,33 @@ def _complete_outbox(
         notification.completed_at = now
 
 
+def _as_utc(value: datetime) -> datetime:
+    """O SQLite devolve datas sem fuso; todas são guardadas em UTC."""
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
+
+def _find_undelivered_alert(
+    session: Session,
+    update_notification: NotificationOutbox,
+    token_id: str,
+) -> tuple[NotificationOutbox, NotificationDelivery | None] | None:
+    """Devolve o alerta de uma atualização se este telemóvel ainda não o recebeu."""
+    alert_key = (
+        update_notification.notification_key.removesuffix(":assessed") + ":detected"
+    )
+    alert = session.scalar(
+        select(NotificationOutbox).where(
+            NotificationOutbox.notification_key == alert_key
+        )
+    )
+    if alert is None:
+        return None
+    delivery = session.get(NotificationDelivery, (alert.notification_id, token_id))
+    if delivery is not None and delivery.status == "sent":
+        return None
+    return alert, delivery
+
+
 def process_pending_notifications(
     session_factory: sessionmaker[Session],
     sender: FcmSender = send_fcm_message,
@@ -288,18 +346,40 @@ def process_pending_notifications(
             )
             token_record = session.get(CaregiverFcmToken, token_id)
             notification = session.get(NotificationOutbox, notification_id)
-            if delivery is None or notification is None:
+            # Uma entrega deste lote pode já ter sido substituída por uma atualização.
+            if (
+                delivery is None
+                or notification is None
+                or delivery.status != "sending"
+            ):
                 continue
+            failure = None
             if token_record is None or not token_record.active:
+                failure = "token_unavailable"
+            elif (
+                _as_utc(current_time) - _as_utc(notification.created_at)
+                > MAX_NOTIFICATION_AGE
+            ):
+                failure = "expired"
+            if failure is not None:
                 delivery.status = "failed"
-                delivery.last_error = "token_unavailable"
+                delivery.last_error = failure
                 _complete_outbox(session, notification_id, current_time)
                 session.commit()
                 processed += 1
                 continue
 
+            data = notification.data
+            pending_alert = None
+            if notification.message_type == "severity_update":
+                pending_alert = _find_undelivered_alert(session, notification, token_id)
+                if pending_alert is not None:
+                    # A app ignora atualizações de eventos que não conhece: envia o alerta
+                    # completo, já com a nova gravidade, qualquer que seja a ordem de envio.
+                    data = {**pending_alert[0].data, "severity": data["severity"]}
+
             try:
-                sender(token_record.token, notification.data)
+                sender(token_record.token, data)
             except PermanentFcmError as error:
                 token_record.active = False
                 delivery.status = "failed"
@@ -310,7 +390,8 @@ def process_pending_notifications(
                     "Desativado token FCM inválido na notificação %s.",
                     notification_id,
                 )
-            except TransientFcmError as error:
+            except Exception as error:
+                # Um erro inesperado é tratado como temporário para não parar as restantes.
                 delay_s = min(2 ** min(delivery.attempts, 12), MAX_RETRY_DELAY_S)
                 delivery.status = "queued"
                 delivery.claimed_at = None
@@ -329,6 +410,15 @@ def process_pending_notifications(
                 delivery.claimed_at = None
                 delivery.last_error = None
                 _complete_outbox(session, notification_id, current_time)
+                if pending_alert is not None:
+                    alert, alert_delivery = pending_alert
+                    if alert_delivery is not None and alert_delivery.status in (
+                        "queued",
+                        "sending",
+                    ):
+                        # O alerta seguiu nesta mensagem; não o repetir sem a gravidade.
+                        alert_delivery.status = "superseded"
+                        _complete_outbox(session, alert.notification_id, current_time)
                 session.commit()
             processed += 1
     return processed
@@ -362,5 +452,12 @@ def run_worker_forever(
         WORKER_POLL_INTERVAL_S,
     )
     while True:
-        run_worker_once(session_factory, sender)
+        try:
+            run_worker_once(session_factory, sender)
+        except Exception:
+            # Uma falha da base de dados não pode terminar o worker.
+            logger.exception(
+                "Falha no ciclo do worker; nova tentativa em %s s.",
+                WORKER_POLL_INTERVAL_S,
+            )
         time.sleep(WORKER_POLL_INTERVAL_S)

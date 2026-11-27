@@ -254,10 +254,13 @@ available in the authenticated device list.
    once. This covers a known gap of the app: it cannot yet tell whether the detector is
    running.
 7. **Rate limiting.**
-   - Cap pushes per device, for example 30 per hour.
-   - Above the cap, store the events and still answer 2xx, but suppress the pushes.
-   - This matters: the current model reaches about 150 false alarms per hour in
-     cross-validation.
+   - Cap `possible_fall` pushes per device at 60 per hour. Severity updates and
+     `device_offline` do not count; heartbeats never produce a push.
+   - A `no_recovery` fall is always pushed, even above the cap.
+   - Above the cap, store the events and still answer 2xx, but suppress the other
+     pushes.
+   - The cap guards against a misbehaving detector, such as a model that is still
+     being calibrated. Real falls are not expected to come close to it.
 8. **Event log for research.** Keep every payload (`probability`, `model_id`,
    `model_hash`, severity). Ideally, also let the caregiver confirm or reject an alert in
    the app. Those answers become field labels for retraining.

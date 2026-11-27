@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'models/alert.dart';
 import 'services/alert_repository.dart';
+import 'services/caregiver_auth_gate.dart';
 import 'services/notification_service.dart';
 
 void main() {
@@ -31,12 +32,18 @@ class WiSentryApp extends StatelessWidget {
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff176b87)),
       useMaterial3: true,
     ),
-    home: const AlertListPage(),
+    home: CaregiverAuthGate(
+      child: const AlertListPage(),
+      authenticatedPageBuilder: (auth) =>
+          AlertListPage(onSignOut: auth.signOut),
+    ),
   );
 }
 
 class AlertListPage extends StatefulWidget {
-  const AlertListPage({super.key});
+  const AlertListPage({super.key, this.onSignOut});
+
+  final VoidCallback? onSignOut;
 
   @override
   State<AlertListPage> createState() => _AlertListPageState();
@@ -98,7 +105,17 @@ class _AlertListPageState extends State<AlertListPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('WiSentry')),
+    appBar: AppBar(
+      title: const Text('WiSentry'),
+      actions: [
+        if (widget.onSignOut != null)
+          IconButton(
+            tooltip: 'Terminar sessão',
+            onPressed: widget.onSignOut,
+            icon: const Icon(Icons.logout),
+          ),
+      ],
+    ),
     body: _loading
         ? const Center(child: CircularProgressIndicator())
         : RefreshIndicator(
@@ -186,9 +203,7 @@ class _FcmDiagnosticsCard extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text(
                   error,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
-                  ),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],
             ],

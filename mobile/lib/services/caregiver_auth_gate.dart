@@ -1,0 +1,253 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../firebase_options.dart';
+
+typedef AuthenticatedPageBuilder = Widget Function(FirebaseAuth auth);
+
+class CaregiverAuthGate extends StatefulWidget {
+  const CaregiverAuthGate({
+    super.key,
+    required this.child,
+    required this.authenticatedPageBuilder,
+  });
+
+  final Widget child;
+  final AuthenticatedPageBuilder authenticatedPageBuilder;
+
+  @override
+  State<CaregiverAuthGate> createState() => _CaregiverAuthGateState();
+}
+
+class _CaregiverAuthGateState extends State<CaregiverAuthGate> {
+  FirebaseAuth? _auth;
+  User? _user;
+  StreamSubscription<User?>? _subscription;
+  bool _initialized = false;
+  bool _firebaseAvailable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+      }
+      final auth = FirebaseAuth.instance;
+      _auth = auth;
+      _firebaseAvailable = true;
+      _user = await auth.authStateChanges().first;
+      // Mantém a página sincronizada com inícios e términos de sessão do Firebase.
+      _subscription = auth.authStateChanges().listen((user) {
+        if (mounted) setState(() => _user = user);
+      });
+    } on FirebaseException {
+      // Sem Firebase funcional, a aplicação continua disponível em modo de demonstração.
+      _firebaseAvailable = false;
+    } on UnsupportedError {
+      _firebaseAvailable = false;
+    } finally {
+      if (mounted) setState(() => _initialized = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_initialized) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (!_firebaseAvailable) return widget.child;
+    final auth = _auth!;
+    final user = _user;
+    if (user == null) return _CaregiverSignInPage(auth: auth);
+    return widget.authenticatedPageBuilder(auth);
+  }
+}
+
+class _CaregiverSignInPage extends StatefulWidget {
+  const _CaregiverSignInPage({required this.auth});
+
+  final FirebaseAuth auth;
+
+  @override
+  State<_CaregiverSignInPage> createState() => _CaregiverSignInPageState();
+}
+
+class _CaregiverSignInPageState extends State<_CaregiverSignInPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _creatingAccount = false;
+  bool _submitting = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _submitting = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final email = _emailController.text.trim();
+      final password = _passwordController.text;
+      // As credenciais são geridas pelo Firebase; a API recebe apenas o respetivo ID token.
+      if (_creatingAccount) {
+        await widget.auth.createUserWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      } else {
+        await widget.auth.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      }
+    } on FirebaseAuthException catch (error) {
+      if (mounted) setState(() => _errorMessage = _messageFor(error.code));
+    } on PlatformException {
+      if (mounted) {
+        setState(
+          () => _errorMessage = 'Não foi possível contactar o Firebase.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  String _messageFor(String code) => switch (code) {
+    'email-already-in-use' => 'Este email já tem uma conta.',
+    'invalid-email' => 'Introduza um endereço de email válido.',
+    'weak-password' => 'A palavra-passe deve ter pelo menos 6 caracteres.',
+    'user-not-found' ||
+    'wrong-password' ||
+    'invalid-credential' => 'Email ou palavra-passe incorretos.',
+    'too-many-requests' => 'Demasiadas tentativas. Tente novamente mais tarde.',
+    'operation-not-allowed' =>
+      'Ative o método email/palavra-passe nas definições do Firebase.',
+    'network-request-failed' => 'Verifique a ligação à Internet.',
+    _ => 'Não foi possível autenticar a conta. Tente novamente.',
+  };
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('WiSentry')),
+    body: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Icon(
+                  Icons.health_and_safety_outlined,
+                  size: 56,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  _creatingAccount
+                      ? 'Criar conta de cuidador'
+                      : 'Iniciar sessão',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 24),
+                TextFormField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => value == null || !value.contains('@')
+                      ? 'Introduza um endereço de email válido.'
+                      : null,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _passwordController,
+                  obscureText: true,
+                  autofillHints: _creatingAccount
+                      ? const [AutofillHints.newPassword]
+                      : const [AutofillHints.password],
+                  decoration: const InputDecoration(
+                    labelText: 'Palavra-passe',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => value == null || value.length < 6
+                      ? 'A palavra-passe deve ter pelo menos 6 caracteres.'
+                      : null,
+                  onFieldSubmitted: (_) => _submit(),
+                ),
+                if (_errorMessage case final message?) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    message,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: _submitting ? null : _submit,
+                  child: _submitting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          _creatingAccount ? 'Criar conta' : 'Iniciar sessão',
+                        ),
+                ),
+                TextButton(
+                  onPressed: _submitting
+                      ? null
+                      : () => setState(() {
+                          _creatingAccount = !_creatingAccount;
+                          _errorMessage = null;
+                        }),
+                  child: Text(
+                    _creatingAccount
+                        ? 'Já tem conta? Inicie sessão'
+                        : 'Ainda não tem conta? Criar conta',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

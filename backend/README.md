@@ -1,10 +1,11 @@
 # WiSentry backend
 
-The first backend milestone implements the receiver endpoints in
+The backend implements the receiver endpoints, caregiver identity, FCM token
+registration and notification queue in
 [`docs/backend_api.md`](../docs/backend_api.md) using FastAPI and PostgreSQL.
-Device events and heartbeat status are stored in PostgreSQL; FCM delivery,
-caregiver authentication/registration and offline notifications are not part of
-this milestone.
+Device events, heartbeat status, caregivers, associations and notification
+delivery state are stored in PostgreSQL. FCM delivery and offline detection run
+in a separate worker process.
 
 ## Run locally
 
@@ -20,11 +21,26 @@ The API creates the initial tables on startup. `GET /health` checks both the API
 process and its database connection. Interactive endpoint documentation is at
 `/docs`.
 
+The app's caregiver endpoints are:
+
+- `GET /v1/caregivers/me`: validates the Firebase ID token and synchronizes the
+  caregiver profile.
+- `GET /v1/caregivers/me/devices`: lists devices linked to that caregiver.
+- `POST /v1/caregivers/me/fcm-tokens`: registers or refreshes an FCM token.
+- `DELETE /v1/caregivers/me/fcm-tokens/{token_id}`: removes one of the
+  caregiver's FCM tokens.
+
+All caregiver endpoints require `Authorization: Bearer <firebase_id_token>`.
+Device events are placed in a PostgreSQL outbox so they can be acknowledged
+quickly and delivered independently. The outbox enforces a rolling limit of 30
+pushes per device per hour; suppressed alerts are still kept in the event log.
+The worker retries temporary FCM errors and disables tokens Firebase reports as
+invalid.
+
 The backend authenticates receiver requests using `Authorization: Bearer
-<device_token>`. Device registration is not exposed yet because the caregiver
-authentication flow has not been chosen. For this milestone, create a device
-record locally; the command prints the token once and stores only its SHA-256
-hash in `devices.token_hash`:
+<device_token>`. Device registration is not exposed yet. For this milestone,
+create a device record locally; the command prints the token once and stores
+only its SHA-256 hash in `devices.token_hash`:
 
 ```powershell
 python -m backend.app.register_device --device-id wisentry-a0b1c2d3e4f5 --room-id sala-01 --room-name "Sala de estar"
@@ -34,8 +50,43 @@ Running the command again for the same `device_id` rotates its token. Save the
 printed token securely and configure the receiver with it; never store or commit
 the raw token.
 
+There is deliberately no public endpoint to claim or associate a device yet:
+knowing a device ID alone is not proof of physical access. Until a QR/BLE/USB
+pairing flow is agreed, link a caregiver who has signed in to a registered
+device using the local administrative command:
+
+```powershell
+python -m backend.app.link_caregiver --caregiver-uid <firebase_uid> --device-id wisentry-a0b1c2d3e4f5
+```
+
+Use `--unlink` to remove that association. A caregiver's Firebase UID can be
+obtained from `GET /v1/caregivers/me`.
+
 Local HTTP is for development only. Deploy behind a TLS 1.2+ reverse proxy and
 expose the receiver endpoints over HTTPS, as required by the device contract.
+
+## Caregiver authentication
+
+Caregivers create an account or sign in in the mobile app with Firebase
+Authentication using email and password. Enable the **Email/Password** provider
+in the Firebase Console under Authentication > Sign-in method. Requests from
+the app to caregiver endpoints must send the Firebase ID token as
+`Authorization: Bearer <id_token>`; this is separate from the receiver token and
+the FCM notification token.
+
+The backend verifies ID tokens with the Firebase Admin SDK. Configure the
+project ID and Application Default Credentials in the backend environment; do
+not add service-account keys to Git:
+
+```powershell
+$env:FIREBASE_PROJECT_ID = "wisentry-81b58"
+$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\secure-path\firebase-service-account.json"
+```
+
+`GET /v1/caregivers/me` is the initial protected endpoint. It returns the
+verified Firebase `uid` and email and can be used to check the app/backend
+authentication flow. Caregiver registration with the receiver and its physical
+pairing flow remain to be designed.
 
 ## Tests
 
@@ -47,3 +98,17 @@ python -m pytest tests\test_backend_api.py
 The API tests use an in-memory SQLite database so they do not require a running
 PostgreSQL server. The backend itself only accepts the configured PostgreSQL
 connection for normal operation.
+
+## Run the notification worker
+
+Start this in a second terminal with the same database and Firebase environment
+variables as the API:
+
+```powershell
+python -m backend.app.worker
+```
+
+The worker checks for offline receivers every five seconds and processes
+pending FCM deliveries from PostgreSQL. Run one worker process for this
+development setup. API event and heartbeat requests can be tested without the
+worker; notifications remain queued until it is running.

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
-from typing import Iterator
+from typing import Callable, Iterator
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -16,9 +16,26 @@ from starlette.middleware import Middleware
 from starlette.responses import JSONResponse
 
 from backend.app.database import Base, create_database_engine
-from backend.app.models import Device, DeviceEvent
-from backend.app.schemas import EventPayload, EventReceipt, HeartbeatPayload
+from backend.app.models import (
+    Caregiver,
+    CaregiverDevice,
+    CaregiverFcmToken,
+    Device,
+    DeviceEvent,
+)
+from backend.app.notifications import enqueue_event_notification
+from backend.app.caregiver_auth import verify_firebase_id_token
+from backend.app.schemas import (
+    CaregiverIdentity,
+    CaregiverDeviceSummary,
+    EventPayload,
+    EventReceipt,
+    FcmTokenReceipt,
+    FcmTokenRegistration,
+    HeartbeatPayload,
+)
 
+CaregiverTokenVerifier = Callable[[str], dict[str, object]]
 
 # Encaminha credenciais em falta ou malformadas para authenticate_device devolver 401.
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -103,6 +120,48 @@ def authenticate_device(
     return device
 
 
+def authenticate_caregiver(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None,
+) -> CaregiverIdentity:
+    """Valida o ID token Firebase e extrai a identidade estável do cuidador."""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=401,
+            detail="É necessário um token Bearer de cuidador.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    verifier: CaregiverTokenVerifier = request.app.state.caregiver_token_verifier
+    claims = verifier(credentials.credentials)
+    uid = claims.get("uid")
+    if not isinstance(uid, str) or not uid:
+        raise HTTPException(status_code=401, detail="Token de cuidador inválido.")
+    email = claims.get("email")
+    return CaregiverIdentity(uid=uid, email=email if isinstance(email, str) else None)
+
+
+def get_or_create_caregiver(
+    session: Session,
+    identity: CaregiverIdentity,
+) -> Caregiver:
+    """Cria o perfil local após autenticação e tolera dois primeiros acessos simultâneos."""
+    caregiver = session.get(Caregiver, identity.uid)
+    if caregiver is None:
+        caregiver = Caregiver(uid=identity.uid, email=identity.email)
+        session.add(caregiver)
+        try:
+            session.flush()
+        except IntegrityError:
+            session.rollback()
+            caregiver = session.get(Caregiver, identity.uid)
+            if caregiver is None:
+                raise
+    elif caregiver.email != identity.email:
+        caregiver.email = identity.email
+    return caregiver
+
+
 def check_content_encoding(request: Request) -> None:
     """Impõe o requisito do contrato de que o corpo JSON não seja comprimido."""
     if request.headers.get("content-encoding", "identity").lower() != "identity":
@@ -111,7 +170,10 @@ def check_content_encoding(request: Request) -> None:
         )
 
 
-def create_app(engine: Engine | None = None) -> FastAPI:
+def create_app(
+    engine: Engine | None = None,
+    caregiver_token_verifier: CaregiverTokenVerifier = verify_firebase_id_token,
+) -> FastAPI:
     """Cria a API; um engine injetado permite testar sem depender do PostgreSQL."""
 
     @asynccontextmanager
@@ -125,6 +187,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         app.state.session_factory = sessionmaker(
             bind=app_engine, expire_on_commit=False
         )
+        app.state.caregiver_token_verifier = caregiver_token_verifier
         try:
             yield
         finally:
@@ -144,6 +207,112 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         """Indica que a API está saudável apenas se a consulta à base de dados tiver sucesso."""
         session.execute(select(1))
         return {"status": "ok", "database": "ok"}
+
+    @app.get("/v1/caregivers/me", response_model=CaregiverIdentity)
+    def get_current_caregiver(
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> CaregiverIdentity:
+        """Confirma o token, sincroniza o perfil e devolve a identidade do cuidador."""
+        identity = authenticate_caregiver(request, credentials)
+        get_or_create_caregiver(session, identity)
+        session.commit()
+        return identity
+
+    @app.get(
+        "/v1/caregivers/me/devices",
+        response_model=list[CaregiverDeviceSummary],
+    )
+    def list_caregiver_devices(
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> list[CaregiverDeviceSummary]:
+        """Lista apenas os dispositivos associados ao cuidador autenticado."""
+        identity = authenticate_caregiver(request, credentials)
+        devices = session.scalars(
+            select(Device)
+            .join(CaregiverDevice, CaregiverDevice.device_id == Device.device_id)
+            .where(CaregiverDevice.caregiver_uid == identity.uid)
+            .order_by(Device.room_name, Device.device_id)
+        )
+        return [
+            CaregiverDeviceSummary(
+                device_id=device.device_id,
+                room_id=device.room_id,
+                room_name=device.room_name,
+                last_seen=device.last_seen,
+                last_heartbeat=device.last_heartbeat,
+            )
+            for device in devices
+        ]
+
+    @app.post(
+        "/v1/caregivers/me/fcm-tokens",
+        response_model=FcmTokenReceipt,
+        status_code=201,
+    )
+    def register_caregiver_fcm_token(
+        payload: FcmTokenRegistration,
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> FcmTokenReceipt:
+        """Guarda ou atualiza o token FCM da instalação da app autenticada."""
+        identity = authenticate_caregiver(request, credentials)
+        get_or_create_caregiver(session, identity)
+
+        token_record = session.scalar(
+            select(CaregiverFcmToken).where(CaregiverFcmToken.token == payload.token)
+        )
+        if token_record is None:
+            token_record = CaregiverFcmToken(
+                caregiver_uid=identity.uid,
+                token=payload.token,
+            )
+            session.add(token_record)
+        else:
+            # Um token renovado ou reutilizado passa a pertencer à conta que o registou.
+            token_record.caregiver_uid = identity.uid
+            token_record.active = True
+            token_record.updated_at = datetime.now(timezone.utc)
+        try:
+            session.commit()
+        except IntegrityError:
+            # Uma renovação concorrente do mesmo token não deve devolver erro à app.
+            session.rollback()
+            get_or_create_caregiver(session, identity)
+            token_record = session.scalar(
+                select(CaregiverFcmToken).where(
+                    CaregiverFcmToken.token == payload.token
+                )
+            )
+            if token_record is None:
+                raise
+            token_record.caregiver_uid = identity.uid
+            token_record.active = True
+            token_record.updated_at = datetime.now(timezone.utc)
+            session.commit()
+        return FcmTokenReceipt(token_id=token_record.token_id)
+
+    @app.delete(
+        "/v1/caregivers/me/fcm-tokens/{token_id}",
+        status_code=204,
+    )
+    def delete_caregiver_fcm_token(
+        token_id: str,
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> None:
+        """Remove apenas um token FCM pertencente ao cuidador autenticado."""
+        identity = authenticate_caregiver(request, credentials)
+        token_record = session.get(CaregiverFcmToken, token_id)
+        if token_record is None or token_record.caregiver_uid != identity.uid:
+            raise HTTPException(status_code=404, detail="FCM token not found.")
+        session.delete(token_record)
+        session.commit()
 
     @app.post("/v1/events", response_model=EventReceipt)
     def receive_event(
@@ -176,6 +345,24 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             payload=payload.model_dump(mode="json", by_alias=True),
         )
         session.add(event)
+        # A fila fica na mesma transação do evento para não perder alertas após reinícios.
+        locked_device = session.scalar(
+            select(Device)
+            .where(Device.device_id == device.device_id)
+            .with_for_update()
+        )
+        if locked_device is None:
+            raise HTTPException(status_code=401, detail="Invalid device credentials.")
+        enqueue_event_notification(
+            session=session,
+            device=locked_device,
+            event_id=payload.event_id,
+            stage=payload.stage,
+            room_id=locked_device.room_id,
+            room_name=locked_device.room_name,
+            occurred_at=event.occurred_at,
+            severity=payload.severity,
+        )
         try:
             session.commit()
         except IntegrityError:

@@ -38,15 +38,17 @@ notificações reais recebidas pelo FCM.
 
 1. Crie ou selecione um projeto Firebase e adicione uma aplicação Android com
    o application ID que aparece em `android/app/build.gradle.kts`.
-2. Confirme que `android/app/google-services.json` corresponde à aplicação
+2. Na Firebase Console, ative **Authentication > Sign-in method >
+   Email/Password** para permitir que os cuidadores criem conta e iniciem sessão.
+3. Confirme que `android/app/google-services.json` corresponde à aplicação
    Android configurada e que `lib/firebase_options.dart` contém
    `DefaultFirebaseOptions.currentPlatform`.
-3. Execute `flutter pub get` e `flutter run` no telemóvel Android. O projeto já
+4. Execute `flutter pub get` e `flutter run` no telemóvel Android. O projeto já
    inicializa Firebase antes de solicitar permissões ou obter o token FCM.
-4. Para obter o token de teste, veja a saída de depuração do VS Code. Procure
+5. Para obter o token de teste, veja a saída de depuração do VS Code. Procure
    `WiSentry FCM token:`. Não publique o token no Git e não o coloque no
    firmware. Renovação do token é observada automaticamente.
-5. Configure o backend para enviar uma mensagem FCM com estes dados:
+6. Configure o backend para enviar uma mensagem FCM com estes dados:
 
 ```json
 {
@@ -61,8 +63,10 @@ notificações reais recebidas pelo FCM.
 As credenciais privadas de envio FCM pertencem exclusivamente ao backend. Não
 as coloque nesta aplicação, no firmware ou no Git. O canal Android
 `Alertas de possível queda` tem som e respeita as definições do utilizador.
-O token é obtido e a renovação é observada, mas ainda falta enviá-lo para um
-backend autenticado.
+O token FCM é obtido e a renovação é observada, mas ainda falta enviá-lo para o
+backend. O início de sessão de cuidadores usa Firebase Authentication; o ID
+token Firebase identifica o cuidador perante o backend e não é o mesmo que o
+token FCM usado para receber notificações.
 
 São tratados alertas em primeiro plano, abertura a partir de notificação e
 abertura inicial. A entrega não é garantida, especialmente depois de o
@@ -70,8 +74,8 @@ utilizador forçar a paragem da aplicação.
 
 ## Limitações e próximos passos
 
-- Ainda não há autenticação, vários cuidadores, administração de salas ou
-  sincronização do reconhecimento com o backend.
+- Ainda não há associação entre cuidadores e dispositivos, administração de
+  salas ou sincronização do reconhecimento com o backend.
 - A aplicação não indica que o detetor está ligado nem que o sistema está
   operacional sem receber essa informação.
 - O fluxo real a implementar é `ESP32 -> backend HTTPS -> FCM -> Android`;

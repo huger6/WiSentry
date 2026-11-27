@@ -1,6 +1,7 @@
 """Modelos Pydantic dos pedidos e respostas do contrato de dispositivos versão 1."""
 
 import re
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -75,3 +76,32 @@ class EventReceipt(BaseModel):
 
     accepted: bool = True
     duplicate: bool
+
+
+class CaregiverIdentity(BaseModel):
+    """Identidade verificada do cuidador autenticado pelo Firebase."""
+
+    uid: str
+    email: str | None = None
+
+
+class FcmTokenRegistration(BaseModel):
+    """Token de uma instalação da app a registar para notificações."""
+
+    token: str = Field(min_length=20, max_length=4096, pattern=r"^\S+$")
+
+
+class FcmTokenReceipt(BaseModel):
+    """Identificador opaco do token FCM que pode ser removido pelo cuidador."""
+
+    token_id: str
+
+
+class CaregiverDeviceSummary(BaseModel):
+    """Resumo de um dispositivo já associado ao cuidador autenticado."""
+
+    device_id: str
+    room_id: str
+    room_name: str
+    last_seen: datetime | None
+    last_heartbeat: dict | None

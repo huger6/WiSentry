@@ -20,6 +20,15 @@ class AlertRepository {
       alert.eventId == eventId ? alert.copyWith(acknowledged: true) : alert,
   ];
 
+  List<Alert> updateSeverity(
+    List<Alert> alerts,
+    String eventId,
+    String severity,
+  ) => [
+    for (final alert in alerts)
+      alert.eventId == eventId ? alert.copyWith(severity: severity) : alert,
+  ];
+
   Future<List<Alert>> load() async {
     final preferences = await SharedPreferences.getInstance();
     final raw = preferences.getStringList(_storageKey) ?? <String>[];

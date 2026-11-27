@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/services.dart';
 
 import 'models/alert.dart';
 import 'services/alert_repository.dart';
+import 'services/backend_api.dart';
 import 'services/caregiver_auth_gate.dart';
 import 'services/notification_service.dart';
 
@@ -34,16 +37,15 @@ class WiSentryApp extends StatelessWidget {
     ),
     home: CaregiverAuthGate(
       child: const AlertListPage(),
-      authenticatedPageBuilder: (auth) =>
-          AlertListPage(onSignOut: auth.signOut),
+      authenticatedPageBuilder: (auth) => AlertListPage(auth: auth),
     ),
   );
 }
 
 class AlertListPage extends StatefulWidget {
-  const AlertListPage({super.key, this.onSignOut});
+  const AlertListPage({super.key, this.auth});
 
-  final VoidCallback? onSignOut;
+  final FirebaseAuth? auth;
 
   @override
   State<AlertListPage> createState() => _AlertListPageState();
@@ -52,8 +54,14 @@ class AlertListPage extends StatefulWidget {
 class _AlertListPageState extends State<AlertListPage> {
   final _repository = AlertRepository();
   late final NotificationService _notifications;
+  late final BackendApi? _backendApi;
   List<Alert> _alerts = [];
+  List<CaregiverDevice> _devices = [];
+  String? _caregiverEmail;
+  String? _backendError;
+  String? _registeredFcmTokenId;
   bool _loading = true;
+  bool _backendLoading = true;
   bool _firebaseReady = false;
 
   @override
@@ -62,19 +70,114 @@ class _AlertListPageState extends State<AlertListPage> {
     _notifications = NotificationService(
       onAlert: _receiveAlert,
       onAlertOpened: _openDetails,
+      onSeverityUpdate: _updateSeverity,
+      onDeviceOfflineOpened: () => unawaited(_refreshBackend()),
     );
+    final auth = widget.auth;
+    _backendApi = auth == null
+        ? null
+        : BackendApi(
+            idTokenProvider: () async {
+              return auth.currentUser?.getIdToken();
+            },
+          );
     _load();
   }
 
   Future<void> _load() async {
     final alerts = await _repository.load();
-    await _notifications.initialize();
+    await _notifications.initialize(onTokenUpdated: _registerFcmToken);
     if (!mounted) return;
     setState(() {
       _alerts = alerts;
       _firebaseReady = _notifications.firebaseReady;
       _loading = false;
     });
+    await _refreshBackend();
+  }
+
+  Future<void> _refreshBackend() async {
+    final api = _backendApi;
+    if (api == null) return;
+    setState(() {
+      _backendLoading = true;
+      _backendError = null;
+    });
+    try {
+      final email = await api.getCaregiverEmail();
+      final devices = await api.listDevices();
+      if (!mounted) return;
+      setState(() {
+        _caregiverEmail = email;
+        _devices = devices;
+      });
+      final token = _notifications.fcmToken;
+      if (token != null) await _registerFcmToken(token);
+    } on BackendApiException catch (error) {
+      if (mounted) setState(() => _backendError = error.message);
+    } on FirebaseAuthException catch (error) {
+      if (mounted) {
+        setState(
+          () => _backendError =
+              error.message ?? 'Não foi possível obter o token Firebase.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _backendLoading = false);
+    }
+  }
+
+  Future<void> _registerFcmToken(String token) async {
+    final api = _backendApi;
+    if (api == null) return;
+    try {
+      final previousTokenId = _registeredFcmTokenId;
+      final tokenId = await api.registerFcmToken(token);
+      _registeredFcmTokenId = tokenId;
+      if (previousTokenId != null && previousTokenId != tokenId) {
+        await api.deleteFcmToken(previousTokenId);
+      }
+      if (mounted) setState(() => _backendError = null);
+    } on BackendApiException catch (error) {
+      if (mounted) setState(() => _backendError = error.message);
+    } on FirebaseAuthException catch (error) {
+      if (mounted) {
+        setState(
+          () => _backendError =
+              error.message ?? 'Não foi possível obter o token Firebase.',
+        );
+      }
+    }
+  }
+
+  Future<void> _signOut() async {
+    final api = _backendApi;
+    final tokenId = _registeredFcmTokenId;
+    if (api != null && tokenId != null) {
+      try {
+        await api.deleteFcmToken(tokenId);
+        _registeredFcmTokenId = null;
+      } on BackendApiException catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Não foi possível remover o token FCM do backend: '
+                '${error.message}',
+              ),
+            ),
+          );
+        }
+      }
+    }
+    await widget.auth?.signOut();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_notifications.dispose());
+    _backendApi?.close();
+    super.dispose();
   }
 
   Future<void> _receiveAlert(Alert alert) async {
@@ -88,6 +191,14 @@ class _AlertListPageState extends State<AlertListPage> {
     final updated = _repository.acknowledge(_alerts, alert.eventId);
     await _repository.save(updated);
     if (mounted) setState(() => _alerts = updated);
+  }
+
+  Future<Alert?> _updateSeverity(String eventId, String severity) async {
+    if (!_alerts.any((alert) => alert.eventId == eventId)) return null;
+    final updated = _repository.updateSeverity(_alerts, eventId, severity);
+    await _repository.save(updated);
+    if (mounted) setState(() => _alerts = updated);
+    return updated.firstWhere((alert) => alert.eventId == eventId);
   }
 
   Future<void> _simulate() async {
@@ -108,10 +219,10 @@ class _AlertListPageState extends State<AlertListPage> {
     appBar: AppBar(
       title: const Text('WiSentry'),
       actions: [
-        if (widget.onSignOut != null)
+        if (widget.auth != null)
           IconButton(
             tooltip: 'Terminar sessão',
-            onPressed: widget.onSignOut,
+            onPressed: _signOut,
             icon: const Icon(Icons.logout),
           ),
       ],
@@ -122,11 +233,22 @@ class _AlertListPageState extends State<AlertListPage> {
             onRefresh: () async {
               final alerts = await _repository.load();
               if (mounted) setState(() => _alerts = alerts);
+              await _refreshBackend();
             },
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 _ConfigurationBanner(firebaseReady: _firebaseReady),
+                if (_backendApi != null) ...[
+                  const SizedBox(height: 12),
+                  _BackendDevicesCard(
+                    email: _caregiverEmail,
+                    devices: _devices,
+                    error: _backendError,
+                    loading: _backendLoading,
+                    onRefresh: _refreshBackend,
+                  ),
+                ],
                 if (kDebugMode) ...[
                   const SizedBox(height: 12),
                   _FcmDiagnosticsCard(service: _notifications),
@@ -175,63 +297,12 @@ class _FcmDiagnosticsCard extends StatelessWidget {
       leading: const Icon(Icons.bug_report_outlined),
       title: const Text('Diagnóstico FCM (debug)'),
       subtitle: Text(
-        'Permissão: ${_permissionLabel(service.notificationAuthorizationStatus)}',
+        'Permissão: ${_permissionLabel(service.notificationAuthorizationStatus)}'
+        '\nToken FCM: ${service.fcmToken == null ? 'indisponível' : 'obtido'}'
+        '${service.fcmTokenError == null ? '' : '\n${service.fcmTokenError}'}',
       ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => _showDiagnostics(context),
     ),
   );
-
-  Future<void> _showDiagnostics(BuildContext context) async {
-    final token = service.fcmToken;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Diagnóstico FCM'),
-        content: SingleChildScrollView(
-          child: ListBody(
-            children: [
-              Text(
-                'Permissão de notificações: '
-                '${_permissionLabel(service.notificationAuthorizationStatus)}',
-              ),
-              const SizedBox(height: 16),
-              const Text('Token FCM atual:'),
-              const SizedBox(height: 4),
-              SelectableText(token ?? 'Não disponível'),
-              if (service.fcmTokenError case final error?) ...[
-                const SizedBox(height: 16),
-                Text(
-                  error,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: token == null
-                ? null
-                : () async {
-                    await Clipboard.setData(ClipboardData(text: token));
-                    if (dialogContext.mounted) Navigator.pop(dialogContext);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Token FCM copiado.')),
-                      );
-                    }
-                  },
-            child: const Text('Copiar token'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Fechar'),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 String _permissionLabel(AuthorizationStatus? status) => switch (status) {
@@ -261,11 +332,92 @@ class _ConfigurationBanner extends StatelessWidget {
       ),
       subtitle: Text(
         firebaseReady
-            ? 'Aguardando alertas enviados pelo backend.'
+            ? 'FCM ativo. A ligação à API e os dispositivos aparecem abaixo.'
             : 'Firebase não configurado. Os alertas apresentados são fictícios.',
       ),
     ),
   );
+}
+
+class _BackendDevicesCard extends StatelessWidget {
+  const _BackendDevicesCard({
+    required this.email,
+    required this.devices,
+    required this.error,
+    required this.loading,
+    required this.onRefresh,
+  });
+
+  final String? email;
+  final List<CaregiverDevice> devices;
+  final String? error;
+  final bool loading;
+  final Future<void> Function() onRefresh;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Ligação à API',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Atualizar dados da API',
+                onPressed: loading ? null : onRefresh,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          if (loading)
+            const LinearProgressIndicator()
+          else if (error != null)
+            Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            )
+          else ...[
+            if (email != null) Text('Conta: $email'),
+            if (devices.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Ainda não há dispositivos associados a esta conta.',
+                ),
+              )
+            else
+              ...devices.map(
+                (device) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.sensors),
+                  title: Text(device.roomName),
+                  subtitle: Text(
+                    '${device.deviceId}\n'
+                    'Último sinal: ${_formatLastSeen(context, device.lastSeen)}',
+                  ),
+                  isThreeLine: true,
+                ),
+              ),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+String _formatLastSeen(BuildContext context, DateTime? lastSeen) {
+  if (lastSeen == null) return 'Ainda não recebido';
+  final local = lastSeen.toLocal();
+  final localizations = MaterialLocalizations.of(context);
+  return '${localizations.formatFullDate(local)}, '
+      '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
 }
 
 class _EmptyState extends StatelessWidget {
@@ -308,7 +460,8 @@ class _AlertCard extends StatelessWidget {
       subtitle: Text(
         '${_formatDate(context, alert.occurredAt)}\n'
         '${alert.isDemo ? 'DEMONSTRAÇÃO - ' : ''}'
-        '${alert.acknowledged ? 'Reconhecido' : 'Pendente'}',
+        '${alert.acknowledged ? 'Reconhecido' : 'Pendente'}'
+        '${alert.severity == null ? '' : ' - ${_severityLabel(alert.severity!)}'}',
       ),
       isThreeLine: true,
       trailing: alert.acknowledged
@@ -352,6 +505,8 @@ class AlertDetailsPage extends StatelessWidget {
           const SizedBox(height: 24),
           Text('Sala: ${alert.roomName} (${alert.roomId})'),
           Text('Data e hora: ${_formatDate(context, alert.occurredAt)}'),
+          if (alert.severity != null)
+            Text('Estado após a queda: ${_severityLabel(alert.severity!)}'),
           Text('ID da ocorrência: ${alert.eventId}'),
           const SizedBox(height: 24),
           const Text(
@@ -385,3 +540,11 @@ String _formatDate(BuildContext context, DateTime utc) {
   return '${localizations.formatFullDate(local)}, '
       '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
 }
+
+String _severityLabel(String severity) => switch (severity) {
+  'pending' => 'em avaliação',
+  'no_recovery' => 'sem recuperação detetada',
+  'recovered' => 'recuperação detetada',
+  'unknown' => 'avaliação inconclusiva',
+  _ => 'desconhecido',
+};

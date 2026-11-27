@@ -24,4 +24,5 @@ def create_database_engine(database_url: str | None = None) -> Engine:
             f"Set {DATABASE_URL_ENV} to connect the backend to PostgreSQL."
         )
     # Descarta ligações antigas do conjunto para não as entregar a um pedido da API.
-    return create_engine(url, pool_pre_ping=True)
+    # Os parâmetros das consultas incluem tokens FCM, que não podem aparecer nos erros.
+    return create_engine(url, pool_pre_ping=True, hide_parameters=True)

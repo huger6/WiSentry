@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wisentry_mobile/models/alert.dart';
 import 'package:wisentry_mobile/services/alert_repository.dart';
 
@@ -82,5 +83,32 @@ void main() {
 
     expect(updated.single.severity, 'recovered');
     expect(original.severity, isNull);
+  });
+
+  test('uma repetição traz a avaliação final mas nunca a apaga', () {
+    final pending = sample().copyWith(severity: 'pending');
+    final assessed = sample().copyWith(severity: 'no_recovery');
+
+    expect(
+      repository.merge([pending], assessed).single.severity,
+      'no_recovery',
+    );
+    expect(
+      repository.merge([assessed], pending).single.severity,
+      'no_recovery',
+    );
+  });
+
+  test('alterações seguidas partem da lista guardada mais recente', () async {
+    SharedPreferences.setMockInitialValues({});
+
+    await Future.wait([
+      repository.update((stored) => repository.merge(stored, sample())),
+      repository.update(
+        (stored) => repository.merge(stored, sample(eventId: 'evento-2')),
+      ),
+    ]);
+
+    expect(await repository.load(), hasLength(2));
   });
 }

@@ -32,10 +32,22 @@ The app's caregiver endpoints are:
 
 All caregiver endpoints require `Authorization: Bearer <firebase_id_token>`.
 Device events are placed in a PostgreSQL outbox so they can be acknowledged
-quickly and delivered independently. The outbox enforces a rolling limit of 30
-pushes per device per hour; suppressed alerts are still kept in the event log.
-The worker retries temporary FCM errors and disables tokens Firebase reports as
-invalid.
+quickly and delivered independently.
+
+- **Rate limit.** A rolling limit of 60 `possible_fall` alerts per device per hour.
+  A `no_recovery` fall is always sent, even above the limit. Severity updates of a
+  delivered alert and `device_offline` messages do not count and are not capped.
+  The `recovered` and `unknown` updates of a suppressed alert are suppressed too.
+  Heartbeats never reach the phones. Every event is still kept in the event log.
+- **Unknown events.** A phone that has not received the alert of an event (for
+  example, only the `assessed` stage arrived, or the first send is still failing)
+  gets a full `possible_fall` with the current severity instead of a
+  `severity_update`.
+- **FCM priority.** Messages are sent with high Android priority, except the
+  `recovered` and `unknown` severity updates, which show no notification.
+- **Retries.** The worker retries failed sends with a delay that doubles up to 60 s
+  and gives up after 24 h. It disables tokens Firebase reports as invalid, and keeps
+  running after database or unexpected errors.
 
 The backend authenticates receiver requests using `Authorization: Bearer
 <device_token>`. Device registration is not exposed yet. For this milestone,
@@ -46,6 +58,7 @@ only its SHA-256 hash in `devices.token_hash`:
 python -m backend.app.register_device --device-id wisentry-a0b1c2d3e4f5 --room-id sala-01 --room-name "Sala de estar"
 ```
 
+`--heartbeat-interval-s` accepts 60 to 3600 seconds, the range the receiver uses.
 Running the command again for the same `device_id` rotates its token. Save the
 printed token securely and configure the receiver with it; never store or commit
 the raw token.

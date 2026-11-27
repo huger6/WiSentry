@@ -324,6 +324,15 @@ def create_app(
         """Guarda uma etapa da queda uma única vez e confirma as tentativas repetidas do firmware."""
         check_content_encoding(request)
         device = authenticate_device(payload.device_id, credentials, session)
+        # Bloquear o dispositivo antes de consultar e inserir serializa os pedidos
+        # concorrentes. Fazê-lo depois da inserção podia causar deadlock no PostgreSQL.
+        locked_device = session.scalar(
+            select(Device)
+            .where(Device.device_id == device.device_id)
+            .with_for_update()
+        )
+        if locked_device is None:
+            raise HTTPException(status_code=401, detail="Invalid device credentials.")
         existing = session.get(DeviceEvent, (payload.event_id, payload.stage))
         if existing is not None:
             # Impede que outro dispositivo reclame um evento com o mesmo identificador.
@@ -344,26 +353,19 @@ def create_app(
             received_at=received_at,
             payload=payload.model_dump(mode="json", by_alias=True),
         )
-        session.add(event)
-        # A fila fica na mesma transação do evento para não perder alertas após reinícios.
-        locked_device = session.scalar(
-            select(Device)
-            .where(Device.device_id == device.device_id)
-            .with_for_update()
-        )
-        if locked_device is None:
-            raise HTTPException(status_code=401, detail="Invalid device credentials.")
-        enqueue_event_notification(
-            session=session,
-            device=locked_device,
-            event_id=payload.event_id,
-            stage=payload.stage,
-            room_id=locked_device.room_id,
-            room_name=locked_device.room_name,
-            occurred_at=event.occurred_at,
-            severity=payload.severity,
-        )
         try:
+            session.add(event)
+            # A fila fica na mesma transação do evento para não perder alertas após reinícios.
+            enqueue_event_notification(
+                session=session,
+                device=locked_device,
+                event_id=payload.event_id,
+                stage=payload.stage,
+                room_id=locked_device.room_id,
+                room_name=locked_device.room_name,
+                occurred_at=event.occurred_at,
+                severity=payload.severity,
+            )
             session.commit()
         except IntegrityError:
             # Uma tentativa concorrente pode ter inserido esta chave composta após a consulta inicial.

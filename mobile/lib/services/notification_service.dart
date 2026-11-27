@@ -17,6 +17,11 @@ typedef SeverityUpdateReceived =
 typedef DeviceOfflineOpened = void Function();
 typedef FcmTokenUpdated = Future<void> Function(String token);
 
+// Um alerta pode chegar já avaliado, se a primeira mensagem não tiver sido entregue.
+String _alertTitle(Alert alert) => alert.severity == 'no_recovery'
+    ? 'Sem recuperação detetada'
+    : 'Possível queda detetada';
+
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
@@ -41,13 +46,21 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   final int notificationId;
   final String? payload;
   var deliveredAlert = alert;
-  if (type == 'severity_update' && eventId is String && severity is String) {
-    final repository = AlertRepository();
-    final alerts = await repository.load();
-    if (alerts.any((item) => item.eventId == eventId)) {
-      final updated = repository.updateSeverity(alerts, eventId, severity);
-      await repository.save(updated);
-      deliveredAlert = updated.firstWhere((item) => item.eventId == eventId);
+  final repository = AlertRepository();
+  if (alert != null) {
+    // Guarda já o alerta: a app pode ser aberta pelo ícone e não pela notificação.
+    final alerts = await repository.update(
+      (stored) => repository.merge(stored, alert),
+    );
+    deliveredAlert = alerts.firstWhere((item) => item.eventId == alert.eventId);
+  } else if (type == 'severity_update' &&
+      eventId is String &&
+      severity is String) {
+    final alerts = await repository.update(
+      (stored) => repository.updateSeverity(stored, eventId, severity),
+    );
+    for (final item in alerts) {
+      if (item.eventId == eventId) deliveredAlert = item;
     }
   }
   if (type == 'severity_update' &&
@@ -64,7 +77,7 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   } else if (type == 'severity_update') {
     return;
   } else if (deliveredAlert != null) {
-    title = 'Possível queda detetada';
+    title = _alertTitle(deliveredAlert);
     body = '${deliveredAlert.roomName} - toque para ver os detalhes';
     notificationId = deliveredAlert.eventId.hashCode;
     payload = jsonEncode(deliveredAlert.toJson());
@@ -225,12 +238,15 @@ class NotificationService {
       final severity = message.data['severity'];
       if (eventId is! String || severity is! String) return;
       final alert = await onSeverityUpdate(eventId, severity);
-      if (alert != null && severity == 'no_recovery') {
+      // Avisa mesmo que o evento já não esteja guardado neste telemóvel.
+      if (severity == 'no_recovery') {
         await _showLocalNotification(
-          id: alert.eventId.hashCode,
+          id: eventId.hashCode,
           title: 'Sem recuperação detetada',
-          body: '${alert.roomName} - verifique presencialmente a situação.',
-          payload: jsonEncode(alert.toJson()),
+          body: alert == null
+              ? 'Verifique presencialmente a situação da ocorrência.'
+              : '${alert.roomName} - verifique presencialmente a situação.',
+          payload: alert == null ? null : jsonEncode(alert.toJson()),
         );
       }
       return;
@@ -244,7 +260,7 @@ class NotificationService {
     await onAlert(alert);
     await _showLocalNotification(
       id: alert.eventId.hashCode,
-      title: 'Possível queda detetada',
+      title: _alertTitle(alert),
       body: '${alert.roomName} - toque para ver os detalhes',
       payload: jsonEncode(alert.toJson()),
     );

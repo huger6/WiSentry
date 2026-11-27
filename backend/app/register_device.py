@@ -11,6 +11,10 @@ from backend.app.database import Base, create_database_engine
 from backend.app.models import Device
 
 
+MIN_HEARTBEAT_INTERVAL_S = 60
+MAX_HEARTBEAT_INTERVAL_S = 3600
+
+
 def register_device(
     session: Session,
     device_id: str,
@@ -23,8 +27,12 @@ def register_device(
         raise ValueError("device_id must be wisentry- followed by 12 lowercase hex digits")
     if not room_id or not room_name:
         raise ValueError("room_id and room_name must not be empty")
-    if heartbeat_interval_s < 1:
-        raise ValueError("heartbeat_interval_s must be positive")
+    # O recetor limita o intervalo a esta gama; fora dela, a deteção offline ficaria errada.
+    if not MIN_HEARTBEAT_INTERVAL_S <= heartbeat_interval_s <= MAX_HEARTBEAT_INTERVAL_S:
+        raise ValueError(
+            f"heartbeat_interval_s must be between {MIN_HEARTBEAT_INTERVAL_S} "
+            f"and {MAX_HEARTBEAT_INTERVAL_S}"
+        )
 
     # Os 32 bytes aleatórios geram o token base64url de 43 caracteres exigido pelo contrato.
     token = secrets.token_urlsafe(32)

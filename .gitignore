@@ -4,7 +4,7 @@
 .pytest_cache/
 *.stats.csv
 *.meta.json
-# Session metadata (room, person, positions) is needed for room/person splits and
+# Session metadata (room, positions) is needed for room splits and
 # room-aware model selection, so capture metadata is tracked.
 !dataset/raw/**/*.meta.json
 *build/
@@ -17,3 +17,4 @@ models/runs/
 dataset/processed/
 docs/generated/figures/
 docs/generated/processed/
+dataset/status.md

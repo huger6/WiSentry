@@ -13,16 +13,16 @@ WiSentry is a research project: **fall detection from Wi-Fi CSI (Channel State I
 | Wake-on-motion | Secondary | Not implemented. The receiver currently pings and captures all the time at about 100 Hz. |
 | Power efficiency | Secondary | Not implemented. |
 | Mobile app to provision the receiver (send the AP's SSID and password) | Secondary | Protocol defined in `docs/provisioning.md`: BLE GATT first, with USB as fallback and binary TLV messages. The firmware side is still to come. The receiver already reads its configuration from NVS (`config_store.c`), falling back to Kconfig development values until it is provisioned. |
-| Room-aware dynamic models | Secondary (new idea) | Not implemented. The user would enter a 2D room map with estimated measurements (input method TBD), and the system would pick a model trained on datasets from similar rooms. Each recorded dataset therefore needs its room data stored with it, including the 2D shape. Already in place: model cards record each run's training rooms and people, `models/registry/` holds promoted models, `train --split room` measures how well models generalize across rooms, and `--init-from <run> --freeze-front --rooms R` fine-tunes a model for one room. |
+| Room-aware dynamic models | Secondary (new idea) | Not implemented. The user would enter a 2D room map with estimated measurements (input method TBD), and the system would pick a model trained on datasets from similar rooms. Each recorded dataset therefore needs its room data stored with it, including the 2D shape. Already in place: model cards record each run's training rooms, `models/registry/` holds promoted models, `train --split room` measures how well models generalize across rooms, and `--init-from <run> --freeze-front --rooms R` fine-tunes a model for one room. |
 | Breathing detection after a fall | Optional, only if time allows | Not implemented. Breathing (~0.1–0.5 Hz) falls mostly below the current 0.5 Hz high-pass in `preprocessing/config.py`, so it will need its own band preset. |
 
 ### Room metadata today
 
-Room metadata is limited to free-text/scalar session fields: `room`, `esp32_position`, `router_position`, `esp32_router_distance`, `person_id`, `person_position`, `activity` and `notes`. These come from `SESSION_FIELDS` in `serial_collector.py` and are written to `.meta.json`.
+Room metadata is limited to free-text/scalar session fields: `room`, `esp32_position`, `router_position`, `esp32_router_distance`, `person_position`, `activity` and `notes`. These come from `SESSION_FIELDS` in `serial_collector.py` and are written to `.meta.json`. Who took part is written only in `notes`, for the project statistics: there is no `person_id` field and no split by person.
 
 `_session_context()` drops every `--session-file` key that is not in `SESSION_FIELDS`. A room-geometry schema or a room registry therefore needs explicit support; extra JSON keys are silently lost.
 
-`.meta.json` files under `dataset/raw/` are tracked in git, through a `.gitignore` exception. Room and person splits read `room` and `person_id` from them.
+`.meta.json` files under `dataset/raw/` are tracked in git, through a `.gitignore` exception. The room split reads `room` from them.
 
 ## Hardware topology
 
@@ -106,7 +106,7 @@ python tools\mock_backend.py --token <token> [--port 8080] [--fail 503 --fail-co
 
 ```powershell
 python -m ml_pipeline.training.dataset build [--band movement|wideband] [--normalization none|trailing_rms]
-python -m ml_pipeline.training.train --model {baseline,cnn_gru,cnn_tcn} --split {capture,room,person,self} [--seeds 0 1 2] [--gate] [--window-s 4]
+python -m ml_pipeline.training.train --model {baseline,cnn_gru,cnn_tcn} --split {capture,room,self} [--seeds 0 1 2] [--gate] [--window-s 4]
 python -m ml_pipeline.training.train --init-from <run_id> --freeze-front --rooms <room>   # room fine-tuning
 python -m ml_pipeline.training.evaluate replay <run_id> <raw capture.csv>     # probability/alarm plot
 python -m ml_pipeline.training.evaluate summary                               # docs/generated/training/summary.md

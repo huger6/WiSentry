@@ -26,8 +26,8 @@ switch (--split?)
 case (capture)
   :Stratified k-fold over captures
   (falls spread evenly across folds);
-case (room / person)
-  :Leave one room / person out;
+case (room)
+  :Leave one room out;
 case (self)
   :Train = test (sanity check only);
 endswitch

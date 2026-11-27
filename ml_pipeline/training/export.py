@@ -57,7 +57,7 @@ def run_dataset(run: SavedRun, log: Callable[[str], None]) -> Dataset:
         except ValueError as exc:
             log(f"  skipped {capture.stem}: {exc}")
             continue
-        replayed.room, replayed.person = capture.room, capture.person
+        replayed.room = capture.room
         captures.append(replayed)
     return Dataset(run.dataset_config, f"{dataset.key}-run-mask", list(run.card["subcarriers"]), run.channels,
                    captures, dataset.excluded, dataset.warnings, run.path)
@@ -236,7 +236,6 @@ def build_package(run: SavedRun, dataset: Dataset, model_id: str | None = None, 
         "arch": run.card["model"],
         "split": run.card.get("split"),
         "rooms": run.card.get("rooms", []),
-        "people": run.card.get("people", []),
         "dataset_key": run.card.get("dataset_key"),
         "git": run.card.get("git"),
         "threshold": run.card["threshold"],

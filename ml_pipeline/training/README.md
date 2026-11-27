@@ -63,9 +63,8 @@ python -m ml_pipeline.training.train --model cnn_tcn
 python -m ml_pipeline.training.train --model cnn_gru --gate        # run the network only when motion is detected
 python -m ml_pipeline.training.train --model cnn_gru --amp --time-stretch 0.1
 
-# Generalization, once at least 2 rooms or 2 people are recorded in session metadata
+# Generalization across rooms (needs at least 2 rooms in session metadata)
 python -m ml_pipeline.training.train --model cnn_gru --split room
-python -m ml_pipeline.training.train --model cnn_gru --split person
 
 # Sanity check: train and test on the same captures; should reach about 100 %
 python -m ml_pipeline.training.train --model cnn_gru --split self
@@ -121,7 +120,7 @@ The model card records:
 - the original indices of the subcarriers kept by the global mask
 - the normalization statistics
 - the threshold and the gate (stillness) threshold
-- every training capture, with its SHA-1, room and person
+- every training capture, with its SHA-1 and room
 - the cross-validation results
 - library versions and the git commit
 
@@ -145,7 +144,7 @@ The model card records:
 
 - **Folds:**
   - `capture`: stratified k-fold over captures, spreading falls evenly across folds.
-  - `room` and `person`: leave one room or person out.
+  - `room`: leave one room out.
 
   A capture never appears in both training and test. Random window splits would leak information between overlapping windows.
 - **Threshold:** inside each fold, the threshold is the highest value that reaches 95 % event recall on held-out validation captures.

@@ -31,14 +31,14 @@ Options:
   firmware ID (`wisentry_<project>/<version>`), prints that ID, and warns when
   the receiver does not run `firmware/collector`, the firmware for datasets.
   Firmware settings are no longer duplicated as capture command options.
-- `--session-file FILE.json`: load room, position, distance, person, and activity
+- `--session-file FILE.json`: load room, positions, distance, and activity
   context from JSON. Direct context options override the corresponding file
   values.
 - `--subcarrier-mask`: optional mask identifier/description stored in metadata.
 - `--start-delay SECONDS`: beep during a countdown before capture begins.
 - `--duration SECONDS`: stop automatically and close output files.
 - `--notes TEXT`, `--room`, `--esp32-position`, `--router-position`,
-  `--esp32-router-distance`, `--person-id`, `--person-position`, and
+  `--esp32-router-distance`, `--person-position`, and
   `--activity`: session context stored in metadata. Use `--form` to enter these
   fields interactively before the countdown.
 - `--hotkey KEY`: global function key that writes an event marker (default `F9`).

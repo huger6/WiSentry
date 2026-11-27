@@ -477,11 +477,10 @@ def _build_card(run_id: str, created: datetime, args, init, dataset: Dataset, ca
         "fall_labels": list(catalog.fall_labels),
         "normalization": None,
 
-        # Training data (rooms/people drive room-aware model selection).
-        "training_captures": [{"stem": c.stem, "label": c.label, "sha1": c.sha1,
-                               "room": c.room, "person": c.person} for c in captures_used],
+        # Training data (rooms drive room-aware model selection).
+        "training_captures": [{"stem": c.stem, "label": c.label, "sha1": c.sha1, "room": c.room}
+                              for c in captures_used],
         "rooms": sorted({c.room for c in captures_used if c.room}),
-        "people": sorted({c.person for c in captures_used if c.person}),
         "init_from": str(init.path) if init is not None else None,
         "freeze_front": args.freeze_front,
 
@@ -626,7 +625,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # What to train and how to split.
     parser.add_argument("--model", choices=MODELS, default="cnn_gru")
     parser.add_argument("--split", choices=SPLITS, default="capture",
-                        help="capture: stratified k-fold over captures; room/person: leave one out; self: sanity only")
+                        help="capture: stratified k-fold over captures; room: leave one room out; self: sanity only")
     parser.add_argument("--folds", type=int, default=5)
 
     # Data and windows.

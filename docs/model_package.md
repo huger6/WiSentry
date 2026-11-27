@@ -160,7 +160,7 @@ as its model identity. The character set needs no escaping in JSON or in logs.
 A UTF-8 JSON object, ignored by the firmware. The exporter writes:
 
 - `run_id`, `arch`, `created`, `exporter_version`;
-- `rooms`, `people`, `split`, `dataset_key`, `git`;
+- `rooms`, `split`, `dataset_key`, `git`;
 - `threshold`, a summary of the cross-validation metrics;
 - the quantization report (calibration ranges, logit error against the float model).
 

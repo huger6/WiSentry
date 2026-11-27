@@ -37,7 +37,7 @@ STAT_HEADER = [
 COUNTER_FIELDS = ('rx', 'wrong_mac', 'wrong_len', 'queued', 'queue_full',
                   'pool_exhausted', 'ping_ok', 'ping_timeout', 'tx_drops')
 SESSION_FIELDS = ('room', 'esp32_position', 'router_position', 'esp32_router_distance',
-                  'person_id', 'person_position', 'activity', 'notes')
+                  'person_position', 'activity', 'notes')
 EVENT_HEADER = ['host_time', 'device_timestamp_us', 'event', 'segment']
 WM_QUIT, WM_USER, WM_HOTKEY = 0x0012, 0x0400, 0x0312
 PM_NOREMOVE, MOD_NOREPEAT = 0x0000, 0x4000
@@ -56,7 +56,6 @@ def parse_args():
     parser.add_argument('--esp32-position')
     parser.add_argument('--router-position')
     parser.add_argument('--esp32-router-distance', type=float)
-    parser.add_argument('--person-id')
     parser.add_argument('--person-position')
     parser.add_argument('--activity')
     parser.add_argument('--form', action='store_true', help='Prompt for session metadata before the countdown.')

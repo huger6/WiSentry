@@ -38,7 +38,7 @@ The cause was confirmed on 2026-11-26. A speedtest on another network on channel
 ## Recording checklist
 
 1. Use the same room setup as on 2026-11-25: receiver at `mesa frente direita`, emitter at `mesa tras lado esquerdo`.
-2. Fill in `person_id` and `person_position`. Both were empty on 2026-11-25, and `--split person` needs them.
+2. Fill in `person_position`, which was empty on 2026-11-25, and write who performs each capture in `notes`.
 3. After each capture, check for gaps:
 
    ```powershell

@@ -72,10 +72,9 @@ Use one `--session-file` per room. Fill in the fields per capture with `--form` 
 | Field | Rule |
 |---|---|
 | `room` | Same exact text in every capture of that room. Splits group on this value. |
-| `person_id` | **Always fill it in** (e.g. `hugo`, `rodrigo`). With several people use `+`, e.g. `hugo+rodrigo`. `--split person` treats a combination as its own group. |
 | `person_position` | Zone `A`, `B` or `C`, plus a short free-text detail if useful. |
 | `esp32_position`, `router_position`, `esp32_router_distance` | Measured once per room setup. |
-| `activity`, `notes` | Variant details, e.g. fall direction for `fall_from_chair`, or what happened in a `random` capture. |
+| `activity`, `notes` | Variant details, e.g. fall direction for `fall_from_chair`, or what happened in a `random` capture. Also write who took part in `notes` (e.g. `hugo`, `hugo+rodrigo`): it is kept for the project statistics only, and training never reads it. |
 
 Keys outside these fields are dropped by the collector.
 
@@ -139,7 +138,7 @@ If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room`
 `random` is a continuous state: **normal, unscripted activity**, recorded as it happens. It is the closest thing in the dataset to real use, so it gives the most realistic false-alarm rate.
 
 - **What it includes:** anything people normally do in the room: walking around, sitting down and getting up, using the phone, talking, tidying, picking things up, going in and out.
-- **People:** one or more (1–3). People may enter and leave during the capture. Record `person_id` as all people present (e.g. `hugo+rodrigo`), and the head count and any comings and goings in `notes`.
+- **People:** one or more (1–3). People may enter and leave during the capture. Write in `notes` everyone present (e.g. `hugo+rodrigo`), the head count and any comings and goings.
 - **No script:** do not plan or announce movements, and do not perform falls or the marked events on purpose. No F9 markers are needed; they are ignored for state captures.
 - **Something fall-like happens by accident** (a real stumble, a dropped object): carry on and write it in `notes` with the approximate time. The capture still counts as a negative.
 - **Capture length:** 5–10 min each, 32 min per room, spread over at least 2 sessions.
@@ -157,7 +156,6 @@ If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room`
 - **Keep the cat away from the boards.** A cat lying on the receiver or the emitter changes the antenna, so the capture measures that and not the cat's movement.
 - **Capture length:** 3–5 min each, in at least 2 sessions per room.
 - **Metadata:** same `room` text as the other captures of that room. Put what the cat did, and roughly when, in `notes` (e.g. `jump from sofa at ~40 s`). State captures ignore F9 markers, so `notes` is the only record of those moments.
-- **`person_id`:** fill in whoever is in the room. If nobody is, use the same value in every such capture. `--split person` treats each distinct value as its own group, so a value used only for `pet` captures becomes a group with no falls.
 - **No event label for the jumps.** If hard negatives with F9 markers are wanted later, that needs a new label in `labels.md`, which invalidates the training cache.
 
 ## Time estimate per room
@@ -175,4 +173,3 @@ As of 2026-11-18:
 
 - **Clock switch at the start of each capture.** The receiver timestamps the first ~63 frames with `esp_timer`, then switches to the Wi-Fi RX clock. The RX clock is not aligned to `esp_timer`, so the timestamps jump at the switch. Once the receiver has been up for more than ~71.6 min, the jump is about 2^32 µs. The trainer treats the jump as a gap and drops the first ~0.6 s.
 - **The academy_3 fall captures use the old layout**: 8–10 s, with the fall 1–2 s after the start. The 36 usable ones stay in the dataset and count toward academy_3's targets. Each gives about 4 positive windows instead of about 10, and almost no data for the severity check. The remaining academy_3 falls and all other rooms use the [Fall timings](#fall-timings) above.
-- **`person_id` is empty** in all academy_3 captures, so `--split person` cannot be used on them yet. The person names are only in `notes`.

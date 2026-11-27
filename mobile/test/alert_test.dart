@@ -36,11 +36,13 @@ void main() {
       occurredAt: date,
       acknowledged: true,
       isDemo: true,
+      severity: 'no_recovery',
     );
     final restored = Alert.fromJson(alert.toJson());
     expect(restored?.occurredAt, date);
     expect(restored?.acknowledged, isTrue);
     expect(restored?.isDemo, isTrue);
+    expect(restored?.severity, 'no_recovery');
   });
 
   test('aceita apenas eventos possible_fall', () {
@@ -68,5 +70,17 @@ void main() {
     ], 'evento-1');
     expect(acknowledged.first.acknowledged, isTrue);
     expect(acknowledged.last.acknowledged, isFalse);
+  });
+
+  test('aplica atualização de gravidade à ocorrência existente', () {
+    final original = sample();
+    final updated = repository.updateSeverity(
+      [original],
+      'evento-1',
+      'recovered',
+    );
+
+    expect(updated.single.severity, 'recovered');
+    expect(original.severity, isNull);
   });
 }

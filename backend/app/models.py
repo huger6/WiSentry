@@ -1,0 +1,182 @@
+"""Modelos SQLAlchemy persistentes para registo de recetores e histórico de eventos."""
+
+from datetime import datetime, timezone
+import uuid
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    JSON,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from backend.app.database import Base
+
+
+class Device(Base):
+    """Hash do token do recetor, divisão atribuída e sinal de vida mais recente."""
+
+    __tablename__ = "devices"
+
+    device_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    # Guarda apenas o hash SHA-256 para não expor as credenciais numa leitura da base de dados.
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    room_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    room_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    heartbeat_interval_s: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=300
+    )
+    last_seen: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Guarda o último estado em JSON para preservar o sinal de vida completo.
+    last_heartbeat: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Será usado pelo processo de notificações para evitar alertas offline repetidos.
+    offline_notified: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+
+
+class DeviceEvent(Base):
+    """Payload imutável de cada etapa, incluindo os campos originais enviados pelo recetor."""
+
+    __tablename__ = "device_events"
+
+    # A chave primária composta garante idempotência independente para cada etapa.
+    event_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    stage: Mapped[str] = mapped_column(String(16), primary_key=True)
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.device_id"), nullable=False, index=True
+    )
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Preserva o payload para investigação e eventual processamento de notificações.
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+
+class Caregiver(Base):
+    """Identidade Firebase persistida para associar cuidadores a dispositivos."""
+
+    __tablename__ = "caregivers"
+
+    uid: Mapped[str] = mapped_column(String(128), primary_key=True)
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class CaregiverDevice(Base):
+    """Associação muitos-para-muitos entre cuidadores e recetores."""
+
+    __tablename__ = "caregiver_devices"
+
+    caregiver_uid: Mapped[str] = mapped_column(
+        ForeignKey("caregivers.uid", ondelete="CASCADE"), primary_key=True
+    )
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.device_id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+
+class CaregiverFcmToken(Base):
+    """Token FCM de uma instalação da app, associado a um cuidador."""
+
+    __tablename__ = "caregiver_fcm_tokens"
+    __table_args__ = (UniqueConstraint("token", name="uq_caregiver_fcm_tokens_token"),)
+
+    token_id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    caregiver_uid: Mapped[str] = mapped_column(
+        ForeignKey("caregivers.uid", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # O token tem de ser recuperável para enviar notificações; nunca o registar em logs.
+    token: Mapped[str] = mapped_column(String(4096), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class NotificationOutbox(Base):
+    """Notificação pronta a enviar, persistida para sobreviver a falhas do processo."""
+
+    __tablename__ = "notification_outbox"
+
+    notification_id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    notification_key: Mapped[str] = mapped_column(
+        String(256), nullable=False, unique=True
+    )
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.device_id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    message_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    data: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class NotificationDelivery(Base):
+    """Estado de envio de uma notificação para um token FCM específico."""
+
+    __tablename__ = "notification_deliveries"
+
+    notification_id: Mapped[str] = mapped_column(
+        ForeignKey("notification_outbox.notification_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    token_id: Mapped[str] = mapped_column(
+        ForeignKey("caregiver_fcm_tokens.token_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
+    claimed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_error: Mapped[str | None] = mapped_column(String(64), nullable=True)

@@ -4,8 +4,8 @@ import pytest
 from ml_pipeline.training.config import PostprocessConfig
 from ml_pipeline.training.dataset import WindowIndex, build_windows
 from ml_pipeline.training.evaluate import (average_precision, capture_alarms, choose_threshold, evaluate,
-                                           match_capture, operating_points, pool, pool_operating_points,
-                                           summarize_reports, write_report)
+                                           match_capture, operating_points, operating_points_by_room, pool,
+                                           pool_by_room, pool_operating_points, summarize_reports, write_report)
 
 
 def _windows(times_s, segments=None):
@@ -112,6 +112,21 @@ def test_false_alarms_inside_fall_captures_lower_alarm_precision(small_dataset):
                                                        thresholds=(0.5,))])
     assert point["fall_capture_false_alarms"] == 1 and point["state_false_alarms"] == 0
     assert point["alarm_precision"] == pytest.approx(point["fall_detected"] / (point["fall_detected"] + 1))
+
+
+def test_operating_points_by_room_split_the_pooled_counts(small_dataset):
+    windows = build_windows(small_dataset)
+    probs = (windows.label == 1).astype(float)
+    cfg = PostprocessConfig()
+
+    (overall,) = operating_points(small_dataset, windows, probs, cfg, 4.0, thresholds=(0.5,))
+    by_room = operating_points_by_room(small_dataset, windows, probs, cfg, 4.0)
+    assert sorted(by_room) == ["bedroom", "kitchen"]
+    for key in ("fall_events", "fall_detected", "state_hours", "confounder_events"):
+        assert sum(points[6][key] for points in by_room.values()) == pytest.approx(overall[key])
+
+    pooled = pool_by_room([by_room, by_room])
+    assert pooled["kitchen"][6]["fall_events"] == 2 * by_room["kitchen"][6]["fall_events"]
 
 
 def test_train_threshold_options():

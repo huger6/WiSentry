@@ -166,6 +166,7 @@ The model card records:
   - severity counts
   - operating points: pooled fall recall, false alarms per hour, false alarms per non-fall event and the share of alarms that were falls, at fixed thresholds from 0.02 to 0.95, to choose a threshold without retraining
   - seed ensemble (runs with several `--seeds`): the same table with each fold scored by the mean probability of its seed models, to measure whether running several networks together would help
+  - operating points by room (runs over several rooms): the same tables split by the room of each test capture, to compare a general model with a single-room model on that room
 - **False alarms per hour** count only continuous-state captures: unmatched alarms divided by their hours. With several seeds, each test capture is replayed once per seed; the report shows its real length and the sum.
 - **Network reports also include:**
   - the parameter count

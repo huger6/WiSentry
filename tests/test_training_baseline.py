@@ -63,3 +63,10 @@ def test_several_seeds_add_a_seed_ensemble(small_dataset, tmp_path, monkeypatch)
     assert single["fall_events"] == 2 * mean["fall_events"]
     report = (tmp_path / "reports" / f"{payload['run_id']}.md").read_text(encoding="utf-8")
     assert "## Seed ensemble" in report
+
+    # Per-room tables: the rooms' falls add up to the pooled falls, for single models and the ensemble.
+    by_room, ensemble_by_room = payload["operating_points_by_room"], ensemble["operating_points_by_room"]
+    assert sorted(by_room) == sorted(ensemble_by_room) == ["bedroom", "kitchen"]
+    assert sum(points[6]["fall_events"] for points in by_room.values()) == single["fall_events"]
+    assert sum(points[6]["fall_events"] for points in ensemble_by_room.values()) == mean["fall_events"]
+    assert "## Operating points by room" in report and "### kitchen" in report

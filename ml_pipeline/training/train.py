@@ -28,8 +28,8 @@ import numpy as np
 from .config import (REPORT_DIR, RUNS_DIR, DatasetConfig, ModelConfig, PostprocessConfig, TrainConfig,
                      WindowConfig, config_hash)
 from .dataset import Dataset, WindowIndex, build_dataset, build_windows
-from .evaluate import (average_precision, choose_threshold, evaluate, operating_points, pool,
-                       pool_operating_points, write_report)
+from .evaluate import (average_precision, choose_threshold, evaluate, operating_points, operating_points_by_room,
+                       pool, pool_by_room, pool_operating_points, write_report)
 from .features import BaselineModel, fit_gate, window_peak_energy
 from .labels import read_label_catalog
 from .registry import git_commit, library_versions, load_run, save_run
@@ -410,6 +410,7 @@ def _run_fold(fold, seed: int, args, dataset: Dataset, windows: WindowIndex, run
     threshold = choose_threshold(dataset, windows.subset(val_mask), val_probs, post_cfg, window_s)
     result = evaluate(dataset, windows.subset(test_mask), test_probs, threshold, post_cfg, window_s, gate)
     curve = operating_points(dataset, windows.subset(test_mask), test_probs, post_cfg, window_s)
+    room_curves = operating_points_by_room(dataset, windows.subset(test_mask), test_probs, post_cfg, window_s)
 
     log(f"    recall {result['fall_recall']} ({result['fall_detected']}/{result['fall_events']}), "
         f"FA/h {result['false_alarms_per_hour']}, window AP {result['window_ap']}")
@@ -422,6 +423,7 @@ def _run_fold(fold, seed: int, args, dataset: Dataset, windows: WindowIndex, run
         "gate_open_fraction": gate_open,
         "result": result,
         "operating_points": curve,
+        "operating_points_by_room": room_curves,
         "training": info,
     }
 
@@ -435,7 +437,7 @@ def _seed_ensemble(fold_probs: dict, dataset: Dataset, windows: WindowIndex, pos
     ``fold_probs`` maps a fold name to (fold, [test probabilities per seed]). Folds with a
     single trained seed are left out. Returns None when no fold has two seeds.
     """
-    folds, curves = [], []
+    folds, curves, room_curves = [], [], []
 
     for name, (fold, probs) in fold_probs.items():
         if len(probs) < 2:
@@ -447,13 +449,15 @@ def _seed_ensemble(fold_probs: dict, dataset: Dataset, windows: WindowIndex, pos
         labeled = test.label != -1
 
         curves.append(operating_points(dataset, test, mean, post_cfg, window_s))
+        room_curves.append(operating_points_by_room(dataset, test, mean, post_cfg, window_s))
         folds.append({"fold": name, "seeds": len(probs),
                       "window_ap": average_precision(test.label[labeled] == 1, mean[labeled])})
 
     if not curves:
         return None
 
-    return {"folds": folds, "operating_points": pool_operating_points(curves)}
+    return {"folds": folds, "operating_points": pool_operating_points(curves),
+            "operating_points_by_room": pool_by_room(room_curves)}
 
 
 def _train_final(args, dataset: Dataset, windows: WindowIndex, runner: Runner, peak: np.ndarray,
@@ -597,6 +601,7 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
     pooled["state_hours_distinct"] = sum(c.duration_s for c in dataset.captures
                                          if c.kind == "state" and c.stem in tested) / 3600
     curve = pool_operating_points([record["operating_points"] for record in records])
+    by_room = pool_by_room([record["operating_points_by_room"] for record in records])
     ensemble = _seed_ensemble(fold_probs, dataset, windows, post_cfg, window_s)
 
     # --- Final model -------------------------------------------------------------------
@@ -645,6 +650,7 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
         "folds": records,
         "pooled": pooled,
         "operating_points": curve,
+        "operating_points_by_room": by_room if len(by_room) > 1 else None,   # A single room repeats the pooled table.
         "ensemble": ensemble,
         "cost": cost,
         "final": {

@@ -324,6 +324,23 @@ def pool_operating_points(curves: list[list[dict]]) -> list[dict]:
     return pooled
 
 
+def operating_points_by_room(dataset: Dataset, windows: WindowIndex, probs: np.ndarray, cfg: PostprocessConfig,
+                             window_s: float) -> dict[str, list[dict]]:
+    """``operating_points`` for each room present in ``windows`` ('unknown' for captures without one)."""
+    rooms = np.array([dataset.captures[c].room or "unknown" for c in windows.capture])
+
+    return {room: operating_points(dataset, windows.subset(rooms == room), probs[rooms == room], cfg, window_s)
+            for room in sorted(set(rooms.tolist()))}
+
+
+def pool_by_room(curves_by_room: list[dict[str, list[dict]]]) -> dict[str, list[dict]]:
+    """Pool per-room curves across folds and seeds, room by room."""
+    rooms = sorted({room for curves in curves_by_room for room in curves})
+
+    return {room: pool_operating_points([curves[room] for curves in curves_by_room if room in curves])
+            for room in rooms}
+
+
 def pool(results: list[dict]) -> dict:
     """Pool fold results: sum event counts, keep fold mean/std of rates."""
     def values(key):
@@ -472,6 +489,23 @@ def _report_ensemble(ensemble: dict, single_ap: float | None) -> list[str]:
     ] + _operating_table(ensemble["operating_points"])
 
 
+def _report_by_room(by_room: dict[str, list[dict]], ensemble_by_room: dict[str, list[dict]] | None) -> list[str]:
+    lines = [
+        "",
+        "## Operating points by room",
+        "",
+        "The pooled tables above, split by the room of each test capture, so that a model trained on several "
+        "rooms can be compared with a single-room model on the same room.",
+    ]
+
+    for room, points in by_room.items():
+        lines += ["", f"### {room}", ""] + _operating_table(points)
+        if ensemble_by_room and room in ensemble_by_room:
+            lines += ["", "Seed ensemble:", ""] + _operating_table(ensemble_by_room[room])
+
+    return lines
+
+
 def _report_folds(folds: list[dict]) -> list[str]:
     lines = [
         "",
@@ -503,6 +537,9 @@ def write_report(run_id: str, payload: dict, report_dir: Path = REPORT_DIR) -> P
         lines += _report_operating_points(payload["operating_points"], refractory)
     if payload.get("ensemble"):
         lines += _report_ensemble(payload["ensemble"], payload["pooled"].get("window_ap_fold_mean"))
+    if payload.get("operating_points_by_room"):
+        ensemble_by_room = (payload.get("ensemble") or {}).get("operating_points_by_room")
+        lines += _report_by_room(payload["operating_points_by_room"], ensemble_by_room)
     lines += _report_folds(payload["folds"])
 
     if payload.get("warnings"):

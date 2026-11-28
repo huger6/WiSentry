@@ -17,3 +17,13 @@ Threshold: how each run chose it (target validation recall, or fixed), and the f
 | `20261127_223734_cnn_gru_room_6957fa` | cnn_gru | room | all | movement | 4.0 | 0.1 | fixed 0.8 (0.8) | 0.0737 | 49.8 | 0.0256 | 2.91 | 21601 | 2733552 |
 | `20261127_224504_cnn_gru_capture_2651c9` | cnn_gru | capture | academy_3 | movement | 4.0 | 0.1 | fixed 0.8 (0.8) | 0.572 | 22 | 0.576 | 1.59 | 21601 | 2733552 |
 | `20261128_005546_cnn_gru_capture_a7510d` | cnn_gru | capture | sala_hugo, academy_3 | movement | 4.0 | 0.2 | fixed 0.8 (0.8) | 0.572 | 27.4 | 0.36 | 1.86 | 21601 | 2733552 |
+| `20261128_155916_cnn_gru_capture_935aad` | cnn_gru | capture | sala_hugo | movement | 4.0 | 0.2 | fixed 0.8 (0.8) | 0.639 | 29.8 | 0.34 | 1.94 | 21601 | 2733552 |
+| `20261128_172902_cnn_gru_capture_a7510d` | cnn_gru | capture | sala_hugo, academy_3 | movement | 4.0 | 0.2 | fixed 0.8 (0.8) | 0.678 | 31.1 | 0.46 | 1.96 | 21601 | 2733552 |
+| `20261128_173853_baseline_capture_a7510d` | baseline | capture | sala_hugo, academy_3 | movement | 4.0 | - | fixed 0.7 (0.7) | 0.619 | 33.1 | 0.346 | 2.14 | - | - |
+| `20261128_185617_cnn_gru_capture_a7510d` | cnn_gru | capture | sala_hugo, academy_3 | movement | 4.0 | 0.2 | fixed 0.8 (0.8) | 0.628 | 24.8 | 0.453 | 1.84 | 21601 | 2733552 |
+| `20261128_190629_baseline_capture_a7510d` | baseline | capture | sala_hugo, academy_3 | movement | 4.0 | - | fixed 0.7 (0.7) | 0.619 | 31.9 | 0.34 | 2.32 | - | - |
+| `20261128_192911_cnn_gru_capture_935aad` | cnn_gru | capture | sala_hugo | movement | 4.0 | 0.2 | fixed 0.8 (0.8) | 0.517 | 23.1 | 0.285 | 2.11 | 21601 | 2733552 |
+| `20261128_193627_cnn_gru_capture_2651c9` | cnn_gru | capture | academy_3 | movement | 4.0 | 0.2 | fixed 0.8 (0.8) | 0.604 | 16.7 | 0.645 | 1.72 | 21601 | 2733552 |
+| `20261128_194723_baseline_capture_935aad` | baseline | capture | sala_hugo | movement | 4.0 | - | fixed 0.7 (0.7) | 0.55 | 27 | 0.222 | 2.51 | - | - |
+| `20261128_200608_baseline_capture_2651c9` | baseline | capture | academy_3 | movement | 4.0 | - | fixed 0.7 (0.7) | 0.604 | 9.88 | 0.412 | 2.71 | - | - |
+| `20261128_201622_cnn_gru_room_a7510d` | cnn_gru | room | sala_hugo, academy_3 | movement | 4.0 | 0.2 | fixed 0.8 (0.8) | 0.0324 | 38.8 | 0.02 | 3.22 | 21601 | 2733552 |

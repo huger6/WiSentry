@@ -47,6 +47,11 @@ def _assign(groups: np.ndarray, falls: np.ndarray, sizes: np.ndarray, buckets: i
     Groups with the most falls are placed first, each into the bucket that currently
     has the fewest falls (ties: least total duration). With few falls this keeps
     every fold testable.
+
+    Groups without falls (states, confounder events) then go, longest first, into the
+    bucket with the least total duration. Ranking them by falls as well would send all
+    of them to the single bucket with the fewest falls whenever the falls do not divide
+    evenly, leaving the other folds without false-alarm data.
     """
     names = np.unique(groups)
     group_falls = {name: int(falls[groups == name].sum()) for name in names}
@@ -61,8 +66,11 @@ def _assign(groups: np.ndarray, falls: np.ndarray, sizes: np.ndarray, buckets: i
     assignment = {}
 
     for name in order:
-        # lexsort sorts by the last key first: fewest falls, then smallest duration.
-        target = int(np.lexsort((load_size, load_falls))[0])
+        if group_falls[name]:
+            # lexsort sorts by the last key first: fewest falls, then smallest duration.
+            target = int(np.lexsort((load_size, load_falls))[0])
+        else:
+            target = int(np.argmin(load_size))
         assignment[name] = target
         load_falls[target] += group_falls[name]
         load_size[target] += group_size[name]

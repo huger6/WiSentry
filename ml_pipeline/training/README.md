@@ -63,6 +63,10 @@ python -m ml_pipeline.training.train --model cnn_tcn
 python -m ml_pipeline.training.train --model cnn_gru --gate        # run the network only when motion is detected
 python -m ml_pipeline.training.train --model cnn_gru --amp --time-stretch 0.1
 
+# Alarm threshold (default: the highest threshold reaching 95 % fall recall on validation)
+python -m ml_pipeline.training.train --model cnn_gru --target-recall 0.9
+python -m ml_pipeline.training.train --model cnn_gru --threshold 0.8   # fixed in every fold and in the final model
+
 # Generalization across rooms (needs at least 2 rooms in session metadata)
 python -m ml_pipeline.training.train --model cnn_gru --split room
 
@@ -85,9 +89,11 @@ The receiver runs a quantized copy of a `cnn_gru` run, shipped as a model packag
 ([format](../../docs/model_package.md)):
 
 ```powershell
-python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--output PATH]
+python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--threshold P] [--output PATH]
 python -m ml_pipeline.training.export inspect models\runs\<run_id>\model.wsm
 ```
+
+- **Threshold.** The package uses the run's trained threshold unless `--threshold` replaces it. Pick the value from the run report's operating-point table. The metadata keeps both `threshold` (in the package) and `trained_threshold`.
 
 - **What `build` does:**
   - folds the input normalization and the BatchNorm layers into the convolutions;
@@ -143,11 +149,13 @@ The model card records:
 ## Evaluation
 
 - **Folds:**
-  - `capture`: stratified k-fold over captures, spreading falls evenly across folds.
+  - `capture`: stratified k-fold over captures. Falls are spread evenly first; captures without falls (states, confounders) are then spread by duration, so every fold measures false alarms.
   - `room`: leave one room out.
 
   A capture never appears in both training and test. Random window splits would leak information between overlapping windows.
-- **Threshold:** inside each fold, the threshold is the highest value that reaches 95 % event recall on held-out validation captures.
+- **Threshold:** inside each fold, the threshold is the highest value that reaches `--target-recall` (default 95 %) event recall on held-out validation captures. `--threshold` fixes it instead.
+  - With about 18 validation falls per fold, 95 % means all of them, so the hardest validation fall sets the threshold.
+  - The network's p(fall) is a score, not a calibrated probability: batches hold 25 % falls and label smoothing caps targets at 0.975. The operating-point column *Alarms that were falls* shows what a threshold means in practice, for this dataset's mix of falls and activity.
 - **Alarms:** an alarm needs 2 of 3 consecutive hops above the threshold, and is followed by a 10 s refractory period.
 - **Metrics:**
   - fall recall per event, broken down by fall type
@@ -156,6 +164,9 @@ The model card records:
   - detection latency
   - window PR-AUC and F1 (secondary)
   - severity counts
+  - operating points: pooled fall recall, false alarms per hour, false alarms per non-fall event and the share of alarms that were falls, at fixed thresholds from 0.02 to 0.95, to choose a threshold without retraining
+  - seed ensemble (runs with several `--seeds`): the same table with each fold scored by the mean probability of its seed models, to measure whether running several networks together would help
+- **False alarms per hour** count only continuous-state captures: unmatched alarms divided by their hours. With several seeds, each test capture is replayed once per seed; the report shows its real length and the sum.
 - **Network reports also include:**
   - the parameter count
   - multiply-accumulates per window

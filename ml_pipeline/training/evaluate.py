@@ -160,9 +160,12 @@ def choose_threshold(dataset: Dataset, windows: WindowIndex, probs: np.ndarray,
                      cfg: PostprocessConfig, window_s: float) -> float:
     """Highest threshold whose event recall on validation captures reaches the target.
 
-    Falls back to 0.5 without validation falls, or to the best-recall threshold if
-    the target is never reached.
+    Returns ``cfg.fixed_threshold`` when it is set. Falls back to 0.5 without validation
+    falls, or to the best-recall threshold if the target is never reached.
     """
+    if cfg.fixed_threshold is not None:
+        return float(cfg.fixed_threshold)
+
     has_falls = any(e.is_fall for c in np.unique(windows.capture) for e in dataset.captures[c].events)
     if not len(windows) or not has_falls:
         return 0.5
@@ -257,6 +260,70 @@ def evaluate(dataset: Dataset, windows: WindowIndex, probs: np.ndarray, threshol
     }
 
 
+# Fixed thresholds of the operating-point table in every run report.
+OPERATING_THRESHOLDS = (0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
+
+
+def operating_points(dataset: Dataset, windows: WindowIndex, probs: np.ndarray, cfg: PostprocessConfig,
+                     window_s: float, thresholds: tuple[float, ...] = OPERATING_THRESHOLDS) -> list[dict]:
+    """Event counts at each fixed threshold, kept as counts so folds can be summed.
+
+    Per threshold: falls detected and total; false alarms and hours on state captures;
+    false alarms and events on confounder captures (event captures without a fall); and
+    false alarms inside fall captures, so every alarm is counted once.
+    """
+    points = []
+
+    for threshold in thresholds:
+        point = {"threshold": float(threshold), "fall_events": 0, "fall_detected": 0,
+                 "state_hours": 0.0, "state_false_alarms": 0,
+                 "confounder_events": 0, "confounder_false_alarms": 0,
+                 "fall_capture_false_alarms": 0}
+
+        for c, times in capture_alarms(windows, probs, threshold, cfg).items():
+            capture = dataset.captures[c]
+            matches, false_times = match_capture(times, capture, window_s, cfg)
+
+            point["fall_events"] += len(matches)
+            point["fall_detected"] += sum(latency is not None for _, latency, _ in matches)
+
+            if capture.kind == "state":
+                point["state_hours"] += capture.duration_s / 3600
+                point["state_false_alarms"] += int(false_times.size)
+            elif not matches:
+                point["confounder_events"] += len(capture.events)
+                point["confounder_false_alarms"] += int(false_times.size)
+            else:
+                point["fall_capture_false_alarms"] += int(false_times.size)
+
+        points.append(point)
+
+    return points
+
+
+def pool_operating_points(curves: list[list[dict]]) -> list[dict]:
+    """Sum the fold counts at each threshold, then derive recall, false-alarm rates and
+    the share of alarms that were falls (alarm precision)."""
+    pooled = []
+
+    for points in zip(*curves):
+        total = {key: sum(p[key] for p in points) for key in points[0] if key != "threshold"}
+        total["threshold"] = points[0]["threshold"]
+        total["fall_recall"] = total["fall_detected"] / total["fall_events"] if total["fall_events"] else None
+        total["false_alarms_per_hour"] = (total["state_false_alarms"] / total["state_hours"]
+                                          if total["state_hours"] else None)
+        total["false_alarms_per_confounder"] = (total["confounder_false_alarms"] / total["confounder_events"]
+                                                if total["confounder_events"] else None)
+
+        # Every alarm either matched a fall or is a false alarm in one of the three capture kinds.
+        total["alarms"] = (total["fall_detected"] + total["state_false_alarms"]
+                           + total["confounder_false_alarms"] + total["fall_capture_false_alarms"])
+        total["alarm_precision"] = total["fall_detected"] / total["alarms"] if total["alarms"] else None
+        pooled.append(total)
+
+    return pooled
+
+
 def pool(results: list[dict]) -> dict:
     """Pool fold results: sum event counts, keep fold mean/std of rates."""
     def values(key):
@@ -300,8 +367,17 @@ def _fmt(value, digits: int = 3) -> str:
     return str(value)
 
 
+def threshold_rule(postprocess: dict | None) -> str:
+    """How a run chose its alarm threshold: 'recall 0.95' or 'fixed 0.9'."""
+    post = postprocess or {}
+    if post.get("fixed_threshold") is not None:
+        return f"fixed {_fmt(float(post['fixed_threshold']))}"
+    return f"recall {_fmt(float(post.get('target_recall', PostprocessConfig.target_recall)))}"
+
+
 def _report_header(run_id: str, payload: dict) -> list[str]:
     dataset = payload["dataset"]
+    final_threshold = (payload.get("final") or {}).get("threshold")
     lines = [
         f"# Training run `{run_id}`",
         "",
@@ -310,6 +386,7 @@ def _report_header(run_id: str, payload: dict) -> list[str]:
         f"normalization `{dataset['config']['normalization']}`), "
         f"{dataset['captures']} captures, {dataset['fall_events']} fall events",
         f"- Window {payload['window']['window_s']} s, hop {payload['window']['hop_s']} s; gate: {payload['gate']}",
+        f"- Threshold: {threshold_rule(payload.get('postprocess'))}; final model {_fmt(final_threshold)}",
     ]
 
     cost = payload.get("cost")
@@ -325,6 +402,12 @@ def _report_header(run_id: str, payload: dict) -> list[str]:
 
 
 def _report_pooled(pooled: dict) -> list[str]:
+    # With several seeds every test capture is replayed once per seed: show its real length too.
+    hours = f"{_fmt(pooled['state_hours'])} h"
+    distinct = pooled.get("state_hours_distinct")
+    if distinct is not None and abs(distinct - pooled["state_hours"]) > 1e-9:
+        hours = f"{_fmt(distinct)} h ({_fmt(pooled['state_hours'])} h summed over seeds)"
+
     return [
         "",
         "## Pooled results",
@@ -332,10 +415,61 @@ def _report_pooled(pooled: dict) -> list[str]:
         "| Fall recall (events) | False alarms / h | Window AP (fold mean ± std) | Median latency (s) |",
         "|---|---|---|---|",
         f"| {_fmt(pooled['fall_recall'])} ({pooled['fall_detected']}/{pooled['fall_events']}) | "
-        f"{_fmt(pooled['false_alarms_per_hour'])} over {_fmt(pooled['state_hours'])} h | "
+        f"{_fmt(pooled['false_alarms_per_hour'])} over {hours} | "
         f"{_fmt(pooled['window_ap_fold_mean'])} ± {_fmt(pooled['window_ap_fold_std'])} | "
         f"{_fmt(pooled['latency_median_s'])} |",
     ]
+
+
+def _operating_table(points: list[dict]) -> list[str]:
+    lines = [
+        "| Threshold | Fall recall (events) | False alarms / h (states) | False alarms per non-fall event | "
+        "Alarms that were falls |",
+        "|---|---|---|---|---|",
+    ]
+
+    for p in points:
+        precision = "n/a"
+        if p.get("alarm_precision") is not None:
+            precision = f"{_fmt(p['alarm_precision'])} ({p['fall_detected']}/{p['alarms']})"
+        lines.append(f"| {_fmt(p['threshold'])} | {_fmt(p['fall_recall'])} ({p['fall_detected']}/{p['fall_events']}) | "
+                     f"{_fmt(p['false_alarms_per_hour'])} | {_fmt(p['false_alarms_per_confounder'])} | "
+                     f"{precision} |")
+
+    return lines
+
+
+def _report_operating_points(points: list[dict], refractory_s: float) -> list[str]:
+    return [
+        "",
+        "## Operating points",
+        "",
+        "Test folds pooled with one fixed threshold everywhere (`train --threshold`, "
+        "`export build --threshold`). Choosing a threshold from this table looks at the test folds, "
+        f"so treat that point as slightly optimistic. The {_fmt(refractory_s)} s refractory period caps "
+        f"false alarms at {_fmt(3600 / refractory_s)} / h.",
+        "",
+        "*Alarms that were falls* is the share of all alarms on test captures (state, confounder and "
+        "fall captures) that matched a fall. It holds only for this dataset's mix: a real home has far "
+        "fewer falls per hour of activity, so the share there is lower.",
+        "",
+    ] + _operating_table(points)
+
+
+def _report_ensemble(ensemble: dict, single_ap: float | None) -> list[str]:
+    seeds = max(f["seeds"] for f in ensemble["folds"])
+    aps = [f["window_ap"] for f in ensemble["folds"] if f["window_ap"] is not None]
+
+    return [
+        "",
+        "## Seed ensemble",
+        "",
+        f"Each fold's test captures scored with the mean probability of its {seeds} seed models, as a "
+        "receiver running all of them would score them. Compare with the operating points above, "
+        f"which score one model at a time. Window AP (fold mean): {_fmt(float(np.mean(aps)) if aps else None)} "
+        f"(single models: {_fmt(single_ap)}).",
+        "",
+    ] + _operating_table(ensemble["operating_points"])
 
 
 def _report_folds(folds: list[dict]) -> list[str]:
@@ -364,6 +498,11 @@ def write_report(run_id: str, payload: dict, report_dir: Path = REPORT_DIR) -> P
 
     lines = _report_header(run_id, payload)
     lines += _report_pooled(payload["pooled"])
+    if payload.get("operating_points"):
+        refractory = (payload.get("postprocess") or {}).get("refractory_s", PostprocessConfig.refractory_s)
+        lines += _report_operating_points(payload["operating_points"], refractory)
+    if payload.get("ensemble"):
+        lines += _report_ensemble(payload["ensemble"], payload["pooled"].get("window_ap_fold_mean"))
     lines += _report_folds(payload["folds"])
 
     if payload.get("warnings"):
@@ -390,8 +529,11 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
 
         p = payload["pooled"]
         cost = payload.get("cost") or {}
+        final_threshold = (payload.get("final") or {}).get("threshold")
         rows.append(f"| `{payload['run_id']}` | {payload['model']} | {payload['split']} | "
+                    f"{', '.join(payload.get('rooms') or []) or 'all'} | "
                     f"{payload['dataset']['config']['band']} | {payload['window']['window_s']} | "
+                    f"{threshold_rule(payload.get('postprocess'))} ({_fmt(final_threshold)}) | "
                     f"{_fmt(p['fall_recall'])} | {_fmt(p['false_alarms_per_hour'])} | "
                     f"{_fmt(p['window_ap_fold_mean'])} | {_fmt(p['latency_median_s'])} | "
                     f"{cost.get('parameters', '-')} | {cost.get('macs_per_window', '-')} |")
@@ -399,8 +541,11 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
     header = [
         "# Training run comparison",
         "",
-        "| Run | Model | Split | Band | Window (s) | Fall recall | FA/h | Window AP | Latency (s) | Params | MACs/window |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "Threshold: how each run chose it (target validation recall, or fixed), and the final model's value.",
+        "",
+        "| Run | Model | Split | Rooms | Band | Window (s) | Threshold | Fall recall | FA/h | Window AP | "
+        "Latency (s) | Params | MACs/window |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
 
     target = report_dir / "summary.md"

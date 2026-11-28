@@ -255,6 +255,7 @@ class PostprocessConfig:
     votes_window: int = 3
     refractory_s: float = 10.0
     target_recall: float = 0.95           # Threshold chosen to reach this event recall.
+    fixed_threshold: float | None = None  # Use this threshold instead of target_recall.
 
     # An alarm matches a fall in [event - match_before, event + window + match_after].
     match_before_s: float = 0.5

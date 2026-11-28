@@ -119,9 +119,11 @@ def filter_spec(run: SavedRun) -> FilterSpec:
     )
 
 
-def postprocess_spec(run: SavedRun) -> PostprocessSpec:
+def postprocess_spec(run: SavedRun, threshold: float | None = None) -> PostprocessSpec:
+    """Alarm rule of the package; ``threshold`` overrides the run's trained threshold."""
     post, fs = run.postprocess_config, run.dataset_config.target_fs
-    probability = min(max(float(run.card["threshold"]), 1e-7), 1 - 1e-7)
+    chosen = float(run.card["threshold"]) if threshold is None else float(threshold)
+    probability = min(max(chosen, 1e-7), 1 - 1e-7)
     return PostprocessSpec(
         threshold_probability=probability,
         threshold_logit=math.log(probability / (1 - probability)),
@@ -168,7 +170,7 @@ def _summary(result: dict) -> dict:
     return {key: result.get(key) for key in keys}
 
 
-def evaluate_quantized(run: SavedRun, dataset: Dataset, engine: IntEngine) -> dict:
+def evaluate_quantized(run: SavedRun, dataset: Dataset, engine: IntEngine, threshold: float) -> dict:
     """Event-level metrics of the float (PyTorch) and integer networks on every capture."""
     from .evaluate import evaluate
 
@@ -186,7 +188,6 @@ def evaluate_quantized(run: SavedRun, dataset: Dataset, engine: IntEngine) -> di
             features = engine.front_end(quantize_input(capture.signal[a:b], engine.net.input_scale))[-1]
             int_probs[rows] = sigmoid(engine.logits(features, (windows.start[rows] - a) // stride))
 
-    threshold = float(run.card["threshold"])
     post, window_s = run.postprocess_config, run.window_config.window_s
     stillness = run.card.get("stillness_threshold")
     return {
@@ -206,7 +207,7 @@ def evaluate_quantized(run: SavedRun, dataset: Dataset, engine: IntEngine) -> di
 
 def build_package(run: SavedRun, dataset: Dataset, model_id: str | None = None, float_reference: bool = False,
                   evaluate: bool = False, wifi_channel: int | None = None, bandwidth_mhz: int = 0,
-                  log: Callable[[str], None] = print) -> ModelPackage:
+                  log: Callable[[str], None] = print, threshold: float | None = None) -> ModelPackage:
     if run.card["model"] != "cnn_gru" or run.model_config.arch != "cnn_gru":
         raise ValueError("only cnn_gru runs can be exported to the receiver")
     if run.dataset_config.normalization != "none":
@@ -225,7 +226,7 @@ def build_package(run: SavedRun, dataset: Dataset, model_id: str | None = None, 
 
     log(f"Calibrating on {len(captures)} training captures ({sum(s.shape[0] for s in calibration)} samples)")
     int_net, calibration_report = quantize_network(float_net, calibration, steps, hop_steps)
-    post = postprocess_spec(run)
+    post = postprocess_spec(run, threshold)
     log("Comparing integer and float logits")
     comparison = compare_logits(float_net, int_net, calibration, post.threshold_logit)
 
@@ -238,7 +239,8 @@ def build_package(run: SavedRun, dataset: Dataset, model_id: str | None = None, 
         "rooms": run.card.get("rooms", []),
         "dataset_key": run.card.get("dataset_key"),
         "git": run.card.get("git"),
-        "threshold": run.card["threshold"],
+        "threshold": post.threshold_probability,
+        "trained_threshold": run.card["threshold"],
         "cv": {key: (run.card.get("cv_pooled") or {}).get(key)
                for key in ("fall_events", "fall_recall", "false_alarms_per_hour", "state_hours")},
         "window": {"window_s": run.window_config.window_s, "hop_s": run.window_config.hop_s,
@@ -247,7 +249,7 @@ def build_package(run: SavedRun, dataset: Dataset, model_id: str | None = None, 
     }
     if evaluate:
         log("Evaluating float and integer networks on every capture")
-        metadata["evaluation"] = evaluate_quantized(run, dataset, IntEngine(int_net))
+        metadata["evaluation"] = evaluate_quantized(run, dataset, IntEngine(int_net), post.threshold_probability)
 
     return ModelPackage(
         model_id=model_id or default_model_id(run),
@@ -308,6 +310,8 @@ def main(argv: list[str] | None = None) -> int:
                        help="Compare float and integer recall and false alarms on every capture")
     build.add_argument("--wifi-channel", type=int, help="Channel the model expects (default: from the data)")
     build.add_argument("--bandwidth", type=int, default=0, help="Bandwidth in MHz to check (default: 0, unchecked)")
+    build.add_argument("--threshold", type=float,
+                       help="Alarm threshold on p(fall) for the package instead of the run's trained threshold")
 
     inspect = sub.add_parser("inspect", help="Describe a model package")
     inspect.add_argument("package", type=Path)
@@ -320,10 +324,13 @@ def main(argv: list[str] | None = None) -> int:
             print(line)
         return 0
 
+    if args.threshold is not None and not 0 < args.threshold < 1:
+        parser.error("--threshold must be in (0, 1)")
+
     run = load_run(args.run)
     dataset = run_dataset(run, print)
     package = build_package(run, dataset, args.model_id, args.float_reference, args.evaluate,
-                            args.wifi_channel, args.bandwidth)
+                            args.wifi_channel, args.bandwidth, threshold=args.threshold)
     data = package.to_bytes()
     target = args.output or run.path / "model.wsm"
     target.parent.mkdir(parents=True, exist_ok=True)

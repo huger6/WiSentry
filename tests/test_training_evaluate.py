@@ -4,7 +4,8 @@ import pytest
 from ml_pipeline.training.config import PostprocessConfig
 from ml_pipeline.training.dataset import WindowIndex, build_windows
 from ml_pipeline.training.evaluate import (average_precision, capture_alarms, choose_threshold, evaluate,
-                                           match_capture, pool, summarize_reports, write_report)
+                                           match_capture, operating_points, pool, pool_operating_points,
+                                           summarize_reports, write_report)
 
 
 def _windows(times_s, segments=None):
@@ -72,16 +73,74 @@ def test_false_alarms_per_hour_counts_state_captures(small_dataset):
     assert result["fall_recall"] == 0.0
 
 
+def test_fixed_threshold_skips_the_search(small_dataset):
+    windows = build_windows(small_dataset)
+    probs = (windows.label == 1).astype(float)
+    assert choose_threshold(small_dataset, windows, probs, PostprocessConfig(fixed_threshold=0.8), 4.0) == 0.8
+
+
+def test_operating_points_count_events_and_pool(small_dataset):
+    windows = build_windows(small_dataset)
+    probs = (windows.label == 1).astype(float)
+    walking = [i for i, c in enumerate(small_dataset.captures) if c.label == "walking"][0]
+    probs[np.flatnonzero(windows.capture == walking)[:3]] = 0.6     # One false alarm below 0.6 only.
+
+    low, high = operating_points(small_dataset, windows, probs, PostprocessConfig(), 4.0, thresholds=(0.5, 0.7))
+    assert low["fall_detected"] == low["fall_events"] == 6 and high["fall_detected"] == 6
+    assert low["state_false_alarms"] == 1 and high["state_false_alarms"] == 0
+    assert low["confounder_events"] == 2 and low["confounder_false_alarms"] == 0
+    assert low["fall_capture_false_alarms"] == 0
+
+    pooled = pool_operating_points([[low, high], [low, high]])
+    assert pooled[0]["fall_events"] == 12 and pooled[0]["fall_recall"] == 1.0
+    assert pooled[0]["false_alarms_per_hour"] == pytest.approx(1 / low["state_hours"])
+    assert pooled[1]["false_alarms_per_hour"] == 0 and pooled[0]["false_alarms_per_confounder"] == 0
+    assert pooled[0]["alarms"] == 14 and pooled[0]["alarm_precision"] == pytest.approx(12 / 14)
+    assert pooled[1]["alarm_precision"] == 1.0
+
+
+def test_false_alarms_inside_fall_captures_lower_alarm_precision(small_dataset):
+    windows = build_windows(small_dataset)
+    probs = (windows.label == 1).astype(float)
+    fall = next(i for i, c in enumerate(small_dataset.captures) if any(e.is_fall for e in c.events))
+    rows = np.flatnonzero(windows.capture == fall)
+    early = rows[np.argsort(windows.end_time_us[rows])][:3]
+    assert not windows.label[early].any()     # The capture starts well before its fall.
+    probs[early] = 0.9
+
+    (point,) = pool_operating_points([operating_points(small_dataset, windows, probs, PostprocessConfig(), 4.0,
+                                                       thresholds=(0.5,))])
+    assert point["fall_capture_false_alarms"] == 1 and point["state_false_alarms"] == 0
+    assert point["alarm_precision"] == pytest.approx(point["fall_detected"] / (point["fall_detected"] + 1))
+
+
+def test_train_threshold_options():
+    from ml_pipeline.training.train import parse_args
+
+    defaults = parse_args([])
+    assert defaults.target_recall == PostprocessConfig.target_recall and defaults.threshold is None
+    assert parse_args(["--threshold", "0.8"]).threshold == 0.8
+    for bad in (["--threshold", "0.8", "--target-recall", "0.9"], ["--threshold", "1.5"], ["--target-recall", "0"]):
+        with pytest.raises(SystemExit):
+            parse_args(bad)
+
+
 def test_report_and_summary_files(tmp_path, small_dataset):
     windows = build_windows(small_dataset)
-    result = evaluate(small_dataset, windows, (windows.label == 1).astype(float), 0.5, PostprocessConfig(), 4.0)
+    probs = (windows.label == 1).astype(float)
+    result = evaluate(small_dataset, windows, probs, 0.5, PostprocessConfig(), 4.0)
+    curve = operating_points(small_dataset, windows, probs, PostprocessConfig(), 4.0)
     payload = {"run_id": "r1", "model": "baseline", "split": "capture", "seeds": [0],
                "dataset": {"key": "k", "config": {"band": "movement", "normalization": "none"}, "captures": 10,
                            "fall_events": 6},
                "window": {"window_s": 4.0, "hop_s": 0.25}, "gate": False,
+               "postprocess": {"target_recall": 0.9, "fixed_threshold": None, "refractory_s": 10.0},
                "folds": [{"fold": "fold 1/2", "seed": 0, "result": result}], "pooled": pool([result]),
+               "operating_points": pool_operating_points([curve]), "final": {"threshold": 0.4},
                "cost": {}, "warnings": ["w"]}
-    report = write_report("r1", payload, tmp_path)
-    assert "Pooled results" in report.read_text(encoding="utf-8")
-    assert "`r1`" in summarize_reports(tmp_path).read_text(encoding="utf-8")
+    text = write_report("r1", payload, tmp_path).read_text(encoding="utf-8")
+    assert "Pooled results" in text and "Operating points" in text and "recall 0.9" in text
+    assert "Alarms that were falls" in text and "Seed ensemble" not in text
+    summary = summarize_reports(tmp_path).read_text(encoding="utf-8")
+    assert "`r1`" in summary and "recall 0.9 (0.4)" in summary
     assert summarize_reports(tmp_path / "no_runs_yet").is_file()

@@ -28,3 +28,38 @@ def test_baseline_cli_end_to_end(small_dataset, tmp_path, monkeypatch):
                                log=lambda _: None)
     assert len(payload["folds"]) == 2
     assert load_run(payload["final"]["run_dir"]).card["model"] == "baseline"
+
+
+def test_fixed_threshold_is_used_in_every_fold_and_the_final_model(small_dataset, tmp_path, monkeypatch):
+    import ml_pipeline.training.train as train_module
+    from ml_pipeline.training.evaluate import OPERATING_THRESHOLDS
+
+    monkeypatch.setattr(train_module, "build_dataset", lambda cfg, log=print: small_dataset)
+    monkeypatch.setattr(train_module, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(train_module, "REPORT_DIR", tmp_path / "reports")
+    payload = train_module.run(train_module.parse_args(["--model", "baseline", "--split", "room",
+                                                        "--threshold", "0.7"]), log=lambda _: None)
+    assert payload["final"]["threshold"] == 0.7
+    assert all(fold["result"]["threshold"] == 0.7 for fold in payload["folds"])
+    assert [p["threshold"] for p in payload["operating_points"]] == list(OPERATING_THRESHOLDS)
+    report = (tmp_path / "reports" / f"{payload['run_id']}.md").read_text(encoding="utf-8")
+    assert "fixed 0.7" in report and "## Operating points" in report
+    assert payload["ensemble"] is None and "## Seed ensemble" not in report     # One seed: nothing to average.
+
+
+def test_several_seeds_add_a_seed_ensemble(small_dataset, tmp_path, monkeypatch):
+    import ml_pipeline.training.train as train_module
+
+    monkeypatch.setattr(train_module, "build_dataset", lambda cfg, log=print: small_dataset)
+    monkeypatch.setattr(train_module, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(train_module, "REPORT_DIR", tmp_path / "reports")
+    payload = train_module.run(train_module.parse_args(["--model", "baseline", "--split", "room",
+                                                        "--seeds", "0", "1"]), log=lambda _: None)
+
+    ensemble = payload["ensemble"]
+    assert [f["seeds"] for f in ensemble["folds"]] == [2, 2]
+    # The ensemble counts each test fall once; the single-model table counts it once per seed.
+    single, mean = payload["operating_points"][6], ensemble["operating_points"][6]
+    assert single["fall_events"] == 2 * mean["fall_events"]
+    report = (tmp_path / "reports" / f"{payload['run_id']}.md").read_text(encoding="utf-8")
+    assert "## Seed ensemble" in report

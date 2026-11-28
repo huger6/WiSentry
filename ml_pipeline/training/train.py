@@ -3,9 +3,13 @@
 For every fold:
     inner validation split (grouped by capture)
       -> fit the model
-      -> choose the alarm threshold on the validation captures (target event recall)
+      -> choose the alarm threshold on the validation captures (target event recall),
+         unless --threshold fixes it
       -> streaming replay of the held-out captures
       -> event-level metrics
+
+With several seeds, each fold's test captures are also scored with the mean probability
+of its seed models (seed ensemble).
 
 A final model is then trained on all selected captures and saved with its model card
 under ``models/runs/<run_id>/``; the report goes to ``docs/generated/training/``.
@@ -24,7 +28,8 @@ import numpy as np
 from .config import (REPORT_DIR, RUNS_DIR, DatasetConfig, ModelConfig, PostprocessConfig, TrainConfig,
                      WindowConfig, config_hash)
 from .dataset import Dataset, WindowIndex, build_dataset, build_windows
-from .evaluate import average_precision, choose_threshold, evaluate, pool, write_report
+from .evaluate import (average_precision, choose_threshold, evaluate, operating_points, pool,
+                       pool_operating_points, write_report)
 from .features import BaselineModel, fit_gate, window_peak_energy
 from .labels import read_label_catalog
 from .registry import git_commit, library_versions, load_run, save_run
@@ -376,8 +381,11 @@ def _apply_gate(probs: np.ndarray, peak: np.ndarray, gate: float | None, enabled
 
 
 def _run_fold(fold, seed: int, args, dataset: Dataset, windows: WindowIndex, runner: Runner, peak: np.ndarray,
-              train_cfg: TrainConfig, post_cfg: PostprocessConfig, window_s: float, log) -> dict:
-    """Train on one fold, choose the threshold on validation, evaluate on the test captures."""
+              train_cfg: TrainConfig, post_cfg: PostprocessConfig, window_s: float, log) -> tuple[dict, np.ndarray]:
+    """Train on one fold, choose the threshold on validation, evaluate on the test captures.
+
+    Returns the fold record and the test window probabilities (for the seed ensemble).
+    """
     # 1. Inner validation split (the sanity split validates on its own training data).
     if args.split == "self":
         inner, val = fold.train, fold.train
@@ -401,19 +409,51 @@ def _run_fold(fold, seed: int, args, dataset: Dataset, windows: WindowIndex, run
     # 5. Threshold on validation, metrics on test.
     threshold = choose_threshold(dataset, windows.subset(val_mask), val_probs, post_cfg, window_s)
     result = evaluate(dataset, windows.subset(test_mask), test_probs, threshold, post_cfg, window_s, gate)
+    curve = operating_points(dataset, windows.subset(test_mask), test_probs, post_cfg, window_s)
 
     log(f"    recall {result['fall_recall']} ({result['fall_detected']}/{result['fall_events']}), "
         f"FA/h {result['false_alarms_per_hour']}, window AP {result['window_ap']}")
 
-    return {
+    record = {
         "fold": fold.name,
         "seed": seed,
         "test_captures": [dataset.captures[c].stem for c in fold.test],
         "gate_threshold": gate,
         "gate_open_fraction": gate_open,
         "result": result,
+        "operating_points": curve,
         "training": info,
     }
+
+    return record, test_probs
+
+
+def _seed_ensemble(fold_probs: dict, dataset: Dataset, windows: WindowIndex, post_cfg: PostprocessConfig,
+                   window_s: float) -> dict | None:
+    """Score each fold's test captures with the mean probability of its seed models.
+
+    ``fold_probs`` maps a fold name to (fold, [test probabilities per seed]). Folds with a
+    single trained seed are left out. Returns None when no fold has two seeds.
+    """
+    folds, curves = [], []
+
+    for name, (fold, probs) in fold_probs.items():
+        if len(probs) < 2:
+            continue
+
+        # Every seed scores the same test windows in the same order, so the mean is per window.
+        test = windows.subset(capture_mask(windows, fold.test))
+        mean = np.mean(probs, axis=0)
+        labeled = test.label != -1
+
+        curves.append(operating_points(dataset, test, mean, post_cfg, window_s))
+        folds.append({"fold": name, "seeds": len(probs),
+                      "window_ap": average_precision(test.label[labeled] == 1, mean[labeled])})
+
+    if not curves:
+        return None
+
+    return {"folds": folds, "operating_points": pool_operating_points(curves)}
 
 
 def _train_final(args, dataset: Dataset, windows: WindowIndex, runner: Runner, peak: np.ndarray,
@@ -514,7 +554,7 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
         raise ValueError("--init-from requires a network run")
 
     dataset_cfg, window_cfg, model_cfg, train_cfg = _resolve_configs(args, init)
-    post_cfg = PostprocessConfig()
+    post_cfg = replace(PostprocessConfig(), target_recall=args.target_recall, fixed_threshold=args.threshold)
 
     # --- Data --------------------------------------------------------------------------
     dataset = build_dataset(dataset_cfg, log=log)
@@ -537,12 +577,15 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
 
     # --- Cross-validation --------------------------------------------------------------
     records = []
+    fold_probs: dict[str, tuple] = {}      # Fold name -> (fold, test probabilities per seed).
     for fold in folds:
         for seed in train_cfg.seeds:
             log(f"  {fold.name}, seed {seed}: {fold.train.size} train / {fold.test.size} test captures")
             try:
-                records.append(_run_fold(fold, seed, args, dataset, windows, runner, peak,
-                                         train_cfg, post_cfg, window_s, log))
+                record, test_probs = _run_fold(fold, seed, args, dataset, windows, runner, peak,
+                                               train_cfg, post_cfg, window_s, log)
+                records.append(record)
+                fold_probs.setdefault(fold.name, (fold, []))[1].append(test_probs)
             except ValueError as exc:
                 warnings.append(f"{fold.name} seed {seed}: skipped ({exc})")
                 log(f"    skipped: {exc}")
@@ -550,6 +593,11 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
     if not records:
         raise RuntimeError("no fold could be trained; see warnings: " + "; ".join(warnings))
     pooled = pool([record["result"] for record in records])
+    tested = {stem for record in records for stem in record["test_captures"]}
+    pooled["state_hours_distinct"] = sum(c.duration_s for c in dataset.captures
+                                         if c.kind == "state" and c.stem in tested) / 3600
+    curve = pool_operating_points([record["operating_points"] for record in records])
+    ensemble = _seed_ensemble(fold_probs, dataset, windows, post_cfg, window_s)
 
     # --- Final model -------------------------------------------------------------------
     log("Training final model on all selected captures")
@@ -596,6 +644,8 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
         "init_from": card["init_from"],
         "folds": records,
         "pooled": pooled,
+        "operating_points": curve,
+        "ensemble": ensemble,
         "cost": cost,
         "final": {
             "threshold": threshold,
@@ -644,6 +694,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--time-stretch", type=float, default=0.0, help="e.g. 0.1 for +/-10%% stretch")
     parser.add_argument("--gate", action="store_true", help="Run the classifier only when the motion gate is open")
 
+    # Alarm threshold: chosen on validation for a target event recall, or fixed.
+    decision = parser.add_mutually_exclusive_group()
+    decision.add_argument("--target-recall", type=float, default=PostprocessConfig.target_recall,
+                          help="Highest threshold reaching this event recall on validation (default %(default)s)")
+    decision.add_argument("--threshold", type=float,
+                          help="Fixed alarm threshold on p(fall), used in every fold and in the final model")
+
     # Fine-tuning and room selection.
     parser.add_argument("--init-from", help="Fine-tune from a saved network run (id or path)")
     parser.add_argument("--freeze-front", action="store_true", help="With --init-from: train only the temporal head")
@@ -652,6 +709,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.freeze_front and not args.init_from:
         parser.error("--freeze-front requires --init-from")
+    if not 0 < args.target_recall <= 1:
+        parser.error("--target-recall must be in (0, 1]")
+    if args.threshold is not None and not 0 < args.threshold < 1:
+        parser.error("--threshold must be in (0, 1)")
 
     return args
 

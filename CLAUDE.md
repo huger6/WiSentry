@@ -8,7 +8,7 @@ WiSentry is a research project: **fall detection from Wi-Fi CSI (Channel State I
 
 | Goal | Priority | Status |
 |---|---|---|
-| Fall detection from CSI | Primary | Capture, protocol, preprocessing and visualization are done. The training stack in `ml_pipeline/training/` (feature baseline, CnnGru, optional CnnTcn, event-level evaluation, model registry) is implemented and has been trained on the current captures. The first `cnn_gru` run (2026-11-22) reaches 55 % event recall and about 150 false alarms per hour in cross-validation. The on-device engine is pure C in `firmware/components/fall_inference/`: streaming signal path, int8/int16 CnnGru, alarms and severity. It reads model packages written by `training/export.py` (`docs/model_package.md`) and is parity-tested on the host against the training code. The `firmware/detector` project runs it on the receiver, with alerts to the backend. |
+| Fall detection from CSI | Primary | Capture, protocol, preprocessing and visualization are done. The training stack in `ml_pipeline/training/` (feature baseline, CnnGru, optional CnnTcn, event-level evaluation, model registry) is implemented and has been trained on the current captures. On 2026-11-27 (two rooms, 114 falls), the feature baseline does best in cross-validation: about 65 % event recall at 29 false alarms per hour (threshold 0.7). `cnn_gru` still overfits (training loss near the label-smoothing floor within 10–20 epochs). `--time-stretch 0.2` is its best setting so far: 53 % recall at 22 false alarms per hour (threshold 0.8), level with the baseline at 20 false alarms per hour or fewer (without time stretch: 38 % at 51). The `wideband` band was worse. Results vary a lot between seeds. Across rooms (`--split room`) it does not generalize: trained on one room, it detects 7 % of the other room's falls at threshold 0.8, and its window precision is at chance level. The on-device engine is pure C in `firmware/components/fall_inference/`: streaming signal path, int8/int16 CnnGru, alarms and severity. It reads model packages written by `training/export.py` (`docs/model_package.md`) and is parity-tested on the host against the training code. The `firmware/detector` project runs it on the receiver, with alerts to the backend. |
 | Two-board test setup | Infrastructure | Done. A second ESP32-C5 (`firmware/emitter`) acts as a SoftAP that stands in for a real router/AP. |
 | Wake-on-motion | Secondary | Not implemented. The receiver currently pings and captures all the time at about 100 Hz. |
 | Power efficiency | Secondary | Not implemented. |
@@ -106,12 +106,12 @@ python tools\mock_backend.py --token <token> [--port 8080] [--fail 503 --fail-co
 
 ```powershell
 python -m ml_pipeline.training.dataset build [--band movement|wideband] [--normalization none|trailing_rms]
-python -m ml_pipeline.training.train --model {baseline,cnn_gru,cnn_tcn} --split {capture,room,self} [--seeds 0 1 2] [--gate] [--window-s 4]
+python -m ml_pipeline.training.train --model {baseline,cnn_gru,cnn_tcn} --split {capture,room,self} [--seeds 0 1 2] [--gate] [--window-s 4] [--target-recall 0.95 | --threshold P]
 python -m ml_pipeline.training.train --init-from <run_id> --freeze-front --rooms <room>   # room fine-tuning
 python -m ml_pipeline.training.evaluate replay <run_id> <raw capture.csv>     # probability/alarm plot
 python -m ml_pipeline.training.evaluate summary                               # docs/generated/training/summary.md
 python -m ml_pipeline.training.registry {list,promote <run_id> --name X}
-python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--output PATH]   # receiver model package
+python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--threshold P] [--output PATH]   # receiver model package
 python -m ml_pipeline.training.export inspect <package.wsm>
 ```
 

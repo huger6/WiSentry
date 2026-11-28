@@ -136,7 +136,7 @@ The model card records:
   - Names under `# Events` need F9 markers.
   - Names under `# Continuous states` label the whole capture.
   - Every `fall_*` event, **including `fall_recovered`**, counts as a fall. Stillness after a fall only raises the severity to `no_recovery`; it never suppresses an alarm.
-- **Aligning markers:** F9 is meant to be pressed during the fall, but human timing can be late or early. The event time is the peak of motion energy in [marker − 3 s, marker + 2 s]. Each dataset summary reports the spread of marker offsets; a negative offset means the press came before the detected peak.
+- **Aligning markers:** F9 is meant to be pressed during the fall, but human timing can be late or early. The event time is the peak of motion energy in [marker − 2 s, marker + 3 s] (`DatasetConfig.marker_before_s` / `marker_after_s`). A press more than 2 s after the fall therefore misses its peak. Each dataset summary reports the spread of marker offsets; a negative offset means the press came before the detected peak.
 - **Window labels** (4 s windows, 0.24 s hop):
   - Positive: the fall falls in [start + 0.5 s, end − 1 s].
   - Ignored: windows that contain the fall only partly.

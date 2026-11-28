@@ -141,6 +141,11 @@ def test_report_and_summary_files(tmp_path, small_dataset):
     text = write_report("r1", payload, tmp_path).read_text(encoding="utf-8")
     assert "Pooled results" in text and "Operating points" in text and "recall 0.9" in text
     assert "Alarms that were falls" in text and "Seed ensemble" not in text
+    network = {**payload, "run_id": "r2", "model": "cnn_gru",
+               "train_config": {"augment": True, "augment_config": {"time_stretch": 0.2}}}
+    write_report("r2", network, tmp_path)
     summary = summarize_reports(tmp_path).read_text(encoding="utf-8")
     assert "`r1`" in summary and "recall 0.9 (0.4)" in summary
+    rows = {line.split(" | ")[0]: line.split(" | ") for line in summary.splitlines() if line.startswith("| `r")}
+    assert rows["| `r1`"][6] == "-" and rows["| `r2`"][6] == "0.2"      # Time-stretch column.
     assert summarize_reports(tmp_path / "no_runs_yet").is_file()

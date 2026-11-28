@@ -161,7 +161,8 @@ A UTF-8 JSON object, ignored by the firmware. The exporter writes:
 
 - `run_id`, `arch`, `created`, `exporter_version`;
 - `rooms`, `split`, `dataset_key`, `git`;
-- `threshold`, a summary of the cross-validation metrics;
+- `threshold` (the one in `POSTPROCESS`) and `trained_threshold` (the run's, which
+  `export build --threshold` can replace), and a summary of the cross-validation metrics;
 - the quantization report (calibration ranges, logit error against the float model).
 
 The app or the backend can read it to choose a model for a room without knowing the

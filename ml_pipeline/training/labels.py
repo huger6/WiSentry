@@ -103,7 +103,7 @@ def align_event(energy: np.ndarray, marker_index: int, fs: float,
     """Index of the motion-energy peak in [marker - before_s, marker + after_s].
 
     Markers are usually pressed during or shortly after the movement, but human timing
-    varies both ways, so the range covers before and after the press (defaults 3 s / 2 s).
+    varies both ways, so the range covers before and after the press (defaults 2 s / 3 s).
     ``energy`` must be centered (not trailing) so the peak is not delayed.
     """
     lo = max(0, marker_index - int(round(before_s * fs)))

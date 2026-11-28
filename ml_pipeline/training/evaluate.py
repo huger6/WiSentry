@@ -514,6 +514,19 @@ def write_report(run_id: str, payload: dict, report_dir: Path = REPORT_DIR) -> P
     return path
 
 
+def _time_stretch(payload: dict) -> str:
+    """Training time-stretch range of a network run: '-' for the baseline, 'off' without augmentation."""
+    if payload["model"] == "baseline":
+        return "-"
+
+    train = payload.get("train_config") or {}
+    if train.get("augment") is False:
+        return "off"
+
+    stretch = (train.get("augment_config") or {}).get("time_stretch")
+    return _fmt(float(stretch)) if stretch is not None else "n/a"
+
+
 def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
     """One comparison table over every run report in ``report_dir``."""
     report_dir.mkdir(parents=True, exist_ok=True)
@@ -533,6 +546,7 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
         rows.append(f"| `{payload['run_id']}` | {payload['model']} | {payload['split']} | "
                     f"{', '.join(payload.get('rooms') or []) or 'all'} | "
                     f"{payload['dataset']['config']['band']} | {payload['window']['window_s']} | "
+                    f"{_time_stretch(payload)} | "
                     f"{threshold_rule(payload.get('postprocess'))} ({_fmt(final_threshold)}) | "
                     f"{_fmt(p['fall_recall'])} | {_fmt(p['false_alarms_per_hour'])} | "
                     f"{_fmt(p['window_ap_fold_mean'])} | {_fmt(p['latency_median_s'])} | "
@@ -541,11 +555,12 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
     header = [
         "# Training run comparison",
         "",
-        "Threshold: how each run chose it (target validation recall, or fixed), and the final model's value.",
+        "Threshold: how each run chose it (target validation recall, or fixed), and the final model's value. "
+        "Time stretch: the training augmentation range (±), networks only.",
         "",
-        "| Run | Model | Split | Rooms | Band | Window (s) | Threshold | Fall recall | FA/h | Window AP | "
-        "Latency (s) | Params | MACs/window |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Run | Model | Split | Rooms | Band | Window (s) | Time stretch | Threshold | Fall recall | FA/h | "
+        "Window AP | Latency (s) | Params | MACs/window |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
 
     target = report_dir / "summary.md"

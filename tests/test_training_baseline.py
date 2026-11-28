@@ -47,6 +47,32 @@ def test_fixed_threshold_is_used_in_every_fold_and_the_final_model(small_dataset
     assert payload["ensemble"] is None and "## Seed ensemble" not in report     # One seed: nothing to average.
 
 
+def test_excluded_labels_leave_training_and_evaluation(small_dataset, tmp_path, monkeypatch):
+    import ml_pipeline.training.train as train_module
+    from ml_pipeline.training.evaluate import summarize_reports
+    from ml_pipeline.training.registry import load_run
+
+    monkeypatch.setattr(train_module, "build_dataset", lambda cfg, log=print: small_dataset)
+    monkeypatch.setattr(train_module, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(train_module, "REPORT_DIR", tmp_path / "reports")
+    args = train_module.parse_args(["--model", "baseline", "--split", "room", "--exclude-labels", "sit_abrupt"])
+    payload = train_module.run(args, log=lambda _: None)
+
+    tested = {stem for fold in payload["folds"] for stem in fold["test_captures"]}
+    labels = {c.stem: c.label for c in small_dataset.captures}
+    assert tested and "sit_abrupt" not in {labels[stem] for stem in tested}
+    card = load_run(payload["final"]["run_dir"]).card
+    assert card["excluded_labels"] == ["sit_abrupt"]
+    assert "sit_abrupt" not in {c["label"] for c in card["training_captures"]}
+    assert payload["dataset"]["captures"] == len(small_dataset.captures) - 2
+    assert "without sit_abrupt" in (tmp_path / "reports" / f"{payload['run_id']}.md").read_text(encoding="utf-8")
+    assert "all; without sit_abrupt" in summarize_reports(tmp_path / "reports").read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="no captures labeled"):
+        train_module.run(train_module.parse_args(["--model", "baseline", "--exclude-labels", "fall_typo"]),
+                         log=lambda _: None)
+
+
 def test_several_seeds_add_a_seed_ensemble(small_dataset, tmp_path, monkeypatch):
     import ml_pipeline.training.train as train_module
 

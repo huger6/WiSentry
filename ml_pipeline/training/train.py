@@ -343,14 +343,21 @@ def _resolve_configs(args: argparse.Namespace, init):
     return dataset_cfg, window_cfg, model_cfg, train_cfg
 
 
-def _select_captures(dataset: Dataset, rooms: list[str] | None) -> np.ndarray:
-    """All captures, or only those recorded in ``rooms`` (session metadata)."""
-    if not rooms:
-        return np.arange(len(dataset.captures))
+def _select_captures(dataset: Dataset, rooms: list[str] | None,
+                     exclude_labels: list[str] | None = None) -> np.ndarray:
+    """The captures recorded in ``rooms`` (all rooms if None), minus those labeled ``exclude_labels``.
 
-    selected = np.asarray([i for i, c in enumerate(dataset.captures) if c.room in set(rooms)])
+    Excluded captures are left out of training and of evaluation.
+    """
+    unknown = sorted(set(exclude_labels or []) - {c.label for c in dataset.captures})
+    if unknown:
+        raise ValueError(f"no captures labeled {unknown}")
+
+    selected = np.asarray([i for i, c in enumerate(dataset.captures)
+                           if (not rooms or c.room in set(rooms)) and c.label not in set(exclude_labels or [])],
+                          dtype=np.int64)
     if not selected.size:
-        raise ValueError(f"no captures recorded in rooms {rooms}")
+        raise ValueError(f"no captures left in rooms {rooms or 'all'} after excluding {exclude_labels or []}")
 
     return selected
 
@@ -525,6 +532,7 @@ def _build_card(run_id: str, created: datetime, args, init, dataset: Dataset, ca
         "training_captures": [{"stem": c.stem, "label": c.label, "sha1": c.sha1, "room": c.room}
                               for c in captures_used],
         "rooms": sorted({c.room for c in captures_used if c.room}),
+        "excluded_labels": sorted(args.exclude_labels or []),
         "init_from": str(init.path) if init is not None else None,
         "freeze_front": args.freeze_front,
 
@@ -567,7 +575,7 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
 
     windows = build_windows(dataset, window_cfg, model_cfg)
     window_s = windows.core / dataset_cfg.target_fs
-    pool_caps = _select_captures(dataset, args.rooms)
+    pool_caps = _select_captures(dataset, args.rooms, args.exclude_labels)
     folds = make_folds(dataset, args.split, args.folds, train_cfg.seeds[0], pool_caps)
     log(f"{len(windows)} windows ({int(np.sum(windows.label == 1))} fall); {len(folds)} fold(s); model {args.model}")
 
@@ -612,7 +620,9 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
 
     # --- Save the run and the report ---------------------------------------------------
     created = datetime.now()
-    config_id = config_hash([asdict(dataset_cfg), asdict(window_cfg), asdict(model_cfg), args.rooms])[:6]
+    # Excluded labels join the hash only when used, so runs without them keep their earlier ids.
+    selection = [args.rooms] + ([sorted(args.exclude_labels)] if args.exclude_labels else [])
+    config_id = config_hash([asdict(dataset_cfg), asdict(window_cfg), asdict(model_cfg), *selection])[:6]
     run_id = f"{created:%Y%m%d_%H%M%S}_{args.model}_{args.split}_{config_id}"
 
     captures_used = [dataset.captures[c] for c in pool_caps]
@@ -646,6 +656,7 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
         "postprocess": asdict(post_cfg),
         "gate": args.gate,
         "rooms": args.rooms,
+        "exclude_labels": args.exclude_labels,
         "init_from": card["init_from"],
         "folds": records,
         "pooled": pooled,
@@ -711,6 +722,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--init-from", help="Fine-tune from a saved network run (id or path)")
     parser.add_argument("--freeze-front", action="store_true", help="With --init-from: train only the temporal head")
     parser.add_argument("--rooms", nargs="+", help="Restrict captures to these rooms (session metadata)")
+    parser.add_argument("--exclude-labels", nargs="+", metavar="LABEL",
+                        help="Leave captures with these labels out of training and evaluation")
 
     args = parser.parse_args(argv)
     if args.freeze_front and not args.init_from:

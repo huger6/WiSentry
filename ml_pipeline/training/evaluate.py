@@ -392,6 +392,13 @@ def threshold_rule(postprocess: dict | None) -> str:
     return f"recall {_fmt(float(post.get('target_recall', PostprocessConfig.target_recall)))}"
 
 
+def _selection(payload: dict) -> str:
+    """The run's rooms ('all' if unrestricted), plus any labels left out."""
+    text = ", ".join(payload.get("rooms") or []) or "all"
+    excluded = payload.get("exclude_labels")
+    return f"{text}; without {', '.join(excluded)}" if excluded else text
+
+
 def _report_header(run_id: str, payload: dict) -> list[str]:
     dataset = payload["dataset"]
     final_threshold = (payload.get("final") or {}).get("threshold")
@@ -402,6 +409,7 @@ def _report_header(run_id: str, payload: dict) -> list[str]:
         f"- Dataset: `{dataset['key']}` (band `{dataset['config']['band']}`, "
         f"normalization `{dataset['config']['normalization']}`), "
         f"{dataset['captures']} captures, {dataset['fall_events']} fall events",
+        f"- Rooms: {_selection(payload)}",
         f"- Window {payload['window']['window_s']} s, hop {payload['window']['hop_s']} s; gate: {payload['gate']}",
         f"- Threshold: {threshold_rule(payload.get('postprocess'))}; final model {_fmt(final_threshold)}",
     ]
@@ -581,7 +589,7 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
         cost = payload.get("cost") or {}
         final_threshold = (payload.get("final") or {}).get("threshold")
         rows.append(f"| `{payload['run_id']}` | {payload['model']} | {payload['split']} | "
-                    f"{', '.join(payload.get('rooms') or []) or 'all'} | "
+                    f"{_selection(payload)} | "
                     f"{payload['dataset']['config']['band']} | {payload['window']['window_s']} | "
                     f"{_time_stretch(payload)} | "
                     f"{threshold_rule(payload.get('postprocess'))} ({_fmt(final_threshold)}) | "

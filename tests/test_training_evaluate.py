@@ -4,8 +4,10 @@ import pytest
 from ml_pipeline.training.config import PostprocessConfig
 from ml_pipeline.training.dataset import WindowIndex, build_windows
 from ml_pipeline.training.evaluate import (average_precision, capture_alarms, choose_threshold, evaluate,
-                                           match_capture, operating_points, operating_points_by_room, pool,
-                                           pool_by_room, pool_operating_points, summarize_reports, write_report)
+                                           false_alarm_captures, hard_negative_captures, match_capture,
+                                           operating_points,
+                                           operating_points_by_room, pool, pool_by_room, pool_operating_points,
+                                           summarize_reports, write_report)
 
 
 def _windows(times_s, segments=None):
@@ -45,6 +47,12 @@ def test_match_capture_and_metrics(small_dataset):
     matches, false = match_capture(np.array([event_us + 2e6, event_us + 30e6]), capture, 4.0, cfg)
     assert matches[0][1] == pytest.approx(2.0) and false.size == 1
 
+    # An alarm during the descent, up to match_before_s before the impact peak, is a detection.
+    matches, false = match_capture(np.array([event_us - 1.2e6]), capture, 4.0, cfg)
+    assert matches[0][1] == pytest.approx(-1.2) and false.size == 0
+    matches, false = match_capture(np.array([event_us - 2.0e6]), capture, 4.0, cfg)
+    assert matches[0][1] is None and false.size == 1
+
 
 def test_evaluate_with_oracle_scores_detects_every_fall(small_dataset):
     windows = build_windows(small_dataset)
@@ -77,6 +85,31 @@ def test_fixed_threshold_skips_the_search(small_dataset):
     windows = build_windows(small_dataset)
     probs = (windows.label == 1).astype(float)
     assert choose_threshold(small_dataset, windows, probs, PostprocessConfig(fixed_threshold=0.8), 4.0) == 0.8
+
+
+def test_false_alarms_are_listed_per_capture_with_their_times(small_dataset):
+    windows = build_windows(small_dataset)
+    probs = (windows.label == 1).astype(float)
+    walking = next(i for i, c in enumerate(small_dataset.captures) if c.label == "walking")
+    rows = np.flatnonzero(windows.capture == walking)
+    early = rows[np.argsort(windows.end_time_us[rows])][:3]
+    probs[early] = 0.9                    # One false alarm at the third window's end.
+
+    result = evaluate(small_dataset, windows, probs, 0.5, PostprocessConfig(), 4.0)
+    (entry,) = result["false_alarms_by_capture"]
+    capture = small_dataset.captures[walking]
+    alarm_s = (np.sort(windows.end_time_us[early])[1] - capture.seg_t0_us[0]) / 1e6 + 1.0   # 2 of 3 votes.
+    assert entry["capture"] == capture.stem and entry["label"] == "walking"
+    assert entry["times_s"] == [pytest.approx(alarm_s, abs=0.01)]
+
+    # Three seeds: two fire at almost the same moment, one fires later; the table merges the first two.
+    shifted = {**entry, "times_s": [alarm_s + 0.4]}
+    later = {**entry, "times_s": [alarm_s + 20]}
+    folds = [{"test_captures": [capture.stem], "result": {"false_alarms_by_capture": [e]}}
+             for e in (entry, shifted, later)]
+    (row,) = false_alarm_captures(folds)
+    assert row["false_alarms"] == 3 and row["models_fired"] == 3 and row["models_tested"] == 3
+    assert [m["alarms"] for m in row["moments"]] == [2, 1]
 
 
 def test_operating_points_count_events_and_pool(small_dataset):
@@ -156,6 +189,7 @@ def test_report_and_summary_files(tmp_path, small_dataset):
     text = write_report("r1", payload, tmp_path).read_text(encoding="utf-8")
     assert "Pooled results" in text and "Operating points" in text and "recall 0.9" in text
     assert "Alarms that were falls" in text and "Seed ensemble" not in text
+    assert "Captures with the most false alarms" not in text      # Oracle scores: no false alarm.
     network = {**payload, "run_id": "r2", "model": "cnn_gru",
                "train_config": {"augment": True, "augment_config": {"time_stretch": 0.2}}}
     write_report("r2", network, tmp_path)
@@ -163,4 +197,42 @@ def test_report_and_summary_files(tmp_path, small_dataset):
     assert "`r1`" in summary and "recall 0.9 (0.4)" in summary
     rows = {line.split(" | ")[0]: line.split(" | ") for line in summary.splitlines() if line.startswith("| `r")}
     assert rows["| `r1`"][6] == "-" and rows["| `r2`"][6] == "0.2"      # Time-stretch column.
+    assert rows["| `r1`"][7] == "-" and rows["| `r2`"][7] == "off"      # Mining: baseline / older network run.
+    assert rows["| `r1`"][8] == "0.5"                                   # Match margin of runs before 2026-11-28.
     assert summarize_reports(tmp_path / "no_runs_yet").is_file()
+
+    noisy = {**result, "false_alarms_by_capture": [{"capture": "test9_synthetic", "label": "walking",
+                                                    "room": "kitchen", "times_s": [12.3]}]}
+    folds = [{"fold": "fold 1/2", "seed": 0, "test_captures": ["test9_synthetic"], "result": noisy}]
+    text = write_report("r3", {**payload, "run_id": "r3", "folds": folds}, tmp_path).read_text(encoding="utf-8")
+    assert "## Captures with the most false alarms" in text
+    assert "| `test9_synthetic` | walking | kitchen | 1 | 1/1 | 12.3 |" in text
+    assert "## Hardest training negatives" not in text                 # No fold mined anything.
+
+
+def test_hard_negatives_are_merged_across_models_in_the_report(tmp_path, small_dataset):
+    mined = {"capture": "test4_cat", "label": "walking", "room": "sala", "times_s": [46.9, 86.1],
+             "probabilities": [0.97, 0.9]}
+    folds = [{"fold": "fold 1/2", "seed": seed, "test_captures": [],
+              "result": {"false_alarms_by_capture": []},
+              "training": {"hard_negatives": [{**mined, "times_s": [t + 0.3 * seed for t in mined["times_s"]]}]}}
+             for seed in range(3)]
+    folds.append({"fold": "fold 2/2", "seed": 0, "test_captures": [], "result": {}, "training": {}})
+
+    (row,) = hard_negative_captures(folds)
+    assert row["models"] == 3 and [m["count"] for m in row["moments"]] == [3, 3]
+
+    windows = build_windows(small_dataset)
+    result = evaluate(small_dataset, windows, (windows.label == 1).astype(float), 0.5, PostprocessConfig(), 4.0)
+    payload = {"run_id": "r4", "model": "cnn_gru", "split": "capture", "seeds": [0, 1, 2],
+               "dataset": {"key": "k", "config": {"band": "movement", "normalization": "none"}, "captures": 10,
+                           "fall_events": 6},
+               "window": {"window_s": 4.0, "hop_s": 0.25}, "gate": False,
+               "postprocess": {"fixed_threshold": 0.8, "match_before_s": 1.5},
+               "train_config": {"mining_every": 5, "mining_fraction": 0.02, "mining_min_prob": 0.5,
+                                "mining_weight": 5.0},
+               "folds": [{**fold, "result": result} for fold in folds], "pooled": pool([result]),
+               "final": {"threshold": 0.8}, "cost": {}}
+    text = write_report("r4", payload, tmp_path).read_text(encoding="utf-8")
+    assert "## Hardest training negatives" in text and "hardest 2% (p(fall) at least 0.5)" in text
+    assert "| `test4_cat` | walking | sala | 3 | 47.2 ×3, 86.4 ×3 |" in text

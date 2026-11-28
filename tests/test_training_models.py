@@ -1,4 +1,6 @@
 """Network tests; skipped when PyTorch is not installed (see ml_pipeline/requirements-training.txt)."""
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -69,6 +71,69 @@ def test_fit_network_and_predict_end_to_end(small_dataset):
     assert info["epochs"] == 2 and info["train_windows_per_s"] > 0
     probs = predict_network(model, data, windows, np.ones(len(windows), dtype=bool))
     assert probs.shape == (len(windows),) and np.all((probs >= 0) & (probs <= 1))
+
+
+def test_mining_boosts_the_hardest_negatives(small_dataset):
+    from ml_pipeline.training.train import _make_sampler, mine_hard_negatives
+
+    windows = build_windows(small_dataset)
+    cfg = TrainConfig(mining_fraction=0.05, mining_min_prob=0.0, mining_weight=5.0)
+    sampler = _make_sampler(windows, np.ones(len(windows), dtype=bool), cfg, np.random.default_rng(0))
+    before = sampler.negative_weights.copy()
+
+    model = FallDetector(small_dataset.channels, ModelConfig())
+    data = DeviceData(small_dataset, torch.device("cpu"))
+    model.set_normalization(np.zeros(small_dataset.channels), np.ones(small_dataset.channels))
+    rows, probs = mine_hard_negatives(model, data, windows, sampler, cfg)
+
+    # The top 5 % of the negatives by p(fall), each now 5x as likely as before (relative to the rest).
+    assert rows.size == round(0.05 * sampler.negatives.size) and np.all(windows.label[rows] == 0)
+    all_probs = predict_network(model, data, windows, np.isin(np.arange(len(windows)), sampler.negatives))
+    assert probs.min() >= np.sort(all_probs)[-rows.size]
+    boosted = np.isin(sampler.negatives, rows)
+    ratio = sampler.negative_weights / before
+    assert np.allclose(ratio[boosted] / ratio[~boosted][0], 5.0) and np.allclose(ratio[~boosted], ratio[~boosted][0])
+
+    # A probability floor above every score boosts nothing and restores the base weights.
+    rows, _ = mine_hard_negatives(model, data, windows, sampler, replace(cfg, mining_min_prob=1.1))
+    assert rows.size == 0 and np.allclose(sampler.negative_weights, before)
+
+
+def test_mined_windows_become_moments_on_the_figure_time_axis(small_dataset):
+    from ml_pipeline.training.train import mined_moments
+
+    windows = build_windows(small_dataset)
+    walking = next(i for i, c in enumerate(small_dataset.captures) if c.label == "walking")
+    rows = np.flatnonzero(windows.capture == walking)
+    rows = rows[np.argsort(windows.end_time_us[rows])]
+    picked = np.concatenate([rows[3:6], rows[40:41]])          # Three neighbours, then one far away.
+    probs = np.array([0.6, 0.9, 0.7, 0.8])
+
+    (entry,) = mined_moments(small_dataset, windows, picked, probs)
+    capture = small_dataset.captures[walking]
+    expected = [(windows.end_time_us[r] - capture.seg_t0_us[0]) / 1e6 + small_dataset.config.transient_s
+                for r in (rows[4], rows[40])]
+    assert entry["capture"] == capture.stem and entry["probabilities"] == [0.9, 0.8]
+    assert entry["times_s"] == pytest.approx(expected, abs=0.01)
+    assert mined_moments(small_dataset, windows, picked, probs, limit=1)[0]["times_s"] == [round(expected[0], 2)]
+
+
+def test_fit_network_records_its_mining_passes(small_dataset):
+    windows = build_windows(small_dataset)
+    cfg = TrainConfig(max_epochs=3, patience=5, batch_size=32, min_steps_per_epoch=2, max_steps_per_epoch=2,
+                      mining_every=1, mining_min_prob=0.0)
+    device = torch.device("cpu")
+    train_caps = np.arange(len(small_dataset.captures))
+    _, info = fit_network(small_dataset, windows, DeviceData(small_dataset, device), train_caps, train_caps[:3],
+                          ModelConfig(), cfg, seed=0, device=device, log=lambda _: None)
+    assert info["mining_passes"] == 2                              # Not after the last epoch.
+    assert [("mined" in h) for h in info["history"]] == [True, True, False]
+    assert info["hard_negatives"] and {e["capture"] for e in info["hard_negatives"]} <= \
+        {c.stem for c in small_dataset.captures}
+
+    _, info = fit_network(small_dataset, windows, DeviceData(small_dataset, device), train_caps, train_caps[:3],
+                          ModelConfig(), replace(cfg, mining_every=0), seed=0, device=device, log=lambda _: None)
+    assert info["mining_passes"] == 0 and info["hard_negatives"] == []
 
 
 def test_training_cli_end_to_end_with_saved_run(small_dataset, tmp_path, monkeypatch):

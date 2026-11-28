@@ -185,6 +185,9 @@ class WindowConfig:
     # A window is a fall window when the event lies in [start + after_start, end - before_end].
     positive_after_start_s: float = 0.5
     positive_before_end_s: float = 1.0
+    # A window that ends less than this before a fall is ignored, not negative: the event is
+    # the impact peak, and the descent before it may already be inside the window.
+    ignore_before_fall_s: float = 1.5
 
     def samples(self, fs: float, stride: int) -> tuple[int, int]:
         """Window and hop lengths in samples, rounded to multiples of the model stride.
@@ -233,6 +236,14 @@ class TrainConfig:
     hard_negative_weight: float = 3.0     # Sampling weight of windows around non-fall events.
     label_smoothing: float = 0.05
 
+    # Hard-negative mining (networks only). Every `mining_every` epochs the model scores the
+    # training negatives; the hardest ones (the top `mining_fraction`, with p(fall) at least
+    # `mining_min_prob`) are drawn `mining_weight` times more often until the next pass.
+    mining_every: int = 5                 # Epochs between passes; 0 disables mining.
+    mining_fraction: float = 0.02
+    mining_min_prob: float = 0.5
+    mining_weight: float = 5.0
+
     validation_fraction: float = 0.2      # Share of training captures held out for validation.
     seeds: tuple[int, ...] = (0,)
     augment: bool = True
@@ -258,7 +269,9 @@ class PostprocessConfig:
     fixed_threshold: float | None = None  # Use this threshold instead of target_recall.
 
     # An alarm matches a fall in [event - match_before, event + window + match_after].
-    match_before_s: float = 0.5
+    # The event is the impact peak; an alarm during the descent before it is a detection
+    # (same span as WindowConfig.ignore_before_fall_s).
+    match_before_s: float = 1.5
     match_after_s: float = 1.0
 
     # Severity: is the person still after the alarm?

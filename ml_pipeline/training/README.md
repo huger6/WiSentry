@@ -62,6 +62,7 @@ python -m ml_pipeline.training.train --model cnn_gru --normalization trailing_rm
 python -m ml_pipeline.training.train --model cnn_tcn
 python -m ml_pipeline.training.train --model cnn_gru --gate        # run the network only when motion is detected
 python -m ml_pipeline.training.train --model cnn_gru --amp --time-stretch 0.1
+python -m ml_pipeline.training.train --model cnn_gru --mining-every 0   # without hard-negative mining
 
 # Alarm threshold (default: the highest threshold reaching 95 % fall recall on validation)
 python -m ml_pipeline.training.train --model cnn_gru --target-recall 0.9
@@ -142,9 +143,10 @@ The model card records:
 - **Aligning markers:** F9 is meant to be pressed during the fall, but human timing can be late or early. The event time is the peak of motion energy in [marker − 2 s, marker + 3 s] (`DatasetConfig.marker_before_s` / `marker_after_s`). A press more than 2 s after the fall therefore misses its peak. Each dataset summary reports the spread of marker offsets; a negative offset means the press came before the detected peak.
 - **Window labels** (4 s windows, 0.24 s hop):
   - Positive: the fall falls in [start + 0.5 s, end − 1 s].
-  - Ignored: windows that contain the fall only partly.
+  - Ignored: windows that contain the fall only partly, and windows that end less than 1.5 s before it (`WindowConfig.ignore_before_fall_s`). The event time is the impact peak, so the descent before it may already be inside those windows.
   - Everything else is negative.
   - Negatives that contain a non-fall event, such as `sit_abrupt`, are drawn 3× more often in training.
+- **Hard-negative mining (networks):** markers only exist for events, so a fall-like moment inside a continuous state (bending over a sofa during `walking`) is an ordinary negative, one window among thousands. Every 5 epochs (`--mining-every`, 0 disables it), the model scores the negatives of its training captures. The hardest 2 % with p(fall) ≥ 0.5 are then drawn 5× more often until the next pass (`TrainConfig.mining_*`). A pass takes about a second on the GPU. Labels never change: a mined window is still a non-fall, so a fall with a missing or misaligned marker would be pushed down. The report lists the mined moments so these can be found.
 - **Global subcarrier mask:** the intersection of the non-null subcarriers across all captures, so a given column means the same subcarrier everywhere. Processed CSVs from `preprocessing/` renumber subcarriers per capture; the training path does not use them.
 - **All timestamp segments are kept** (preprocessing keeps only the longest). Each one is interpolated onto a uniform 100 Hz grid, filtered with the causal band-pass, and has its first second dropped (filter start-up).
 - **Event recordings:** aim for about 20 s captures recorded with `--segment-plan`, for example 5 s standing, then the event marked with F9, then 10 s afterwards. Then every event has context on both sides. Captures shorter than one window are reported and not evaluated.
@@ -160,6 +162,7 @@ The model card records:
   - With about 18 validation falls per fold, 95 % means all of them, so the hardest validation fall sets the threshold.
   - The network's p(fall) is a score, not a calibrated probability: batches hold 25 % falls and label smoothing caps targets at 0.975. The operating-point column *Alarms that were falls* shows what a threshold means in practice, for this dataset's mix of falls and activity.
 - **Alarms:** an alarm needs 2 of 3 consecutive hops above the threshold, and is followed by a 10 s refractory period.
+- **Matching:** an alarm detects a fall when it fires between 1.5 s before the event (`PostprocessConfig.match_before_s`, the descent) and 1 s after the last window that contains it. Any other alarm is a false alarm, and its refractory period can block a fall that follows it. Until 2026-11-28 the margin before the event was 0.5 s and those windows were negatives, so older runs are not comparable.
 - **Metrics:**
   - fall recall per event, broken down by fall type
   - false alarms per hour on continuous-state captures
@@ -170,6 +173,8 @@ The model card records:
   - operating points: pooled fall recall, false alarms per hour, false alarms per non-fall event and the share of alarms that were falls, at fixed thresholds from 0.02 to 0.95, to choose a threshold without retraining
   - seed ensemble (runs with several `--seeds`): the same table with each fold scored by the mean probability of its seed models, to measure whether running several networks together would help
   - operating points by room (runs over several rooms): the same tables split by the room of each test capture, to compare a general model with a single-room model on that room
+  - the captures with the most false alarms, and when each alarm fired. Times are in seconds since the capture start, on the same axis as the visualization figures and `evaluate replay`. The movement that caused an alarm lies about 1–3.5 s before it, because an alarm fires at the end of its window. Every fold's list is in the JSON report (`false_alarms_by_capture`)
+  - the hardest training negatives: the moments each fold model's last mining pass boosted, on the same time axis. A fall among them means a missing or misaligned marker. The JSON keeps each model's 100 strongest moments (`training.hard_negatives`)
 - **False alarms per hour** count only continuous-state captures: unmatched alarms divided by their hours. With several seeds, each test capture is replayed once per seed; the report shows its real length and the sum.
 - **Network reports also include:**
   - the parameter count

@@ -28,8 +28,8 @@ import numpy as np
 from .config import (REPORT_DIR, RUNS_DIR, DatasetConfig, ModelConfig, PostprocessConfig, TrainConfig,
                      WindowConfig, config_hash)
 from .dataset import Dataset, WindowIndex, build_dataset, build_windows
-from .evaluate import (average_precision, choose_threshold, evaluate, operating_points, operating_points_by_room,
-                       pool, pool_by_room, pool_operating_points, write_report)
+from .evaluate import (average_precision, capture_seconds, choose_threshold, evaluate, operating_points,
+                       operating_points_by_room, pool, pool_by_room, pool_operating_points, write_report)
 from .features import BaselineModel, fit_gate, window_peak_energy
 from .labels import read_label_catalog
 from .registry import git_commit, library_versions, load_run, save_run
@@ -96,8 +96,9 @@ class _BatchSampler:
     """Builds balanced batches: n_pos falls + n_neg non-falls (hard negatives weighted)."""
 
     positives: np.ndarray
-    negatives: np.ndarray
-    negative_weights: np.ndarray
+    negatives: np.ndarray               # Window rows, sorted.
+    base_weights: np.ndarray            # Confounder weighting, before any mining boost.
+    negative_weights: np.ndarray        # Normalized sampling probabilities of `negatives`.
     n_pos: int
     n_neg: int
     rng: np.random.Generator
@@ -108,6 +109,11 @@ class _BatchSampler:
             self.rng.choice(self.positives, self.n_pos),
             self.rng.choice(self.negatives, self.n_neg, p=self.negative_weights),
         ])
+
+    def boost(self, boosted: np.ndarray, weight: float) -> None:
+        """Draw the negatives flagged in ``boosted`` ``weight`` times more often (replaces any earlier boost)."""
+        weights = self.base_weights * np.where(boosted, weight, 1.0)
+        self.negative_weights = weights / weights.sum()
 
 
 def _make_sampler(windows: WindowIndex, train_mask: np.ndarray, cfg: TrainConfig,
@@ -122,9 +128,72 @@ def _make_sampler(windows: WindowIndex, train_mask: np.ndarray, cfg: TrainConfig
 
     # Windows around confounder events (sit_abrupt, ...) are drawn more often.
     weights = np.where(windows.hard[negatives], cfg.hard_negative_weight, 1.0)
-    weights /= weights.sum()
 
-    return _BatchSampler(positives, negatives, weights, n_pos, n_neg, rng)
+    return _BatchSampler(positives, negatives, weights, weights / weights.sum(), n_pos, n_neg, rng)
+
+
+HARD_NEGATIVE_MOMENTS_KEPT = 100        # Strongest mined moments kept per trained model (JSON report).
+
+
+def mine_hard_negatives(model, data, windows: WindowIndex, sampler: _BatchSampler,
+                        cfg: TrainConfig) -> tuple[np.ndarray, np.ndarray]:
+    """Score the training negatives and boost the hardest ones in ``sampler``.
+
+    Returns the mined window rows and their probabilities.
+    """
+    from .models import predict_network
+
+    # predict_network returns the selected rows in index order, the order of sampler.negatives.
+    mask = np.zeros(len(windows), dtype=bool)
+    mask[sampler.negatives] = True
+    probs = predict_network(model, data, windows, mask)
+
+    count = min(probs.size, max(1, int(round(cfg.mining_fraction * probs.size))))
+    top = np.argpartition(-probs, count - 1)[:count]
+    top = top[probs[top] >= cfg.mining_min_prob]
+
+    boosted = np.zeros(probs.size, dtype=bool)
+    boosted[top] = True
+    sampler.boost(boosted, cfg.mining_weight)
+
+    return sampler.negatives[top], probs[top]
+
+
+def mined_moments(dataset: Dataset, windows: WindowIndex, rows: np.ndarray, probs: np.ndarray,
+                  merge_s: float = 1.0, limit: int = HARD_NEGATIVE_MOMENTS_KEPT) -> list[dict]:
+    """Mined windows grouped into moments per capture, for the report.
+
+    Mined windows whose ends are less than ``merge_s`` apart form one moment, placed at the
+    end of its highest-scoring window. Only the ``limit`` strongest moments are kept. Times
+    are seconds since the capture start, on the axis of the figures and of the false-alarm table.
+    """
+    moments = []                        # (probability, capture, window end in µs)
+
+    for c in np.unique(windows.capture[rows]):
+        mine = windows.capture[rows] == c
+        order = np.argsort(windows.end_time_us[rows[mine]])
+        ends, scores = windows.end_time_us[rows[mine]][order], probs[mine][order]
+
+        first = 0
+        for i in range(1, ends.size + 1):
+            if i == ends.size or ends[i] - ends[i - 1] >= merge_s * 1e6:
+                best = first + int(np.argmax(scores[first:i]))
+                moments.append((float(scores[best]), int(c), float(ends[best])))
+                first = i
+
+    by_capture: dict[int, list[tuple[float, float]]] = {}
+    for score, c, end in sorted(moments, reverse=True)[:limit]:
+        by_capture.setdefault(c, []).append((capture_seconds(dataset, dataset.captures[c], end), score))
+
+    entries = []
+    for c, items in by_capture.items():
+        capture = dataset.captures[c]
+        items.sort()
+        entries.append({"capture": capture.stem, "label": capture.label, "room": capture.room,
+                        "times_s": [round(t, 2) for t, _ in items],
+                        "probabilities": [round(p, 3) for _, p in items]})
+
+    return entries
 
 
 def _train_epoch(model, data, windows: WindowIndex, sampler: _BatchSampler, targets, optimizer, scheduler,
@@ -226,6 +295,7 @@ def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.nda
     # --- Training loop with early stopping ---------------------------------------------
     best_score, best_state, best_epoch, stale = -np.inf, None, 0, 0
     history, seen, train_seconds = [], 0, 0.0
+    mined_rows, mined_probs, passes = np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.float32), 0
 
     for epoch in range(cfg.max_epochs):
         started = time.perf_counter()
@@ -246,6 +316,12 @@ def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.nda
             if stale >= cfg.patience:
                 break
 
+        # Hard-negative mining: the next epochs draw more often the negatives this model finds hardest.
+        if cfg.mining_every and (epoch + 1) % cfg.mining_every == 0 and epoch + 1 < cfg.max_epochs:
+            mined_rows, mined_probs = mine_hard_negatives(model, data, windows, sampler, cfg)
+            history[-1]["mined"] = int(mined_rows.size)
+            passes += 1
+
     # --- Restore the best epoch --------------------------------------------------------
     if best_state is None:  # Every score was NaN (diverged); keep the last weights and say so.
         log("    warning: no finite validation score; keeping the final epoch's weights")
@@ -254,8 +330,9 @@ def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.nda
     model.eval()
 
     throughput = seen / max(train_seconds, 1e-9)
+    mining = f"; last mining pass boosted {mined_rows.size} negatives" if passes else ""
     log(f"    trained {len(history)} epochs (best {best_epoch}, score {best_score:.4f}), "
-        f"{throughput:.0f} windows/s")
+        f"{throughput:.0f} windows/s{mining}")
 
     info = {
         "epochs": len(history),
@@ -264,6 +341,9 @@ def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.nda
         "steps_per_epoch": steps,
         "train_windows_per_s": throughput,
         "history": history,
+        "mining_passes": passes,
+        # The negatives boosted by the last mining pass, as capture moments.
+        "hard_negatives": mined_moments(dataset, windows, mined_rows, mined_probs),
     }
 
     return model, info
@@ -335,7 +415,8 @@ def _resolve_configs(args: argparse.Namespace, init):
         model_cfg = ModelConfig(arch=args.model if args.model != "baseline" else "cnn_gru")
 
     train_cfg = TrainConfig(max_epochs=args.epochs, patience=args.patience, seeds=tuple(args.seeds),
-                            augment=not args.no_augment, amp=args.amp, device=args.device)
+                            augment=not args.no_augment, amp=args.amp, device=args.device,
+                            mining_every=args.mining_every)
     if args.time_stretch:
         augment_cfg = replace(train_cfg.augment_config, time_stretch=args.time_stretch)
         train_cfg = replace(train_cfg, augment_config=augment_cfg)
@@ -709,6 +790,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--amp", action="store_true", help="float16 autocast on CUDA (kept only if it helps)")
     parser.add_argument("--no-augment", action="store_true")
     parser.add_argument("--time-stretch", type=float, default=0.0, help="e.g. 0.1 for +/-10%% stretch")
+    parser.add_argument("--mining-every", type=int, default=defaults_train.mining_every, metavar="EPOCHS",
+                        help="Epochs between hard-negative mining passes (networks); 0 disables (default %(default)s)")
     parser.add_argument("--gate", action="store_true", help="Run the classifier only when the motion gate is open")
 
     # Alarm threshold: chosen on validation for a target event recall, or fixed.
@@ -732,6 +815,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--target-recall must be in (0, 1]")
     if args.threshold is not None and not 0 < args.threshold < 1:
         parser.error("--threshold must be in (0, 1)")
+    if args.mining_every < 0:
+        parser.error("--mining-every must be 0 (off) or a number of epochs")
 
     return args
 

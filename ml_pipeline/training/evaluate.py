@@ -87,8 +87,9 @@ def match_capture(alarm_times: np.ndarray, capture: CaptureData, window_s: float
 
     falls = sorted((e for e in capture.events if e.is_fall), key=lambda e: e.time_us)
     for event in falls:
-        # An alarm counts if it fires between just before the event and shortly
-        # after the last window that still contains it.
+        # An alarm counts if it fires between the descent before the impact peak and
+        # shortly after the last window that still contains it. An alarm during the
+        # descent has a negative latency.
         lo = event.time_us - cfg.match_before_s * 1e6
         hi = event.time_us + (window_s + cfg.match_after_s) * 1e6
 
@@ -116,6 +117,14 @@ def _index_of(capture: CaptureData, time_us: float) -> int | None:
             return int(a + round((time_us - t0) / period))
 
     return None
+
+
+def capture_seconds(dataset: Dataset, capture: CaptureData, time_us: float) -> float:
+    """Seconds since the start of the capture, on the time axis of the visualization figures.
+
+    The training signal starts after the filter start-up (``transient_s``) has been removed.
+    """
+    return (time_us - float(capture.seg_t0_us[0])) / 1e6 + dataset.config.transient_s
 
 
 def severity(capture: CaptureData, alarm_us: float, stillness: float | None, cfg: PostprocessConfig) -> str:
@@ -198,6 +207,7 @@ def evaluate(dataset: Dataset, windows: WindowIndex, probs: np.ndarray, threshol
     latencies: list[float] = []
     severities: dict[str, Counter] = {}
     false_alarms: Counter[str] = Counter()      # Capture label -> false alarms.
+    by_capture: list[dict] = []                 # Captures with false alarms, and when they fired.
     event_counts: Counter[str] = Counter()      # Non-fall event label -> occurrences.
     state_hours = 0.0
     state_fa = 0
@@ -205,6 +215,9 @@ def evaluate(dataset: Dataset, windows: WindowIndex, probs: np.ndarray, threshol
     for c, times in alarms.items():
         capture = dataset.captures[c]
         matches, false_times = match_capture(times, capture, window_s, cfg)
+        if false_times.size:
+            by_capture.append({"capture": capture.stem, "label": capture.label, "room": capture.room,
+                               "times_s": [round(capture_seconds(dataset, capture, t), 2) for t in false_times]})
 
         # Detected and missed falls.
         for label, latency, alarm in matches:
@@ -248,6 +261,7 @@ def evaluate(dataset: Dataset, windows: WindowIndex, probs: np.ndarray, threshol
         "recall_per_label": {k: {"detected": v[0], "total": v[1]} for k, v in sorted(per_label.items())},
         "latency_s": latency,
         "false_alarms_by_label": dict(sorted(false_alarms.items())),
+        "false_alarms_by_capture": by_capture,
         "false_alarms_total": int(sum(false_alarms.values())),
         "state_hours": state_hours,
         "false_alarms_per_hour": state_fa / state_hours if state_hours else None,
@@ -514,6 +528,125 @@ def _report_by_room(by_room: dict[str, list[dict]], ensemble_by_room: dict[str, 
     return lines
 
 
+FALSE_ALARM_CAPTURES_SHOWN = 20      # Rows of the report's worst-captures table.
+HARD_NEGATIVE_CAPTURES_SHOWN = 20    # Rows of the report's hardest-negatives table.
+
+
+def _merge_capture_times(entries: list[dict], merge_s: float) -> list[dict]:
+    """Merge per-model entries ``{capture, label, room, times_s}`` by capture.
+
+    Times of different models less than ``merge_s`` apart become one moment, which records
+    how many times fell there. ``models`` counts the entries merged into each capture.
+    """
+    merged: dict[str, dict] = {}
+    for entry in entries:
+        item = merged.setdefault(entry["capture"], {"capture": entry["capture"], "label": entry["label"],
+                                                    "room": entry["room"], "times_s": [], "models": 0})
+        item["times_s"] += entry["times_s"]
+        item["models"] += 1
+
+    for item in merged.values():
+        moments: list[list[float]] = []
+        for time in sorted(item["times_s"]):
+            if moments and time - moments[-1][-1] < merge_s:
+                moments[-1].append(time)
+            else:
+                moments.append([time])
+        item["moments"] = [{"time_s": round(float(np.mean(m)), 1), "count": len(m)} for m in moments]
+
+    return sorted(merged.values(), key=lambda item: (-len(item["times_s"]), item["capture"]))
+
+
+def false_alarm_captures(folds: list[dict], merge_s: float = 1.0) -> list[dict]:
+    """Captures with false alarms across folds and seeds, worst first.
+
+    Alarms of different seed models less than ``merge_s`` apart are merged into one moment,
+    which records how many alarms fell there.
+    """
+    tested: Counter[str] = Counter(stem for fold in folds for stem in fold.get("test_captures", []))
+    entries = [entry for fold in folds for entry in fold["result"].get("false_alarms_by_capture") or []]
+
+    return [{"capture": item["capture"], "label": item["label"], "room": item["room"],
+             "false_alarms": len(item["times_s"]), "models_fired": item["models"],
+             "models_tested": tested[item["capture"]],
+             "moments": [{"time_s": m["time_s"], "alarms": m["count"]} for m in item["moments"]]}
+            for item in _merge_capture_times(entries, merge_s)]
+
+
+def hard_negative_captures(folds: list[dict], merge_s: float = 1.0) -> list[dict]:
+    """Captures holding the negatives boosted by each fold model's last mining pass, most first."""
+    entries = [entry for fold in folds for entry in (fold.get("training") or {}).get("hard_negatives") or []]
+
+    return _merge_capture_times(entries, merge_s)
+
+
+def _report_false_alarm_captures(folds: list[dict], limit: int = FALSE_ALARM_CAPTURES_SHOWN) -> list[str]:
+    rows = false_alarm_captures(folds)
+    if not rows:
+        return []
+
+    lines = [
+        "",
+        "## Captures with the most false alarms",
+        "",
+        "Every false alarm of every fold and seed, at each fold's threshold. *When* is the alarm time in seconds "
+        "since the capture start, on the time axis of the figures in `docs/generated/figures/` and of "
+        "`evaluate replay`. An alarm fires at the end of the window that triggered it, so the movement that caused "
+        "it lies about 1–3.5 s earlier. Alarms of different seeds less than 1 s apart are merged; ×N counts them.",
+        "",
+        "| Capture | Label | Room | False alarms | Models that fired | When (s) |",
+        "|---|---|---|---|---|---|",
+    ]
+
+    for row in rows[:limit]:
+        when = ", ".join(f"{m['time_s']}" + (f" ×{m['alarms']}" if m["alarms"] > 1 else "") for m in row["moments"])
+        lines.append(f"| `{row['capture']}` | {row['label']} | {row['room'] or '-'} | {row['false_alarms']} | "
+                     f"{row['models_fired']}/{row['models_tested']} | {when} |")
+
+    if len(rows) > limit:
+        lines += ["", f"{len(rows) - limit} more captures with false alarms are listed in the JSON report "
+                      "(`false_alarms_by_capture` of each fold)."]
+
+    return lines
+
+
+def _report_hard_negatives(folds: list[dict], train_config: dict | None,
+                           limit: int = HARD_NEGATIVE_CAPTURES_SHOWN) -> list[str]:
+    rows = hard_negative_captures(folds)
+    if not rows:
+        return []
+
+    train = train_config or {}
+    every, share = train.get("mining_every", "?"), train.get("mining_fraction")
+    floor, weight = train.get("mining_min_prob", "?"), train.get("mining_weight", "?")
+    share_text = f"{share:.0%}" if isinstance(share, (int, float)) else "?"
+
+    lines = [
+        "",
+        "## Hardest training negatives",
+        "",
+        f"Every {every} epochs, each model scored the non-fall windows of its training captures, and the hardest "
+        f"{share_text} (p(fall) at least {floor}) were drawn {weight}× more often until the next pass. This table "
+        "lists those of each model's last pass. *When* is the end of the highest-scoring window of each moment, on "
+        "the same time axis as the false-alarm table; the movement lies within the 4 s before it. **If one of them "
+        "is a fall, its marker is missing or misaligned.** Moments of different models less than 1 s apart are "
+        "merged; ×N counts them.",
+        "",
+        "| Capture | Label | Room | Models that mined it | When (s) |",
+        "|---|---|---|---|---|",
+    ]
+
+    for row in rows[:limit]:
+        when = ", ".join(f"{m['time_s']}" + (f" ×{m['count']}" if m["count"] > 1 else "") for m in row["moments"])
+        lines.append(f"| `{row['capture']}` | {row['label']} | {row['room'] or '-'} | {row['models']} | {when} |")
+
+    if len(rows) > limit:
+        lines += ["", f"{len(rows) - limit} more captures are listed in the JSON report "
+                      "(`training.hard_negatives` of each fold)."]
+
+    return lines
+
+
 def _report_folds(folds: list[dict]) -> list[str]:
     lines = [
         "",
@@ -548,6 +681,8 @@ def write_report(run_id: str, payload: dict, report_dir: Path = REPORT_DIR) -> P
     if payload.get("operating_points_by_room"):
         ensemble_by_room = (payload.get("ensemble") or {}).get("operating_points_by_room")
         lines += _report_by_room(payload["operating_points_by_room"], ensemble_by_room)
+    lines += _report_false_alarm_captures(payload["folds"])
+    lines += _report_hard_negatives(payload["folds"], payload.get("train_config"))
     lines += _report_folds(payload["folds"])
 
     if payload.get("warnings"):
@@ -572,6 +707,20 @@ def _time_stretch(payload: dict) -> str:
     return _fmt(float(stretch)) if stretch is not None else "n/a"
 
 
+def _mining(payload: dict) -> str:
+    """Epochs between hard-negative mining passes: '-' for the baseline, 'off' when disabled or older."""
+    if payload["model"] == "baseline":
+        return "-"
+
+    every = (payload.get("train_config") or {}).get("mining_every") or 0
+    return str(every) if every else "off"
+
+
+def _match_before(payload: dict) -> str:
+    """How long before a fall's impact peak an alarm still detects it (0.5 s until 2026-11-28)."""
+    return _fmt((payload.get("postprocess") or {}).get("match_before_s", 0.5))
+
+
 def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
     """One comparison table over every run report in ``report_dir``."""
     report_dir.mkdir(parents=True, exist_ok=True)
@@ -591,7 +740,7 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
         rows.append(f"| `{payload['run_id']}` | {payload['model']} | {payload['split']} | "
                     f"{_selection(payload)} | "
                     f"{payload['dataset']['config']['band']} | {payload['window']['window_s']} | "
-                    f"{_time_stretch(payload)} | "
+                    f"{_time_stretch(payload)} | {_mining(payload)} | {_match_before(payload)} | "
                     f"{threshold_rule(payload.get('postprocess'))} ({_fmt(final_threshold)}) | "
                     f"{_fmt(p['fall_recall'])} | {_fmt(p['false_alarms_per_hour'])} | "
                     f"{_fmt(p['window_ap_fold_mean'])} | {_fmt(p['latency_median_s'])} | "
@@ -601,11 +750,14 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
         "# Training run comparison",
         "",
         "Threshold: how each run chose it (target validation recall, or fixed), and the final model's value. "
-        "Time stretch: the training augmentation range (±), networks only.",
+        "Time stretch: the training augmentation range (±), networks only. Mining: epochs between hard-negative "
+        "mining passes, networks only. Before (s): how long before a fall's impact peak an alarm still detects it; "
+        "runs with 1.5 also ignore the windows that end in that span. Runs with different values are not "
+        "comparable.",
         "",
-        "| Run | Model | Split | Rooms | Band | Window (s) | Time stretch | Threshold | Fall recall | FA/h | "
-        "Window AP | Latency (s) | Params | MACs/window |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Run | Model | Split | Rooms | Band | Window (s) | Time stretch | Mining | Before (s) | Threshold | "
+        "Fall recall | FA/h | Window AP | Latency (s) | Params | MACs/window |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
 
     target = report_dir / "summary.md"
@@ -660,10 +812,12 @@ def _plot_replay(run, capture: CaptureData, windows: WindowIndex, probs: np.ndar
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    # Same time axis as the figures and the reports: the trimmed filter start-up is added back.
     t0 = float(capture.seg_t0_us[0])
+    start_s = run.card.get("dataset_config", {}).get("transient_s", 0.0)
 
     def seconds(time_us):
-        return (time_us - t0) / 1e6
+        return (time_us - t0) / 1e6 + start_s
 
     fig, ax = plt.subplots(figsize=(12, 4))
     ax.plot(seconds(windows.end_time_us), probs, lw=1, label="p(fall) at window end")
@@ -676,7 +830,7 @@ def _plot_replay(run, capture: CaptureData, windows: WindowIndex, probs: np.ndar
         ax.axvline(seconds(event.time_us), color="black", ls=":", label="aligned event" if i == 0 else None)
         ax.axvline(seconds(event.marker_us), color="tab:green", ls=":", alpha=.7, label="marker" if i == 0 else None)
 
-    ax.set_xlabel("Device time since first sample (s)")
+    ax.set_xlabel("Time since capture start (s)")
     ax.set_ylabel("p(fall)")
     ax.set_ylim(-0.02, 1.02)
     ax.set_title(f"{run.card['run_id']} | {capture.label}/{capture.stem}")

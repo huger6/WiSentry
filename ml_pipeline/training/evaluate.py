@@ -459,23 +459,26 @@ def _report_header(run_id: str, payload: dict) -> list[str]:
                      f"per-hop latency: {_fmt(cost.get('hop_latency_ms'))} ms; "
                      f"train throughput: {_fmt(cost.get('train_windows_per_s'))} windows/s")
 
+    distilled = payload.get("distilled")
+    if distilled:
+        lines.append(f"- Distillation: each fold also trains one student per seed on the mean probability of its "
+                     f"{distilled['teachers']} seed models (teacher share {_fmt(distilled['weight'])}); "
+                     "the final model is a student")
+
     if payload["split"] == "self":
         lines.append("- **Sanity run: trained and tested on the same captures; not a generalization result.**")
 
     return lines
 
 
-def _report_pooled(pooled: dict) -> list[str]:
+def _report_pooled(pooled: dict, title: str = "Pooled results", intro: str | None = None) -> list[str]:
     # With several seeds every test capture is replayed once per seed: show its real length too.
     hours = f"{_fmt(pooled['state_hours'])} h"
     distinct = pooled.get("state_hours_distinct")
     if distinct is not None and abs(distinct - pooled["state_hours"]) > 1e-9:
         hours = f"{_fmt(distinct)} h ({_fmt(pooled['state_hours'])} h summed over seeds)"
 
-    lines = [
-        "",
-        "## Pooled results",
-        "",
+    lines = ["", f"## {title}", ""] + ([intro, ""] if intro else []) + [
         "| Fall recall (events) | False alarms / h | Window AP (fold mean ± std) | Median latency (s) |",
         "|---|---|---|---|",
         f"| {_fmt(pooled['fall_recall'])} ({pooled['fall_detected']}/{pooled['fall_events']}) | "
@@ -545,7 +548,20 @@ def _report_ensemble(ensemble: dict, single_ap: float | None) -> list[str]:
     ] + _operating_table(ensemble["operating_points"])
 
 
-def _report_by_room(by_room: dict[str, list[dict]], ensemble_by_room: dict[str, list[dict]] | None) -> list[str]:
+def _report_distilled(distilled: dict) -> list[str]:
+    weight = float(distilled["weight"])
+    intro = (f"One student per seed and fold, trained on the same captures as the seed models. Its target is "
+             f"{_fmt(weight)} × the mean probability of the fold's {distilled['teachers']} seed models (computed on "
+             f"the same augmented windows) + {_fmt(1 - weight)} × the label. Each student is a single network, as "
+             "the receiver runs it: compare it with the seed models' pooled results and operating points above, "
+             "and with the seed ensemble it imitates.")
+
+    return (_report_pooled(distilled["pooled"], "Distilled students", intro)
+            + ["", "Operating points of the students:", ""] + _operating_table(distilled["operating_points"]))
+
+
+def _report_by_room(by_room: dict[str, list[dict]], ensemble_by_room: dict[str, list[dict]] | None,
+                    distilled_by_room: dict[str, list[dict]] | None = None) -> list[str]:
     lines = [
         "",
         "## Operating points by room",
@@ -558,6 +574,8 @@ def _report_by_room(by_room: dict[str, list[dict]], ensemble_by_room: dict[str, 
         lines += ["", f"### {room}", ""] + _operating_table(points)
         if ensemble_by_room and room in ensemble_by_room:
             lines += ["", "Seed ensemble:", ""] + _operating_table(ensemble_by_room[room])
+        if distilled_by_room and room in distilled_by_room:
+            lines += ["", "Distilled students:", ""] + _operating_table(distilled_by_room[room])
 
     return lines
 
@@ -694,7 +712,8 @@ def _report_folds(folds: list[dict]) -> list[str]:
 
     for fold in folds:
         r = fold["result"]
-        lines.append(f"| {fold['fold']} | {fold['seed']} | {_fmt(r['threshold'])} | "
+        seed = f"{fold['seed']} (student)" if fold.get("distilled") else fold["seed"]
+        lines.append(f"| {fold['fold']} | {seed} | {_fmt(r['threshold'])} | "
                      f"{_fmt(r['fall_recall'])} ({r['fall_detected']}/{r['fall_events']}) | "
                      f"{_fmt(r['false_alarms_per_hour'])} | {r['false_alarms_by_label'] or '-'} | "
                      f"{_fmt(r['window_ap'])} | {_fmt(fold.get('gate_open_fraction'))} |")
@@ -714,12 +733,17 @@ def write_report(run_id: str, payload: dict, report_dir: Path = REPORT_DIR) -> P
         lines += _report_operating_points(payload["operating_points"], refractory)
     if payload.get("ensemble"):
         lines += _report_ensemble(payload["ensemble"], payload["pooled"].get("window_ap_fold_mean"))
+    distilled = payload.get("distilled")
+    if distilled:
+        lines += _report_distilled(distilled)
     if payload.get("operating_points_by_room"):
         ensemble_by_room = (payload.get("ensemble") or {}).get("operating_points_by_room")
-        lines += _report_by_room(payload["operating_points_by_room"], ensemble_by_room)
+        lines += _report_by_room(payload["operating_points_by_room"], ensemble_by_room,
+                                 (distilled or {}).get("operating_points_by_room"))
+    # The capture tables describe the seed models; the folds table lists the students too.
     lines += _report_false_alarm_captures(payload["folds"])
     lines += _report_hard_negatives(payload["folds"], payload.get("train_config"))
-    lines += _report_folds(payload["folds"])
+    lines += _report_folds(payload["folds"] + ((distilled or {}).get("folds") or []))
 
     if payload.get("warnings"):
         lines += ["", "## Warnings", ""] + [f"- {warning}" for warning in payload["warnings"]]
@@ -768,12 +792,12 @@ def _ema(payload: dict) -> str:
     return _fmt(float(epochs)) if epochs else "off"
 
 
-def _seed_spread(payload: dict) -> str:
+def _seed_spread(pooled: dict, folds: list[dict]) -> str:
     """Standard deviation across seeds of a fold, as 'recall / FA/h'; '-' for single-seed runs.
 
     Older reports lack ``pooled.seed_spread``; it is then computed from their folds.
     """
-    spread = (payload.get("pooled") or {}).get("seed_spread") or seed_spread(payload.get("folds") or [])
+    spread = pooled.get("seed_spread") or seed_spread(folds)
     if not spread:
         return "-"
     return f"{_fmt(spread['fall_recall'], 2)} / {_fmt(spread['false_alarms_per_hour'], 2)}"
@@ -782,6 +806,20 @@ def _seed_spread(payload: dict) -> str:
 def _match_before(payload: dict) -> str:
     """How long before a fall's impact peak an alarm still detects it (0.5 s until 2026-11-28)."""
     return _fmt((payload.get("postprocess") or {}).get("match_before_s", 0.5))
+
+
+def _summary_row(payload: dict, model: str, pooled: dict, folds: list[dict]) -> str:
+    """One row of the comparison table: the run's settings with the results of ``pooled``."""
+    cost = payload.get("cost") or {}
+    final_threshold = (payload.get("final") or {}).get("threshold")
+
+    return (f"| `{payload['run_id']}` | {model} | {payload['split']} | {_selection(payload)} | "
+            f"{payload['dataset']['config']['band']} | {payload['window']['window_s']} | "
+            f"{_time_stretch(payload)} | {_mining(payload)} | {_ema(payload)} | {_match_before(payload)} | "
+            f"{threshold_rule(payload.get('postprocess'))} ({_fmt(final_threshold)}) | "
+            f"{_fmt(pooled['fall_recall'])} | {_fmt(pooled['false_alarms_per_hour'])} | "
+            f"{_fmt(pooled['window_ap_fold_mean'])} | {_seed_spread(pooled, folds)} | "
+            f"{_fmt(pooled['latency_median_s'])} | {cost.get('parameters', '-')} | {cost.get('macs_per_window', '-')} |")
 
 
 def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
@@ -797,17 +835,12 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
         if "pooled" not in payload:
             continue                    # Not a run report.
 
-        p = payload["pooled"]
-        cost = payload.get("cost") or {}
-        final_threshold = (payload.get("final") or {}).get("threshold")
-        rows.append(f"| `{payload['run_id']}` | {payload['model']} | {payload['split']} | "
-                    f"{_selection(payload)} | "
-                    f"{payload['dataset']['config']['band']} | {payload['window']['window_s']} | "
-                    f"{_time_stretch(payload)} | {_mining(payload)} | {_ema(payload)} | {_match_before(payload)} | "
-                    f"{threshold_rule(payload.get('postprocess'))} ({_fmt(final_threshold)}) | "
-                    f"{_fmt(p['fall_recall'])} | {_fmt(p['false_alarms_per_hour'])} | "
-                    f"{_fmt(p['window_ap_fold_mean'])} | {_seed_spread(payload)} | {_fmt(p['latency_median_s'])} | "
-                    f"{cost.get('parameters', '-')} | {cost.get('macs_per_window', '-')} |")
+        # A distilled run adds a row for its students, which are what its final model is.
+        rows.append(_summary_row(payload, payload["model"], payload["pooled"], payload.get("folds") or []))
+        distilled = payload.get("distilled")
+        if distilled:
+            rows.append(_summary_row(payload, f"{payload['model']} (distilled)", distilled["pooled"],
+                                     distilled.get("folds") or []))
 
     header = [
         "# Training run comparison",
@@ -819,7 +852,9 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
         "kept; networks only. Before (s): how long before a fall's impact peak an alarm still detects it; "
         "runs with 1.5 also ignore the windows that end in that span. Runs with different values are not "
         "comparable. Seed spread: how much models of the same fold disagree (standard deviation across seeds "
-        "of fall recall / false alarms per hour, mean over folds).",
+        "of fall recall / false alarms per hour, mean over folds). A run trained with `--distill` has a second "
+        "row, *(distilled)*, with its students: one network each, trained to imitate the fold's seed models; "
+        "its final model is a student.",
         "",
         "| Run | Model | Split | Rooms | Band | Window (s) | Time stretch | Mining | EMA | Before (s) | Threshold | "
         "Fall recall | FA/h | Window AP | Seed spread | Latency (s) | Params | MACs/window |",

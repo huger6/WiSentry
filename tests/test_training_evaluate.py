@@ -187,6 +187,49 @@ def test_train_threshold_options():
             parse_args(bad)
 
 
+def test_train_distill_options():
+    from ml_pipeline.training.train import parse_args
+
+    defaults = parse_args([])
+    assert not defaults.distill and defaults.distill_weight == 0.7
+    assert parse_args(["--distill", "--distill-weight", "1"]).distill_weight == 1.0
+    for bad in (["--model", "baseline", "--distill"], ["--distill-weight", "0"], ["--distill-weight", "1.5"]):
+        with pytest.raises(SystemExit):
+            parse_args(bad)
+
+
+def test_distilled_students_get_a_report_section_and_a_summary_row(tmp_path, small_dataset):
+    windows = build_windows(small_dataset)
+    result = evaluate(small_dataset, windows, (windows.label == 1).astype(float), 0.5, PostprocessConfig(), 4.0)
+    curve = pool_operating_points([operating_points(small_dataset, windows, (windows.label == 1).astype(float),
+                                                    PostprocessConfig(), 4.0)])
+    teachers = [{"fold": "fold 1/2", "seed": s, "test_captures": [], "result": result} for s in (0, 1)]
+    weaker = {**result, "fall_detected": 0, "fall_recall": 0.0}
+    students = [{"fold": "fold 1/2", "seed": 1000 + s, "test_captures": [], "result": weaker, "distilled": True}
+                for s in (0, 1)]
+    payload = {"run_id": "d1", "model": "cnn_gru", "split": "capture", "seeds": [0, 1],
+               "dataset": {"key": "k", "config": {"band": "movement", "normalization": "none"}, "captures": 10,
+                           "fall_events": 6},
+               "window": {"window_s": 4.0, "hop_s": 0.25}, "gate": False,
+               "postprocess": {"fixed_threshold": 0.8, "match_before_s": 1.5},
+               "train_config": {"mining_every": 2, "mining_fall_captures": False, "ema_epochs": 2.0,
+                                "distill": True, "distill_weight": 0.7},
+               "folds": teachers, "pooled": pool([result]), "operating_points": curve,
+               "distilled": {"weight": 0.7, "teachers": 2, "pooled": pool([weaker]), "operating_points": curve,
+                             "operating_points_by_room": None, "folds": students},
+               "final": {"threshold": 0.8}, "cost": {}}
+
+    text = write_report("d1", payload, tmp_path).read_text(encoding="utf-8")
+    assert "- Distillation: each fold also trains one student per seed" in text
+    assert "## Distilled students" in text and "0.7 × the mean probability of the fold's 2 seed models" in text
+    assert "| fold 1/2 | 1000 (student) |" in text and "| fold 1/2 | 0 |" in text
+
+    rows = [line.split(" | ") for line in summarize_reports(tmp_path).read_text(encoding="utf-8").splitlines()
+            if line.startswith("| `d1`")]
+    assert [row[1] for row in rows] == ["cnn_gru", "cnn_gru (distilled)"]
+    assert rows[0][11] == "1" and rows[1][11] == "0"                                # Each row's own results.
+
+
 def test_report_and_summary_files(tmp_path, small_dataset):
     windows = build_windows(small_dataset)
     probs = (windows.label == 1).astype(float)

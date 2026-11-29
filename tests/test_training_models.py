@@ -203,6 +203,76 @@ def test_fit_network_keeps_the_weight_average(small_dataset, monkeypatch):
         assert torch.equal(kept, averaged)                                           # The average is kept.
 
 
+class _ConstantTeacher(torch.nn.Module):
+    """A stand-in teacher: the same logit for every window; records what it was shown."""
+
+    def __init__(self, logit: float):
+        super().__init__()
+        self.logit = logit
+        self.inputs = []
+
+    def forward(self, x):
+        self.inputs.append(x)
+        return torch.full((x.shape[0],), self.logit, device=x.device)
+
+
+def test_distillation_target_blends_the_label_with_the_teachers_mean(small_dataset, monkeypatch):
+    import torch.nn.functional as F
+
+    seen = []                           # The loss target of every training step.
+    original = F.binary_cross_entropy_with_logits
+
+    def recording(logits, target, *args, **kwargs):
+        seen.append(target.detach().clone())
+        return original(logits, target, *args, **kwargs)
+
+    monkeypatch.setattr(F, "binary_cross_entropy_with_logits", recording)
+    teachers = [_ConstantTeacher(0.0), _ConstantTeacher(float(np.log(0.8 / 0.2)))]   # p = 0.5 and 0.8.
+    windows = build_windows(small_dataset)
+    cfg = TrainConfig(max_epochs=1, patience=5, batch_size=32, min_steps_per_epoch=3, max_steps_per_epoch=3,
+                      mining_every=0, distill_weight=0.7)
+    device = torch.device("cpu")
+    train_caps = np.arange(len(small_dataset.captures))
+    _, info = fit_network(small_dataset, windows, DeviceData(small_dataset, device), train_caps, train_caps[:3],
+                          ModelConfig(), cfg, seed=0, device=device, log=lambda _: None, teachers=teachers)
+
+    # Labels are smoothed to 0.025 / 0.975; the teachers' mean is 0.65 everywhere.
+    low, high = 0.3 * 0.025 + 0.7 * 0.65, 0.3 * 0.975 + 0.7 * 0.65
+    assert len(seen) == 3 and info["teachers"] == 2
+    for target in seen:
+        is_low, is_high = torch.isclose(target, torch.tensor(low)), torch.isclose(target, torch.tensor(high))
+        assert torch.all(is_low | is_high) and int(is_high.sum()) == 8           # 8 of 32 are falls.
+    # Both teachers saw each (augmented) batch the student trained on, in evaluation mode.
+    assert len(teachers[0].inputs) == 3 and all(a is b for a, b in zip(teachers[0].inputs, teachers[1].inputs))
+    assert not teachers[0].training
+
+
+def test_training_cli_with_distillation(small_dataset, tmp_path, monkeypatch):
+    import ml_pipeline.training.train as train_module
+
+    monkeypatch.setattr(train_module, "build_dataset", lambda cfg, log=print: small_dataset)
+    monkeypatch.setattr(train_module, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(train_module, "REPORT_DIR", tmp_path / "reports")
+    args = train_module.parse_args(["--model", "cnn_gru", "--folds", "2", "--epochs", "1", "--device", "cpu",
+                                    "--seeds", "0", "1", "--distill"])
+    payload = train_module.run(args, log=lambda _: None)
+
+    distilled = payload["distilled"]
+    students = distilled["folds"]
+    assert distilled["teachers"] == 2 and distilled["weight"] == TrainConfig.distill_weight
+    assert len(students) == 4 and sorted({r["seed"] for r in students}) == [1000, 1001]
+    assert all(r["distilled"] and r["training"]["teachers"] == 2 for r in students)
+    assert not any(r.get("distilled") for r in payload["folds"])
+    assert distilled["pooled"]["fall_events"] == payload["pooled"]["fall_events"]
+    assert distilled["pooled"]["seed_spread"]["folds"] == 2
+
+    # The final model is a student of two teachers trained on every capture.
+    final = payload["final"]["training"]
+    assert final["teachers"] == 2 and [t["seed"] for t in final["teacher_models"]] == [0, 1]
+    text = (tmp_path / "reports" / f"{payload['run_id']}.md").read_text(encoding="utf-8")
+    assert "## Distilled students" in text and "1000 (student)" in text
+
+
 def test_training_cli_end_to_end_with_saved_run(small_dataset, tmp_path, monkeypatch):
     import ml_pipeline.training.train as train_module
     from ml_pipeline.training.registry import load_run

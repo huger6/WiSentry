@@ -8,7 +8,8 @@ next one still starts. The script ends after the last run and `evaluate summary`
 a table with each run's result and duration.
 
 The runs:
-  - cnn_gru on both rooms, with and without hard-negative mining, and without the weight average (EMA)
+  - cnn_gru on both rooms, with and without hard-negative mining, and with distillation
+    (one student per seed and fold, trained on the mean of the fold's seed models; about twice as long)
   - baseline on both rooms
   - cnn_gru per room, with and without mining
   - baseline per room
@@ -48,14 +49,14 @@ Set-Location $PSScriptRoot
 $network = @("--seeds") + @($Seeds | ForEach-Object { "$_" }) + @("--threshold", "0.8", "--time-stretch", "0.2")
 $baseline = @("--threshold", "0.7")
 $noMining = @("--mining-every", "0")
-$noEma = @("--ema-epochs", "0")
+$distill = @("--distill")
 $bothRooms = @("--rooms", "sala_hugo", "academy_3")
 
 # --- The runs, in order ----------------------------------------------------------------
 $steps = @(
     @{ Name = "cnn_gru, both rooms, mining";        Args = @("--model", "cnn_gru") + $bothRooms + $network },
     @{ Name = "cnn_gru, both rooms, no mining";     Args = @("--model", "cnn_gru") + $bothRooms + $network + $noMining },
-    @{ Name = "cnn_gru, both rooms, mining, no EMA"; Args = @("--model", "cnn_gru") + $bothRooms + $network + $noEma },
+    @{ Name = "cnn_gru, both rooms, distilled";     Args = @("--model", "cnn_gru") + $bothRooms + $network + $distill },
     @{ Name = "baseline, both rooms";               Args = @("--model", "baseline") + $bothRooms + $baseline },
     @{ Name = "cnn_gru, sala_hugo, mining";         Args = @("--model", "cnn_gru", "--rooms", "sala_hugo") + $network },
     @{ Name = "cnn_gru, sala_hugo, no mining";      Args = @("--model", "cnn_gru", "--rooms", "sala_hugo") + $network + $noMining },

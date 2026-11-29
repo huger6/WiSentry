@@ -256,6 +256,14 @@ class TrainConfig:
     # smooths out the step-to-step noise of a single run. 0 disables it.
     ema_epochs: float = 2.0
 
+    # Distillation (networks only, `train --distill`). In each fold the seed models become
+    # teachers, and one student per seed learns from their mean probability, computed on the
+    # same augmented batch the student sees. The student's target is
+    # (1 - distill_weight) * label + distill_weight * teachers. The final model is a student of
+    # teachers trained on every selected capture: one network on the receiver, closer to the ensemble.
+    distill: bool = False
+    distill_weight: float = 0.7
+
     validation_fraction: float = 0.2      # Share of training captures held out for validation.
     seeds: tuple[int, ...] = (0,)
     augment: bool = True

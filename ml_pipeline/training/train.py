@@ -9,10 +9,12 @@ For every fold:
       -> event-level metrics
 
 With several seeds, each fold's test captures are also scored with the mean probability
-of its seed models (seed ensemble).
+of its seed models (seed ensemble). With ``--distill``, each fold also trains one student
+per seed on that mean probability, and the students are evaluated like the seed models.
 
-A final model is then trained on all selected captures and saved with its model card
-under ``models/runs/<run_id>/``; the report goes to ``docs/generated/training/``.
+A final model is then trained on all selected captures (with ``--distill``: its teachers,
+then the student) and saved with its model card under ``models/runs/<run_id>/``; the report
+goes to ``docs/generated/training/``.
 """
 from __future__ import annotations
 
@@ -252,8 +254,12 @@ def mined_moments(dataset: Dataset, windows: WindowIndex, rows: np.ndarray, prob
 
 def _train_epoch(model, data, windows: WindowIndex, sampler: _BatchSampler, targets, optimizer, scheduler,
                  scaler, steps: int, cfg: TrainConfig, generator, energy_channel: bool, use_amp: bool,
-                 device, average: _WeightAverage | None = None) -> float:
-    """One epoch of ``steps`` batches, updating ``average`` after each. Returns the mean training loss."""
+                 device, average: _WeightAverage | None = None, teachers: list | None = None) -> float:
+    """One epoch of ``steps`` batches, updating ``average`` after each. Returns the mean training loss.
+
+    With ``teachers``, each batch's target blends the label with the teachers' mean probability
+    on the same augmented windows (``cfg.distill_weight``).
+    """
     import torch
     import torch.nn.functional as F
 
@@ -270,9 +276,16 @@ def _train_epoch(model, data, windows: WindowIndex, sampler: _BatchSampler, targ
         if cfg.augment:
             x = augment_batch(x, cfg.augment_config, generator, energy_channel)
 
+        target = targets[torch.from_numpy(rows).to(device)]
+        if teachers:
+            # The teachers see exactly the student's input, so their target fits the augmentation.
+            with torch.no_grad(), torch.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
+                soft = torch.stack([torch.sigmoid(teacher(x).float()) for teacher in teachers]).mean(dim=0)
+            target = (1 - cfg.distill_weight) * target + cfg.distill_weight * soft
+
         with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
             logits = model(x)
-        loss = F.binary_cross_entropy_with_logits(logits.float(), targets[torch.from_numpy(rows).to(device)])
+        loss = F.binary_cross_entropy_with_logits(logits.float(), target)
 
         optimizer.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
@@ -306,11 +319,17 @@ def _validation_score(model, data, windows: WindowIndex, val_mask: np.ndarray,
 
 def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.ndarray, val_caps: np.ndarray,
                 model_cfg: ModelConfig, cfg: TrainConfig, seed: int, device, init_state: dict | None = None,
-                freeze_front: bool = False, log: Callable[[str], None] = print):
-    """Train a FallDetector with balanced batches, on-device augmentation and early stopping."""
+                freeze_front: bool = False, log: Callable[[str], None] = print, teachers: list | None = None):
+    """Train a FallDetector with balanced batches, on-device augmentation and early stopping.
+
+    With ``teachers`` (trained FallDetectors), the model is a distillation student: see ``_train_epoch``.
+    """
     import torch
 
     from .models import FallDetector
+
+    for teacher in teachers or []:
+        teacher.eval()                                  # Fixed BatchNorm statistics, no dropout.
 
     # --- Reproducibility ---------------------------------------------------------------
     torch.manual_seed(seed)
@@ -363,7 +382,7 @@ def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.nda
     for epoch in range(cfg.max_epochs):
         started = time.perf_counter()
         train_loss = _train_epoch(model, data, windows, sampler, targets, optimizer, scheduler, scaler,
-                                  steps, cfg, generator, energy_channel, use_amp, device, average)
+                                  steps, cfg, generator, energy_channel, use_amp, device, average, teachers)
         train_seconds += time.perf_counter() - started
         seen += steps * cfg.batch_size
 
@@ -394,10 +413,12 @@ def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.nda
 
     throughput = seen / max(train_seconds, 1e-9)
     mining = f"; last mining pass boosted {mined_rows.size} negatives" if passes else ""
-    log(f"    trained {len(history)} epochs (best {best_epoch}, score {best_score:.4f}), "
+    student = f" from {len(teachers)} teachers" if teachers else ""
+    log(f"    trained{student} {len(history)} epochs (best {best_epoch}, score {best_score:.4f}), "
         f"{throughput:.0f} windows/s{mining}")
 
     info = {
+        "teachers": len(teachers or []),
         "epochs": len(history),
         "best_epoch": best_epoch,
         "best_score": best_score,
@@ -440,14 +461,15 @@ class Runner:
             self.data = DeviceData(dataset, self.device)
             log(f"Training device: {self.device}; dataset tensor {tuple(self.data.tensor.shape)} float16")
 
-    def fit(self, train_caps: np.ndarray, val_caps: np.ndarray, seed: int):
+    def fit(self, train_caps: np.ndarray, val_caps: np.ndarray, seed: int, teachers: list | None = None):
         if self.kind == "baseline":
             mask = capture_mask(self.windows, train_caps)
             model = BaselineModel.fit(self.dataset, self.windows, mask, seed, self.train_cfg.hard_negative_weight)
             return model, {}
 
         return fit_network(self.dataset, self.windows, self.data, train_caps, val_caps, self.model_cfg,
-                           self.train_cfg, seed, self.device, self.init_state, self.freeze_front, self.log)
+                           self.train_cfg, seed, self.device, self.init_state, self.freeze_front, self.log,
+                           teachers)
 
     def predict(self, model, mask: np.ndarray) -> np.ndarray:
         if not mask.any():
@@ -479,7 +501,8 @@ def _resolve_configs(args: argparse.Namespace, init):
 
     train_cfg = TrainConfig(max_epochs=args.epochs, patience=args.patience, seeds=tuple(args.seeds),
                             augment=not args.no_augment, amp=args.amp, device=args.device,
-                            mining_every=args.mining_every, ema_epochs=args.ema_epochs)
+                            mining_every=args.mining_every, ema_epochs=args.ema_epochs,
+                            distill=args.distill, distill_weight=args.distill_weight)
     if args.time_stretch:
         augment_cfg = replace(train_cfg.augment_config, time_stretch=args.time_stretch)
         train_cfg = replace(train_cfg, augment_config=augment_cfg)
@@ -532,10 +555,12 @@ def _apply_gate(probs: np.ndarray, peak: np.ndarray, gate: float | None, enabled
 
 
 def _run_fold(fold, seed: int, args, dataset: Dataset, windows: WindowIndex, runner: Runner, peak: np.ndarray,
-              train_cfg: TrainConfig, post_cfg: PostprocessConfig, window_s: float, log) -> tuple[dict, np.ndarray]:
+              train_cfg: TrainConfig, post_cfg: PostprocessConfig, window_s: float, log,
+              teachers: list | None = None) -> tuple[dict, np.ndarray, object]:
     """Train on one fold, choose the threshold on validation, evaluate on the test captures.
 
-    Returns the fold record and the test window probabilities (for the seed ensemble).
+    With ``teachers`` the model is a distillation student. Returns the fold record, the test
+    window probabilities (for the seed ensemble) and the trained model (a teacher for students).
     """
     # 1. Inner validation split (the sanity split validates on its own training data).
     if args.split == "self":
@@ -544,7 +569,7 @@ def _run_fold(fold, seed: int, args, dataset: Dataset, windows: WindowIndex, run
         inner, val = validation_split(dataset, fold.train, train_cfg.validation_fraction, seed)
 
     # 2. Train (raises ValueError when the fold has no falls to learn from).
-    model, info = runner.fit(inner, val, seed)
+    model, info = runner.fit(inner, val, seed, teachers)
 
     inner_mask = capture_mask(windows, inner)
     val_mask = capture_mask(windows, val)
@@ -577,8 +602,26 @@ def _run_fold(fold, seed: int, args, dataset: Dataset, windows: WindowIndex, run
         "operating_points_by_room": room_curves,
         "training": info,
     }
+    if teachers:
+        record["distilled"] = True
 
-    return record, test_probs
+    return record, test_probs, model
+
+
+STUDENT_SEED_OFFSET = 1000      # Students train with their seed + this, so they differ from their teachers.
+
+
+def _pool_records(records: list[dict], dataset: Dataset) -> tuple[dict, list[dict], dict]:
+    """Pooled results, operating points and per-room operating points of fold records."""
+    pooled = pool([record["result"] for record in records])
+    tested = {stem for record in records for stem in record["test_captures"]}
+    pooled["state_hours_distinct"] = sum(c.duration_s for c in dataset.captures
+                                         if c.kind == "state" and c.stem in tested) / 3600
+    pooled["seed_spread"] = seed_spread(records)
+    curve = pool_operating_points([record["operating_points"] for record in records])
+    by_room = pool_by_room([record["operating_points_by_room"] for record in records])
+
+    return pooled, curve, by_room
 
 
 def _seed_ensemble(fold_probs: dict, dataset: Dataset, windows: WindowIndex, post_cfg: PostprocessConfig,
@@ -612,16 +655,35 @@ def _seed_ensemble(fold_probs: dict, dataset: Dataset, windows: WindowIndex, pos
 
 
 def _train_final(args, dataset: Dataset, windows: WindowIndex, runner: Runner, peak: np.ndarray,
-                 pool_caps: np.ndarray, train_cfg: TrainConfig, post_cfg: PostprocessConfig, window_s: float):
-    """Final model on all selected captures. Returns (model, info, threshold, stillness)."""
-    seed = train_cfg.seeds[0]
+                 pool_caps: np.ndarray, train_cfg: TrainConfig, post_cfg: PostprocessConfig, window_s: float,
+                 log: Callable[[str], None] = print):
+    """Final model on all selected captures. Returns (model, info, threshold, stillness).
 
-    if args.split == "self":
-        inner, val = pool_caps, pool_caps
+    With distillation, one teacher per seed is trained on the same captures first, and the
+    final model is their student.
+    """
+    def split(seed: int):
+        if args.split == "self":
+            return pool_caps, pool_caps
+        return validation_split(dataset, pool_caps, train_cfg.validation_fraction, seed)
+
+    teachers, teacher_info = [], []
+    if train_cfg.distill:
+        for teacher_seed in train_cfg.seeds:
+            log(f"  teacher, seed {teacher_seed}")
+            teacher, info = runner.fit(*split(teacher_seed), teacher_seed)
+            teachers.append(teacher)
+            teacher_info.append({"seed": teacher_seed, "epochs": info["epochs"], "best_epoch": info["best_epoch"],
+                                 "best_score": info["best_score"]})
+        seed = train_cfg.seeds[0] + STUDENT_SEED_OFFSET
+        log(f"  student, seed {seed}")
     else:
-        inner, val = validation_split(dataset, pool_caps, train_cfg.validation_fraction, seed)
+        seed = train_cfg.seeds[0]
 
-    model, info = runner.fit(inner, val, seed)
+    inner, val = split(seed)
+    model, info = runner.fit(inner, val, seed, teachers or None)
+    if teachers:
+        info["teacher_models"] = teacher_info
 
     inner_mask = capture_mask(windows, inner)
     val_mask = capture_mask(windows, val)
@@ -732,35 +794,56 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
     warnings = list(dataset.warnings) + _short_capture_warnings(dataset, windows, pool_caps)
 
     # --- Cross-validation --------------------------------------------------------------
-    records = []
+    records, student_records = [], []
     fold_probs: dict[str, tuple] = {}      # Fold name -> (fold, test probabilities per seed).
     for fold in folds:
+        teachers = []
         for seed in train_cfg.seeds:
             log(f"  {fold.name}, seed {seed}: {fold.train.size} train / {fold.test.size} test captures")
             try:
-                record, test_probs = _run_fold(fold, seed, args, dataset, windows, runner, peak,
-                                               train_cfg, post_cfg, window_s, log)
+                record, test_probs, model = _run_fold(fold, seed, args, dataset, windows, runner, peak,
+                                                      train_cfg, post_cfg, window_s, log)
                 records.append(record)
                 fold_probs.setdefault(fold.name, (fold, []))[1].append(test_probs)
+                if train_cfg.distill:
+                    teachers.append(model)
             except ValueError as exc:
                 warnings.append(f"{fold.name} seed {seed}: skipped ({exc})")
                 log(f"    skipped: {exc}")
 
+        # Distillation: one student per seed learns from this fold's seed models.
+        for seed in train_cfg.seeds if teachers else ():
+            student_seed = seed + STUDENT_SEED_OFFSET
+            log(f"  {fold.name}, student {student_seed} of {len(teachers)} teachers")
+            try:
+                record, _, _ = _run_fold(fold, student_seed, args, dataset, windows, runner, peak,
+                                         train_cfg, post_cfg, window_s, log, teachers)
+                student_records.append(record)
+            except ValueError as exc:
+                warnings.append(f"{fold.name} student {student_seed}: skipped ({exc})")
+                log(f"    skipped: {exc}")
+
     if not records:
         raise RuntimeError("no fold could be trained; see warnings: " + "; ".join(warnings))
-    pooled = pool([record["result"] for record in records])
-    tested = {stem for record in records for stem in record["test_captures"]}
-    pooled["state_hours_distinct"] = sum(c.duration_s for c in dataset.captures
-                                         if c.kind == "state" and c.stem in tested) / 3600
-    pooled["seed_spread"] = seed_spread(records)
-    curve = pool_operating_points([record["operating_points"] for record in records])
-    by_room = pool_by_room([record["operating_points_by_room"] for record in records])
+    pooled, curve, by_room = _pool_records(records, dataset)
     ensemble = _seed_ensemble(fold_probs, dataset, windows, post_cfg, window_s)
+
+    distilled = None
+    if student_records:
+        student_pooled, student_curve, student_by_room = _pool_records(student_records, dataset)
+        distilled = {
+            "weight": train_cfg.distill_weight,
+            "teachers": len(train_cfg.seeds),
+            "pooled": student_pooled,
+            "operating_points": student_curve,
+            "operating_points_by_room": student_by_room if len(student_by_room) > 1 else None,
+            "folds": student_records,
+        }
 
     # --- Final model -------------------------------------------------------------------
     log("Training final model on all selected captures")
     final_model, final_info, threshold, stillness = _train_final(
-        args, dataset, windows, runner, peak, pool_caps, train_cfg, post_cfg, window_s)
+        args, dataset, windows, runner, peak, pool_caps, train_cfg, post_cfg, window_s, log)
     cost = _measure_cost(args, final_model, windows, final_info)
 
     # --- Save the run and the report ---------------------------------------------------
@@ -779,8 +862,10 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
         "postprocess": asdict(post_cfg),
     }
 
+    # The card describes the saved model: with distillation, a student.
+    card_pooled = distilled["pooled"] if distilled else pooled
     card = _build_card(run_id, created, args, init, dataset, captures_used, configs,
-                       threshold, stillness, pooled, cost, final_model)
+                       threshold, stillness, card_pooled, cost, final_model)
     run_dir = save_run(RUNS_DIR / run_id, card, final_model)
 
     payload = {
@@ -808,6 +893,7 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
         "operating_points": curve,
         "operating_points_by_room": by_room if len(by_room) > 1 else None,   # A single room repeats the pooled table.
         "ensemble": ensemble,
+        "distilled": distilled,
         "cost": cost,
         "final": {
             "threshold": threshold,
@@ -858,6 +944,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Epochs between hard-negative mining passes (networks); 0 disables (default %(default)s)")
     parser.add_argument("--ema-epochs", type=float, default=defaults_train.ema_epochs, metavar="EPOCHS",
                         help="Horizon of the weight moving average (networks); 0 disables (default %(default)s)")
+    parser.add_argument("--distill", action="store_true",
+                        help="Also train one student per seed on the mean probability of each fold's seed models; "
+                             "the final model is a student (networks; about twice the training time)")
+    parser.add_argument("--distill-weight", type=float, default=defaults_train.distill_weight, metavar="W",
+                        help="Share of the student's target taken from the teachers, the rest from the labels "
+                             "(default %(default)s)")
     parser.add_argument("--gate", action="store_true", help="Run the classifier only when the motion gate is open")
 
     # Alarm threshold: chosen on validation for a target event recall, or fixed.
@@ -885,6 +977,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--mining-every must be 0 (off) or a number of epochs")
     if args.ema_epochs < 0:
         parser.error("--ema-epochs must be 0 (off) or a number of epochs")
+    if args.distill and args.model == "baseline" and not args.init_from:
+        parser.error("--distill trains networks; it does not apply to the baseline")
+    if not 0 < args.distill_weight <= 1:
+        parser.error("--distill-weight must be in (0, 1]")
 
     return args
 

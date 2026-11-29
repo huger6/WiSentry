@@ -98,6 +98,41 @@ def test_mining_boosts_the_hardest_negatives(small_dataset):
     rows, _ = mine_hard_negatives(model, data, windows, sampler, replace(cfg, mining_min_prob=1.1))
     assert rows.size == 0 and np.allclose(sampler.negative_weights, before)
 
+    # Candidates limit the mining to negatives from captures without a fall.
+    from ml_pipeline.training.train import fall_capture_windows
+
+    in_fall_capture = fall_capture_windows(small_dataset, windows)
+    assert in_fall_capture.any() and not in_fall_capture.all()
+    candidates = ~in_fall_capture[sampler.negatives]
+    rows, probs = mine_hard_negatives(model, data, windows, sampler, cfg, candidates)
+    assert rows.size == round(0.05 * candidates.sum()) and not in_fall_capture[rows].any()
+    ratio = sampler.negative_weights / before
+    boosted = np.isin(sampler.negatives, rows)
+    assert np.allclose(ratio[~candidates], ratio[candidates & ~boosted][0])  # Fall captures keep their weight.
+    rows, _ = mine_hard_negatives(model, data, windows, sampler, cfg, np.zeros_like(candidates))
+    assert rows.size == 0 and np.allclose(sampler.negative_weights, before)
+
+
+def test_weight_average_is_a_running_mean_then_an_exponential_average():
+    from ml_pipeline.training.train import _WeightAverage
+
+    model = torch.nn.Linear(1, 1, bias=False)
+    with torch.no_grad():
+        model.weight.fill_(0.0)
+    average = _WeightAverage(model, horizon=4)                   # Decay 0.75.
+
+    values = [2.0, 4.0, 6.0, 8.0, 10.0]
+    expected = []
+    for step, value in enumerate(values):
+        with torch.no_grad():
+            model.weight.fill_(value)
+        average.update()
+        mean = np.mean(values[:step + 1])
+        expected.append(mean if step < 4 else 0.75 * expected[-1] + 0.25 * value)
+        assert average.model.weight.item() == pytest.approx(expected[-1])
+    assert expected[3] == 5.0 and expected[4] == pytest.approx(6.25)
+    assert not average.model.weight.requires_grad and model.weight.item() == 10.0
+
 
 def test_mined_windows_become_moments_on_the_figure_time_axis(small_dataset):
     from ml_pipeline.training.train import mined_moments
@@ -128,12 +163,44 @@ def test_fit_network_records_its_mining_passes(small_dataset):
                           ModelConfig(), cfg, seed=0, device=device, log=lambda _: None)
     assert info["mining_passes"] == 2                              # Not after the last epoch.
     assert [("mined" in h) for h in info["history"]] == [True, True, False]
-    assert info["hard_negatives"] and {e["capture"] for e in info["hard_negatives"]} <= \
-        {c.stem for c in small_dataset.captures}
+    no_fall = {c.stem for c in small_dataset.captures if not any(e.is_fall for e in c.events)}
+    assert info["hard_negatives"] and {e["capture"] for e in info["hard_negatives"]} <= no_fall
 
+    # Without mining and without the weight average.
     _, info = fit_network(small_dataset, windows, DeviceData(small_dataset, device), train_caps, train_caps[:3],
-                          ModelConfig(), replace(cfg, mining_every=0), seed=0, device=device, log=lambda _: None)
+                          ModelConfig(), replace(cfg, mining_every=0, ema_epochs=0), seed=0, device=device,
+                          log=lambda _: None)
     assert info["mining_passes"] == 0 and info["hard_negatives"] == []
+
+
+def test_fit_network_keeps_the_weight_average(small_dataset, monkeypatch):
+    import ml_pipeline.training.train as train_module
+
+    created = []
+    original = train_module._WeightAverage
+
+    def recording(model, horizon):
+        created.append(original(model, horizon))
+        return created[-1]
+
+    monkeypatch.setattr(train_module, "_WeightAverage", recording)
+    # Every epoch scores better than the last, so the last epoch is kept.
+    validated = []
+    monkeypatch.setattr(train_module, "_validation_score",
+                        lambda model, *_: (validated.append(model) or float(len(validated)), None))
+    windows = build_windows(small_dataset)
+    cfg = TrainConfig(max_epochs=2, patience=5, batch_size=32, min_steps_per_epoch=3, max_steps_per_epoch=3,
+                      mining_every=0, ema_epochs=1.0)
+    device = torch.device("cpu")
+    train_caps = np.arange(len(small_dataset.captures))
+    model, info = fit_network(small_dataset, windows, DeviceData(small_dataset, device), train_caps, train_caps[:3],
+                              ModelConfig(), cfg, seed=0, device=device, log=lambda _: None)
+
+    (average,) = created
+    assert average.decay == pytest.approx(1 - 1 / 3) and average.updates == 6       # 1 epoch = 3 steps.
+    assert validated == [average.model, average.model] and info["best_epoch"] == 2
+    for kept, averaged in zip(model.state_dict().values(), average.model.state_dict().values()):
+        assert torch.equal(kept, averaged)                                           # The average is kept.
 
 
 def test_training_cli_end_to_end_with_saved_run(small_dataset, tmp_path, monkeypatch):

@@ -246,6 +246,15 @@ class TrainConfig:
     mining_fraction: float = 0.02
     mining_min_prob: float = 0.5
     mining_weight: float = 5.0
+    # Captures that contain a fall are left out of mining: their hardest negatives were the
+    # windows just after the ignored zone, which still hold the end of the fall (2026-11-29).
+    # Mining then targets continuous states and non-fall events, the main false-alarm sources.
+    mining_fall_captures: bool = False
+
+    # Weight averaging (networks only): validation, mining and the saved model use an
+    # exponential moving average of the weights over about `ema_epochs` epochs, which
+    # smooths out the step-to-step noise of a single run. 0 disables it.
+    ema_epochs: float = 2.0
 
     validation_fraction: float = 0.2      # Share of training captures held out for validation.
     seeds: tuple[int, ...] = (0,)

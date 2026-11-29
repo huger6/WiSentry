@@ -7,7 +7,21 @@ from ml_pipeline.training.evaluate import (average_precision, capture_alarms, ch
                                            false_alarm_captures, hard_negative_captures, match_capture,
                                            operating_points,
                                            operating_points_by_room, pool, pool_by_room, pool_operating_points,
-                                           summarize_reports, write_report)
+                                           seed_spread, summarize_reports, write_report)
+
+
+def test_seed_spread_averages_the_disagreement_within_each_fold():
+    def record(fold, recall, fa, ap):
+        return {"fold": fold, "result": {"fall_recall": recall, "false_alarms_per_hour": fa, "window_ap": ap}}
+
+    records = [record("f1", 0.4, 10.0, 0.5), record("f1", 0.6, 30.0, 0.7),     # std 0.1, 10, 0.1
+               record("f2", 0.8, 5.0, 0.6), record("f2", 0.8, 5.0, None),      # std 0, 0; AP from one seed only
+               record("f3", 0.1, 99.0, 0.1)]                                     # One seed: left out.
+    spread = seed_spread(records)
+    assert spread["folds"] == 2
+    assert spread["fall_recall"] == pytest.approx(0.05) and spread["false_alarms_per_hour"] == pytest.approx(5.0)
+    assert spread["window_ap"] == pytest.approx(0.1)
+    assert seed_spread(records[-1:]) is None
 
 
 def _windows(times_s, segments=None):
@@ -198,8 +212,25 @@ def test_report_and_summary_files(tmp_path, small_dataset):
     rows = {line.split(" | ")[0]: line.split(" | ") for line in summary.splitlines() if line.startswith("| `r")}
     assert rows["| `r1`"][6] == "-" and rows["| `r2`"][6] == "0.2"      # Time-stretch column.
     assert rows["| `r1`"][7] == "-" and rows["| `r2`"][7] == "off"      # Mining: baseline / older network run.
-    assert rows["| `r1`"][8] == "0.5"                                   # Match margin of runs before 2026-11-28.
+    assert rows["| `r1`"][8] == "-" and rows["| `r2`"][8] == "off"      # EMA: baseline / older network run.
+    assert rows["| `r1`"][9] == "0.5"                                   # Match margin of runs before 2026-11-28.
+    assert rows["| `r1`"][14] == "-"                                    # Seed spread: one seed only.
     assert summarize_reports(tmp_path / "no_runs_yet").is_file()
+
+    # Newer network runs: mining without fall captures, a weight average, and two seeds per fold.
+    seeds = [{"fold": "fold 1/2", "seed": s, "result": {**result, "fall_recall": r, "false_alarms_per_hour": fa}}
+             for s, r, fa in ((0, 0.5, 10.0), (1, 0.7, 30.0))]
+    newer = {**network, "run_id": "r4", "folds": seeds,
+             "train_config": {**network["train_config"], "mining_every": 2, "mining_fall_captures": False,
+                              "ema_epochs": 2.0}}
+    write_report("r4", newer, tmp_path)
+    older_mining = {**network, "run_id": "r5", "train_config": {**network["train_config"], "mining_every": 5}}
+    write_report("r5", older_mining, tmp_path)
+    rows = {line.split(" | ")[0]: line.split(" | ")
+            for line in summarize_reports(tmp_path).read_text(encoding="utf-8").splitlines() if line.startswith("| `r")}
+    assert rows["| `r4`"][7] == "2 (no falls)" and rows["| `r5`"][7] == "5 (all)"
+    assert rows["| `r4`"][8] == "2"
+    assert rows["| `r4`"][14] == "0.1 / 10"                             # Computed from the folds of older reports.
 
     noisy = {**result, "false_alarms_by_capture": [{"capture": "test9_synthetic", "label": "walking",
                                                     "room": "kitchen", "times_s": [12.3]}]}

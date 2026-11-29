@@ -17,6 +17,7 @@ under ``models/runs/<run_id>/``; the report goes to ``docs/generated/training/``
 from __future__ import annotations
 
 import argparse
+import copy
 import math
 import time
 from dataclasses import asdict, dataclass, replace
@@ -29,7 +30,8 @@ from .config import (REPORT_DIR, RUNS_DIR, DatasetConfig, ModelConfig, Postproce
                      WindowConfig, config_hash)
 from .dataset import Dataset, WindowIndex, build_dataset, build_windows
 from .evaluate import (average_precision, capture_seconds, choose_threshold, evaluate, operating_points,
-                       operating_points_by_room, pool, pool_by_room, pool_operating_points, write_report)
+                       operating_points_by_room, pool, pool_by_room, pool_operating_points, seed_spread,
+                       write_report)
 from .features import BaselineModel, fit_gate, window_peak_energy
 from .labels import read_label_catalog
 from .registry import git_commit, library_versions, load_run, save_run
@@ -135,28 +137,80 @@ def _make_sampler(windows: WindowIndex, train_mask: np.ndarray, cfg: TrainConfig
 HARD_NEGATIVE_MOMENTS_KEPT = 100        # Strongest mined moments kept per trained model (JSON report).
 
 
-def mine_hard_negatives(model, data, windows: WindowIndex, sampler: _BatchSampler,
-                        cfg: TrainConfig) -> tuple[np.ndarray, np.ndarray]:
+def fall_capture_windows(dataset: Dataset, windows: WindowIndex) -> np.ndarray:
+    """Per window: whether its capture contains a fall event."""
+    has_fall = np.asarray([any(event.is_fall for event in capture.events) for capture in dataset.captures],
+                          dtype=bool)
+    return has_fall[windows.capture]
+
+
+def mine_hard_negatives(model, data, windows: WindowIndex, sampler: _BatchSampler, cfg: TrainConfig,
+                        candidates: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Score the training negatives and boost the hardest ones in ``sampler``.
 
-    Returns the mined window rows and their probabilities.
+    ``candidates`` (one flag per entry of ``sampler.negatives``) limits which negatives can be
+    mined; all of them by default. Returns the mined window rows and their probabilities.
     """
     from .models import predict_network
 
-    # predict_network returns the selected rows in index order, the order of sampler.negatives.
+    eligible = np.arange(sampler.negatives.size) if candidates is None else np.flatnonzero(candidates)
+    boosted = np.zeros(sampler.negatives.size, dtype=bool)
+    if not eligible.size:
+        sampler.boost(boosted, cfg.mining_weight)
+        return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.float32)
+
+    # predict_network returns the selected rows in index order, the order of sampler.negatives[eligible].
     mask = np.zeros(len(windows), dtype=bool)
-    mask[sampler.negatives] = True
+    mask[sampler.negatives[eligible]] = True
     probs = predict_network(model, data, windows, mask)
 
     count = min(probs.size, max(1, int(round(cfg.mining_fraction * probs.size))))
     top = np.argpartition(-probs, count - 1)[:count]
     top = top[probs[top] >= cfg.mining_min_prob]
 
-    boosted = np.zeros(probs.size, dtype=bool)
-    boosted[top] = True
+    boosted[eligible[top]] = True
     sampler.boost(boosted, cfg.mining_weight)
 
-    return sampler.negatives[top], probs[top]
+    return sampler.negatives[eligible[top]], probs[top]
+
+
+class _WeightAverage:
+    """Exponential moving average of a network's weights over about ``horizon`` optimizer steps.
+
+    Until ``horizon`` steps have passed it is the plain mean of every step so far, so the random
+    initial weights do not linger. Float tensors (weights and BatchNorm statistics) are averaged;
+    integer buffers are copied.
+    """
+
+    def __init__(self, model, horizon: float):
+        import torch
+
+        self.model = copy.deepcopy(model)
+        for parameter in self.model.parameters():
+            parameter.requires_grad_(False)
+        # A deep copy leaves the cuDNN GRU weights in separate blocks, which cuDNN would then
+        # compact on every call (with a warning). Put them back in one block, once.
+        for module in self.model.modules():
+            if isinstance(module, torch.nn.RNNBase):
+                module.flatten_parameters()
+        self.decay = 1.0 - 1.0 / max(horizon, 1.0)
+        self.updates = 0
+        # The parameter and buffer objects themselves (keep_vars), not detached views: the in-place
+        # updates then follow them even if PyTorch moves their storage (flatten_parameters does).
+        self._pairs = list(zip(self.model.state_dict(keep_vars=True).values(),
+                               model.state_dict(keep_vars=True).values()))
+
+    def update(self) -> None:
+        import torch
+
+        weight = 1.0 - min(self.decay, self.updates / (self.updates + 1))
+        with torch.no_grad():
+            for average, current in self._pairs:
+                if average.is_floating_point():
+                    average.lerp_(current, weight)
+                else:
+                    average.copy_(current)
+        self.updates += 1
 
 
 def mined_moments(dataset: Dataset, windows: WindowIndex, rows: np.ndarray, probs: np.ndarray,
@@ -198,8 +252,8 @@ def mined_moments(dataset: Dataset, windows: WindowIndex, rows: np.ndarray, prob
 
 def _train_epoch(model, data, windows: WindowIndex, sampler: _BatchSampler, targets, optimizer, scheduler,
                  scaler, steps: int, cfg: TrainConfig, generator, energy_channel: bool, use_amp: bool,
-                 device) -> float:
-    """One epoch of ``steps`` batches. Returns the mean training loss."""
+                 device, average: _WeightAverage | None = None) -> float:
+    """One epoch of ``steps`` batches, updating ``average`` after each. Returns the mean training loss."""
     import torch
     import torch.nn.functional as F
 
@@ -225,6 +279,8 @@ def _train_epoch(model, data, windows: WindowIndex, sampler: _BatchSampler, targ
         scaler.step(optimizer)
         scaler.update()
         scheduler.step()
+        if average is not None:
+            average.update()
 
         loss_sum += loss.detach()       # Stays on the device: one host sync per epoch, not per step.
 
@@ -292,6 +348,13 @@ def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.nda
     scaler = torch.amp.GradScaler(device.type, enabled=use_amp)
     energy_channel = dataset.config.normalization == "trailing_rms"
 
+    # The weight average (when on) is the model that is validated, mined with and kept.
+    average = _WeightAverage(model, cfg.ema_epochs * steps) if cfg.ema_epochs > 0 else None
+    evaluated = average.model if average is not None else model
+
+    # Mining candidates: by default only negatives from captures without a fall.
+    candidates = None if cfg.mining_fall_captures else ~fall_capture_windows(dataset, windows)[sampler.negatives]
+
     # --- Training loop with early stopping ---------------------------------------------
     best_score, best_state, best_epoch, stale = -np.inf, None, 0, 0
     history, seen, train_seconds = [], 0, 0.0
@@ -300,17 +363,17 @@ def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.nda
     for epoch in range(cfg.max_epochs):
         started = time.perf_counter()
         train_loss = _train_epoch(model, data, windows, sampler, targets, optimizer, scheduler, scaler,
-                                  steps, cfg, generator, energy_channel, use_amp, device)
+                                  steps, cfg, generator, energy_channel, use_amp, device, average)
         train_seconds += time.perf_counter() - started
         seen += steps * cfg.batch_size
 
-        score, val_ap = _validation_score(model, data, windows, val_mask, train_loss)
+        score, val_ap = _validation_score(evaluated, data, windows, val_mask, train_loss)
         history.append({"epoch": epoch + 1, "train_loss": round(train_loss, 5), "val_ap": val_ap})
 
         if score > best_score + 1e-6:
             # New best: remember these weights.
             best_score, best_epoch, stale = score, epoch + 1, 0
-            best_state = {key: value.detach().clone() for key, value in model.state_dict().items()}
+            best_state = {key: value.detach().clone() for key, value in evaluated.state_dict().items()}
         else:
             stale += 1
             if stale >= cfg.patience:
@@ -318,15 +381,15 @@ def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.nda
 
         # Hard-negative mining: the next epochs draw more often the negatives this model finds hardest.
         if cfg.mining_every and (epoch + 1) % cfg.mining_every == 0 and epoch + 1 < cfg.max_epochs:
-            mined_rows, mined_probs = mine_hard_negatives(model, data, windows, sampler, cfg)
+            mined_rows, mined_probs = mine_hard_negatives(evaluated, data, windows, sampler, cfg, candidates)
             history[-1]["mined"] = int(mined_rows.size)
             passes += 1
 
     # --- Restore the best epoch --------------------------------------------------------
     if best_state is None:  # Every score was NaN (diverged); keep the last weights and say so.
         log("    warning: no finite validation score; keeping the final epoch's weights")
-    else:
-        model.load_state_dict(best_state)
+        best_state = evaluated.state_dict()
+    model.load_state_dict(best_state)
     model.eval()
 
     throughput = seen / max(train_seconds, 1e-9)
@@ -416,7 +479,7 @@ def _resolve_configs(args: argparse.Namespace, init):
 
     train_cfg = TrainConfig(max_epochs=args.epochs, patience=args.patience, seeds=tuple(args.seeds),
                             augment=not args.no_augment, amp=args.amp, device=args.device,
-                            mining_every=args.mining_every)
+                            mining_every=args.mining_every, ema_epochs=args.ema_epochs)
     if args.time_stretch:
         augment_cfg = replace(train_cfg.augment_config, time_stretch=args.time_stretch)
         train_cfg = replace(train_cfg, augment_config=augment_cfg)
@@ -689,6 +752,7 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
     tested = {stem for record in records for stem in record["test_captures"]}
     pooled["state_hours_distinct"] = sum(c.duration_s for c in dataset.captures
                                          if c.kind == "state" and c.stem in tested) / 3600
+    pooled["seed_spread"] = seed_spread(records)
     curve = pool_operating_points([record["operating_points"] for record in records])
     by_room = pool_by_room([record["operating_points_by_room"] for record in records])
     ensemble = _seed_ensemble(fold_probs, dataset, windows, post_cfg, window_s)
@@ -792,6 +856,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--time-stretch", type=float, default=0.0, help="e.g. 0.1 for +/-10%% stretch")
     parser.add_argument("--mining-every", type=int, default=defaults_train.mining_every, metavar="EPOCHS",
                         help="Epochs between hard-negative mining passes (networks); 0 disables (default %(default)s)")
+    parser.add_argument("--ema-epochs", type=float, default=defaults_train.ema_epochs, metavar="EPOCHS",
+                        help="Horizon of the weight moving average (networks); 0 disables (default %(default)s)")
     parser.add_argument("--gate", action="store_true", help="Run the classifier only when the motion gate is open")
 
     # Alarm threshold: chosen on validation for a target event recall, or fixed.
@@ -817,6 +883,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--threshold must be in (0, 1)")
     if args.mining_every < 0:
         parser.error("--mining-every must be 0 (off) or a number of epochs")
+    if args.ema_epochs < 0:
+        parser.error("--ema-epochs must be 0 (off) or a number of epochs")
 
     return args
 

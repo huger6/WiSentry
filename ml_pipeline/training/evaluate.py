@@ -386,6 +386,31 @@ def pool(results: list[dict]) -> dict:
     return summary
 
 
+SPREAD_KEYS = ("fall_recall", "false_alarms_per_hour", "window_ap")
+
+
+def seed_spread(records: list[dict]) -> dict | None:
+    """How much models of the same fold disagree: the standard deviation across seeds, averaged over folds.
+
+    Only folds with at least two seeds count. None when there are none.
+    """
+    by_fold: dict[str, list[dict]] = {}
+    for record in records:
+        by_fold.setdefault(record["fold"], []).append(record["result"])
+
+    groups = [results for results in by_fold.values() if len(results) >= 2]
+    if not groups:
+        return None
+
+    spread: dict = {"folds": len(groups)}
+    for key in SPREAD_KEYS:
+        stds = [float(np.std(values)) for values in
+                ([r[key] for r in results if r.get(key) is not None] for results in groups) if len(values) >= 2]
+        spread[key] = float(np.mean(stds)) if stds else None
+
+    return spread
+
+
 # --------------------------------------------------------------------------------------
 # Reports
 # --------------------------------------------------------------------------------------
@@ -447,7 +472,7 @@ def _report_pooled(pooled: dict) -> list[str]:
     if distinct is not None and abs(distinct - pooled["state_hours"]) > 1e-9:
         hours = f"{_fmt(distinct)} h ({_fmt(pooled['state_hours'])} h summed over seeds)"
 
-    return [
+    lines = [
         "",
         "## Pooled results",
         "",
@@ -458,6 +483,15 @@ def _report_pooled(pooled: dict) -> list[str]:
         f"{_fmt(pooled['window_ap_fold_mean'])} ± {_fmt(pooled['window_ap_fold_std'])} | "
         f"{_fmt(pooled['latency_median_s'])} |",
     ]
+
+    spread = pooled.get("seed_spread")
+    if spread:
+        lines += ["", f"Seed spread: models of the same fold differ by {_fmt(spread['fall_recall'])} in fall recall, "
+                      f"{_fmt(spread['false_alarms_per_hour'])} false alarms per hour and "
+                      f"{_fmt(spread['window_ap'])} in window AP (standard deviation across seeds, mean over "
+                      f"{spread['folds']} folds). Smaller is a more repeatable training."]
+
+    return lines
 
 
 def _operating_table(points: list[dict]) -> list[str]:
@@ -620,12 +654,14 @@ def _report_hard_negatives(folds: list[dict], train_config: dict | None,
     every, share = train.get("mining_every", "?"), train.get("mining_fraction")
     floor, weight = train.get("mining_min_prob", "?"), train.get("mining_weight", "?")
     share_text = f"{share:.0%}" if isinstance(share, (int, float)) else "?"
+    # Runs from before the field existed mined every capture.
+    scope = "training captures" if train.get("mining_fall_captures", True) else "training captures without a fall"
 
     lines = [
         "",
         "## Hardest training negatives",
         "",
-        f"Every {every} epochs, each model scored the non-fall windows of its training captures, and the hardest "
+        f"Every {every} epochs, each model scored the non-fall windows of its {scope}, and the hardest "
         f"{share_text} (p(fall) at least {floor}) were drawn {weight}× more often until the next pass. This table "
         "lists those of each model's last pass. *When* is the end of the highest-scoring window of each moment, on "
         "the same time axis as the false-alarm table; the movement lies within the 4 s before it. **If one of them "
@@ -708,12 +744,39 @@ def _time_stretch(payload: dict) -> str:
 
 
 def _mining(payload: dict) -> str:
-    """Epochs between hard-negative mining passes: '-' for the baseline, 'off' when disabled or older."""
+    """Epochs between hard-negative mining passes and which captures they score.
+
+    '-' for the baseline, 'off' when disabled or older. Runs from before ``mining_fall_captures``
+    existed mined every capture.
+    """
     if payload["model"] == "baseline":
         return "-"
 
-    every = (payload.get("train_config") or {}).get("mining_every") or 0
-    return str(every) if every else "off"
+    train = payload.get("train_config") or {}
+    every = train.get("mining_every") or 0
+    if not every:
+        return "off"
+    return f"{every} (all)" if train.get("mining_fall_captures", True) else f"{every} (no falls)"
+
+
+def _ema(payload: dict) -> str:
+    """Horizon of the weight moving average in epochs: '-' for the baseline, 'off' when disabled or older."""
+    if payload["model"] == "baseline":
+        return "-"
+
+    epochs = (payload.get("train_config") or {}).get("ema_epochs") or 0
+    return _fmt(float(epochs)) if epochs else "off"
+
+
+def _seed_spread(payload: dict) -> str:
+    """Standard deviation across seeds of a fold, as 'recall / FA/h'; '-' for single-seed runs.
+
+    Older reports lack ``pooled.seed_spread``; it is then computed from their folds.
+    """
+    spread = (payload.get("pooled") or {}).get("seed_spread") or seed_spread(payload.get("folds") or [])
+    if not spread:
+        return "-"
+    return f"{_fmt(spread['fall_recall'], 2)} / {_fmt(spread['false_alarms_per_hour'], 2)}"
 
 
 def _match_before(payload: dict) -> str:
@@ -740,10 +803,10 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
         rows.append(f"| `{payload['run_id']}` | {payload['model']} | {payload['split']} | "
                     f"{_selection(payload)} | "
                     f"{payload['dataset']['config']['band']} | {payload['window']['window_s']} | "
-                    f"{_time_stretch(payload)} | {_mining(payload)} | {_match_before(payload)} | "
+                    f"{_time_stretch(payload)} | {_mining(payload)} | {_ema(payload)} | {_match_before(payload)} | "
                     f"{threshold_rule(payload.get('postprocess'))} ({_fmt(final_threshold)}) | "
                     f"{_fmt(p['fall_recall'])} | {_fmt(p['false_alarms_per_hour'])} | "
-                    f"{_fmt(p['window_ap_fold_mean'])} | {_fmt(p['latency_median_s'])} | "
+                    f"{_fmt(p['window_ap_fold_mean'])} | {_seed_spread(payload)} | {_fmt(p['latency_median_s'])} | "
                     f"{cost.get('parameters', '-')} | {cost.get('macs_per_window', '-')} |")
 
     header = [
@@ -751,13 +814,16 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
         "",
         "Threshold: how each run chose it (target validation recall, or fixed), and the final model's value. "
         "Time stretch: the training augmentation range (±), networks only. Mining: epochs between hard-negative "
-        "mining passes, networks only. Before (s): how long before a fall's impact peak an alarm still detects it; "
+        "mining passes, and whether they scored every training capture (all) or only those without a fall "
+        "(no falls); networks only. EMA: horizon in epochs of the weight moving average that is validated and "
+        "kept; networks only. Before (s): how long before a fall's impact peak an alarm still detects it; "
         "runs with 1.5 also ignore the windows that end in that span. Runs with different values are not "
-        "comparable.",
+        "comparable. Seed spread: how much models of the same fold disagree (standard deviation across seeds "
+        "of fall recall / false alarms per hour, mean over folds).",
         "",
-        "| Run | Model | Split | Rooms | Band | Window (s) | Time stretch | Mining | Before (s) | Threshold | "
-        "Fall recall | FA/h | Window AP | Latency (s) | Params | MACs/window |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Run | Model | Split | Rooms | Band | Window (s) | Time stretch | Mining | EMA | Before (s) | Threshold | "
+        "Fall recall | FA/h | Window AP | Seed spread | Latency (s) | Params | MACs/window |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
 
     target = report_dir / "summary.md"

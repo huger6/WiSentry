@@ -8,7 +8,7 @@ next one still starts. The script ends after the last run and `evaluate summary`
 a table with each run's result and duration.
 
 The runs:
-  - cnn_gru on both rooms, with and without hard-negative mining
+  - cnn_gru on both rooms, with and without hard-negative mining, and without the weight average (EMA)
   - baseline on both rooms
   - cnn_gru per room, with and without mining
   - baseline per room
@@ -22,6 +22,10 @@ Also run the cross-room cnn_gru (--split room).
 .PARAMETER DryRun
 Print the commands without running them.
 
+.PARAMETER Seeds
+Seeds of the network runs (default 0 1 2). More seeds only make the comparison more reliable;
+the receiver still runs one network.
+
 .PARAMETER Python
 Python interpreter to use (default: the project's .venv).
 
@@ -29,25 +33,29 @@ Python interpreter to use (default: the project's .venv).
 .\run_training_comparison.ps1
 .\run_training_comparison.ps1 -RoomSplit
 .\run_training_comparison.ps1 -DryRun
+.\run_training_comparison.ps1 -Seeds 0,1,2,3,4
 #>
 param(
     [switch]$RoomSplit,
     [switch]$DryRun,
+    [int[]]$Seeds = @(0, 1, 2),
     [string]$Python = (Join-Path $PSScriptRoot ".venv\Scripts\python.exe")
 )
 
 Set-Location $PSScriptRoot
 
 # --- Shared options --------------------------------------------------------------------
-$network = @("--seeds", "0", "1", "2", "--threshold", "0.8", "--time-stretch", "0.2")
+$network = @("--seeds") + @($Seeds | ForEach-Object { "$_" }) + @("--threshold", "0.8", "--time-stretch", "0.2")
 $baseline = @("--threshold", "0.7")
 $noMining = @("--mining-every", "0")
+$noEma = @("--ema-epochs", "0")
 $bothRooms = @("--rooms", "sala_hugo", "academy_3")
 
 # --- The runs, in order ----------------------------------------------------------------
 $steps = @(
     @{ Name = "cnn_gru, both rooms, mining";        Args = @("--model", "cnn_gru") + $bothRooms + $network },
     @{ Name = "cnn_gru, both rooms, no mining";     Args = @("--model", "cnn_gru") + $bothRooms + $network + $noMining },
+    @{ Name = "cnn_gru, both rooms, mining, no EMA"; Args = @("--model", "cnn_gru") + $bothRooms + $network + $noEma },
     @{ Name = "baseline, both rooms";               Args = @("--model", "baseline") + $bothRooms + $baseline },
     @{ Name = "cnn_gru, sala_hugo, mining";         Args = @("--model", "cnn_gru", "--rooms", "sala_hugo") + $network },
     @{ Name = "cnn_gru, sala_hugo, no mining";      Args = @("--model", "cnn_gru", "--rooms", "sala_hugo") + $network + $noMining },

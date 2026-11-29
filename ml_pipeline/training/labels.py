@@ -122,7 +122,8 @@ def align_event(energy: np.ndarray, marker_index: int, fs: float,
 
 def label_windows(core_starts: np.ndarray, core_length: int, event_samples: np.ndarray,
                   event_is_fall: np.ndarray, fs: float, positive_after_start_s: float,
-                  positive_before_end_s: float, ignore_before_fall_s: float) -> tuple[np.ndarray, np.ndarray]:
+                  positive_before_end_s: float, ignore_before_fall_s: float,
+                  ignore_after_fall_s: float) -> tuple[np.ndarray, np.ndarray]:
     """Label windows ``[start, start + core_length)`` against events in the same segment.
 
     Returns ``(labels, hard)``:
@@ -130,6 +131,8 @@ def label_windows(core_starts: np.ndarray, core_length: int, event_samples: np.n
       - a fall elsewhere inside the window       -> IGNORE (partial view)
       - a fall less than ``ignore_before_fall_s``
         after the window's end                   -> IGNORE (the descent precedes the impact peak)
+      - a fall less than ``ignore_after_fall_s``
+        before the window's start                -> IGNORE (the end of the fall follows the peak)
       - everything else                          -> NEGATIVE
     ``hard`` marks negatives that contain a non-fall event (confounders such as
     sit_abrupt), which training samples more often.
@@ -143,6 +146,7 @@ def label_windows(core_starts: np.ndarray, core_length: int, event_samples: np.n
     lead = int(round(positive_after_start_s * fs))
     tail = int(round(positive_before_end_s * fs))
     before = int(round(ignore_before_fall_s * fs))
+    after = int(round(ignore_after_fall_s * fs))
 
     samples = np.asarray(event_samples, dtype=np.int64)
     falls = np.asarray(event_is_fall, dtype=bool)
@@ -154,10 +158,11 @@ def label_windows(core_starts: np.ndarray, core_length: int, event_samples: np.n
 
         if is_fall:
             labels[central] = POSITIVE
-            # Partial views, and windows ending just before the impact peak, are ignored.
-            # Never downgrade a window already made positive by another fall.
-            near = (sample >= starts) & (sample < starts + core_length + before)
-            labels[near & ~central & (labels != POSITIVE)] = IGNORE
+            # Partial views, and windows ending just before or starting just after the impact
+            # peak, are ignored. Never downgrade a window already made positive by another fall.
+            ends_before = (sample >= starts + core_length) & (sample < starts + core_length + before)
+            starts_after = (sample < starts) & (sample > starts - after)
+            labels[(inside | ends_before | starts_after) & ~central & (labels != POSITIVE)] = IGNORE
         else:
             hard |= inside
 

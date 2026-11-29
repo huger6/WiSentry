@@ -680,7 +680,7 @@ def build_windows(dataset: Dataset, window_cfg: WindowConfig = WindowConfig(),
             labels, hard = label_windows(
                 starts + margin, core, samples[in_segment], falls[in_segment], fs,
                 window_cfg.positive_after_start_s, window_cfg.positive_before_end_s,
-                window_cfg.ignore_before_fall_s)
+                window_cfg.ignore_before_fall_s, window_cfg.ignore_after_fall_s)
 
             parts["capture"].append(np.full(starts.size, c, dtype=np.int32))
             parts["segment"].append(np.full(starts.size, s, dtype=np.int32))

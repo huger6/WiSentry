@@ -188,6 +188,9 @@ class WindowConfig:
     # A window that ends less than this before a fall is ignored, not negative: the event is
     # the impact peak, and the descent before it may already be inside the window.
     ignore_before_fall_s: float = 1.5
+    # Likewise for a window that starts less than this after a fall: it still holds the end of
+    # the fall, and an alarm at its end detects the fall (PostprocessConfig.match_after_s).
+    ignore_after_fall_s: float = 1.0
 
     def samples(self, fs: float, stride: int) -> tuple[int, int]:
         """Window and hop lengths in samples, rounded to multiples of the model stride.
@@ -239,7 +242,7 @@ class TrainConfig:
     # Hard-negative mining (networks only). Every `mining_every` epochs the model scores the
     # training negatives; the hardest ones (the top `mining_fraction`, with p(fall) at least
     # `mining_min_prob`) are drawn `mining_weight` times more often until the next pass.
-    mining_every: int = 5                 # Epochs between passes; 0 disables mining.
+    mining_every: int = 2                 # Epochs between passes; 0 disables mining.
     mining_fraction: float = 0.02
     mining_min_prob: float = 0.5
     mining_weight: float = 5.0

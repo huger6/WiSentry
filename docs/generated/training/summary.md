@@ -62,3 +62,5 @@ Threshold: how each run chose it (target validation recall, or fixed), and the f
 | `20261129_183411_cnn_gru_capture_dec724` | cnn_gru | capture | academy_3 | movement | 4.0 | 0.2 | off | 2 | 1.5 | fixed 0.8 (0.8) | 0.639 | 11.8 | 0.709 | 0.094 / 2.1 | 1.59 | 21601 | 2733552 |
 | `20261129_183619_baseline_capture_40e7c0` | baseline | capture | sala_hugo | movement | 4.0 | - | - | - | 1.5 | fixed 0.7 (0.7) | 0.612 | 23.1 | 0.28 | - | 1.95 | - | - |
 | `20261129_183803_baseline_capture_dec724` | baseline | capture | academy_3 | movement | 4.0 | - | - | - | 1.5 | fixed 0.7 (0.7) | 0.51 | 11.5 | 0.451 | - | 2.8 | - | - |
+| `20261129_233947_cnn_gru_capture_a1ead4` | cnn_gru | capture | sala_hugo, academy_3 | movement | 4.0 | 0.2 | 2 (no falls) | 2 | 1.5 | fixed 0.8 (0.8) | 0.656 | 12.9 | 0.568 | 0.054 / 5.1 | 1.61 | 21601 | 2733552 |
+| `20261129_233947_cnn_gru_capture_a1ead4` | cnn_gru (distilled) | capture | sala_hugo, academy_3 | movement | 4.0 | 0.2 | 2 (no falls) | 2 | 1.5 | fixed 0.8 (0.8) | 0.527 | 6.77 | 0.611 | 0.092 / 2.1 | 1.63 | 21601 | 2733552 |

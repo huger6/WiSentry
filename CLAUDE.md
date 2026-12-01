@@ -110,7 +110,7 @@ python -m ml_pipeline.training.train --model {baseline,cnn_gru,cnn_tcn} --split 
 python -m ml_pipeline.training.train --init-from <run_id> --freeze-front --rooms <room>   # room fine-tuning
 python -m ml_pipeline.training.evaluate replay <run_id> <raw capture.csv>     # probability/alarm plot
 python -m ml_pipeline.training.evaluate summary                               # docs/generated/training/summary.md
-.\run_training_comparison.ps1 [-RoomSplit] [-DryRun] [-Seeds 0,1,2,3,4]      # standard comparison runs, one after another, then the summary
+.\run_training_comparison.ps1 [-Rooms r1,r2] [-RoomSplit] [-DryRun] [-Seeds 0,1,2,3,4]   # standard comparison runs (default rooms: sala_hugo, academy_3, cozinha_mateus, sala_rodrigo), then the summary
 python -m ml_pipeline.training.registry {list,promote <run_id> --name X}
 python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--threshold P] [--output PATH]   # receiver model package
 python -m ml_pipeline.training.export inspect <package.wsm>

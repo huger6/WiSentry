@@ -28,7 +28,7 @@ DATA_DIR = PROJECT_DIR / 'dataset' / 'raw'
 GENERATION_FILE = PROJECT_DIR / 'generation.txt'
 FIRMWARE_DIR = PROJECT_DIR / 'firmware'
 DATASET_FIRMWARE = 'collector'  # firmware/<project> that records datasets.
-DEFAULT_PORT = 'COM11'
+DEFAULT_PORT = 'COM4'
 STAT_HEADER = [
     'uptime_us', 'rx', 'wrong_mac', 'wrong_len', 'queued', 'queue_full',
     'pool_exhausted', 'ping_ok', 'ping_timeout', 'tx_drops', 'timestamp_source',

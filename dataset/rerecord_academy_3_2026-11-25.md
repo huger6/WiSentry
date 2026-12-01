@@ -20,20 +20,20 @@ Result: **75 acceptable, 23 not acceptable.**
 | `fall_side_left` | 2 / 8 | **6** | 244, 245, 246, 247, 249, 251 | 244–247 were Rodrigo, 249 and 251 Hugo |
 | `sit_abrupt` | 7 / 12 | **5** | 303, 309, 310, 311, 313 | Hugo |
 | `stumble_recovered` | 8 / 12 | **4** | 315, 316, 318, 320 | Hugo |
-| `fall_from_chair` | 6 / 8 | **2** | 242, 243 | Rodrigo, falling to the right side |
 | `lie_down_fast` | 11 / 12 | **1** | 299 | Mateus |
 | `lying` | 1 of 2 captures | **1 × 2 min** | 282 | Mateus lying on the table |
 | `standing` | 1 of 2 captures | **1 × 2 min** | 289 | Hugo standing at the back of the room |
 
-**Total: 18 event captures of 20 s and 2 state captures of 2 min, about 30–40 min with resets.**
+**Total: 16 event captures of 20 s and 2 state captures of 2 min, about 25–35 min with resets.**
 
-On 2026-11-28, `fall_from_chair` 14, 15, 17 and 21 and `fall_forward` 238 were also deleted, because no model could learn their fall. Their replacements are listed in `rerecord_falls_2026-11-28.md`.
+242 and 243, two falls from a chair, are not replaced: that fall type is out of scope since 2026-12-01.
 
-The 20 captures in the "Replaces" column were deleted on 2026-11-26, before re-recording, together with their `.events.csv` and `logs/<stem>/` folders. They remain in git history. `fall_forward` 238, 240 and 241 were kept: they are not acceptable, but nothing will replace them.
+On 2026-11-28, `fall_forward` 238 and four falls from a chair (14, 15, 17 and 21) were also deleted, because no model could learn their fall. See `rerecord_falls_2026-11-28.md`.
+
+The 18 captures in the "Replaces" column, and 242 and 243, were deleted on 2026-11-26, before re-recording, together with their `.events.csv` and `logs/<stem>/` folders. They remain in git history. `fall_forward` 238, 240 and 241 were kept: they are not acceptable, but nothing will replace them.
 
 The cause was confirmed on 2026-11-26. A speedtest on another network on channel 36, next to the boards, reproduced the gaps. Most of the lost samples came from the receiver's ping loop, which waits up to 30 ms for each reply before it sends the next ping.
 
-- The `fall_from_chair` count includes 6 captures from 2026-11-18. The target is 2 per direction, and both missing ones are falls to the right.
 - These labels need nothing: `fall_forward` (13 / 12), `fall_backward` (12 / 12), `fall_side_right` (8 / 8), `fall_recovered` (12 / 12) and `crouch_kneel` (10 / 10). Their counts include the 2026-11-18 captures, counted as the trainer counts them, even though those use the old 8–10 s layout.
 - `fall_forward` 238, 240 and 241 are not acceptable, but the target is met without them.
 
@@ -55,15 +55,15 @@ The cause was confirmed on 2026-11-26. A speedtest on another network on channel
 
 ### Not acceptable (23)
 
-The captures marked "Yes" were deleted on 2026-11-26.
+The captures marked "Yes", and 242 and 243, were deleted on 2026-11-26.
 
 | Capture | Label | Reason | Re-record |
 |---|---|---|---|
 | 238 | `fall_forward` | 0 of 11 windows: gaps 0.9 s before and 1.8 s after the event | No, target met. Deleted on 2026-11-28 |
 | 240 | `fall_forward` | Excluded: the marker falls in a gap | No, target met |
 | 241 | `fall_forward` | Excluded: the marker falls in a gap | No, target met |
-| 242 | `fall_from_chair` | 0 of 11 windows: gaps 1.8 s before and 1.3 s after | Yes |
-| 243 | `fall_from_chair` | 0 of 11 windows: gap 1.0 s after | Yes |
+| 242 | fall from a chair | 0 of 11 windows: gaps 1.8 s before and 1.3 s after | No, out of scope since 2026-12-01 |
+| 243 | fall from a chair | 0 of 11 windows: gap 1.0 s after | No, out of scope since 2026-12-01 |
 | 244 | `fall_side_left` | Excluded: 21 gaps, no segment of 3 s | Yes |
 | 245 | `fall_side_left` | Excluded: 19 gaps, no segment of 3 s | Yes |
 | 246 | `fall_side_left` | 1 of 11 windows | Yes |

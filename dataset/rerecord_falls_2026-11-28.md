@@ -9,24 +9,14 @@ Each `.csv`, `.events.csv` and `logs/<stem>/` folder was deleted, together with 
 
 ## Removed captures
 
+12 of the 16 were falls from a chair: 14, 15, 17 and 21 in academy_3, and 101–108 in sala_hugo. That fall type is out of scope since 2026-12-01, so they are not listed below.
+
 | Capture | Room | Label | Direction (from `notes`) | Reason | Fall peak |
 |---|---|---|---|---|---|
-| 14 | academy_3 | `fall_from_chair` | backward | The fall lies at the very start, so no window can be labeled | 5.3× |
-| 15 | academy_3 | `fall_from_chair` | backward | Barely visible; a burst before it is stronger | 3.5× |
-| 17 | academy_3 | `fall_from_chair` | forward | The fall lies at the very start, so no window can be labeled | 6.5× |
-| 21 | academy_3 | `fall_from_chair` | left | Barely visible | 4.2× |
 | 238 | academy_3 | `fall_forward` | — | 3.6 s capture, shorter than one window (also listed in `rerecord_academy_3_2026-11-25.md`) | — |
 | 67 | sala_hugo | `fall_backward` | backward | Not visible | 2.8× |
 | 68 | sala_hugo | `fall_backward` | backward | Not visible | 2.8× |
 | 92 | sala_hugo | `fall_recovered` | backward | Not visible; the recovery at the end is visible | 2.6× |
-| 101 | sala_hugo | `fall_from_chair` | backward | Barely visible | 3.4× |
-| 102 | sala_hugo | `fall_from_chair` | backward | Not visible | 1.2× |
-| 103 | sala_hugo | `fall_from_chair` | forward | Not visible | 1.7× |
-| 104 | sala_hugo | `fall_from_chair` | forward | Not visible | 1.8× |
-| 105 | sala_hugo | `fall_from_chair` | side left | Not visible | 1.6× |
-| 106 | sala_hugo | `fall_from_chair` | side left | Not visible | 1.9× |
-| 107 | sala_hugo | `fall_from_chair` | side right | Not visible | 2.0× |
-| 108 | sala_hugo | `fall_from_chair` | side right | Not visible | 2.8× |
 
 All of them were performed by Hugo, except 238 (Rodrigo).
 
@@ -34,12 +24,10 @@ All of them were performed by Hugo, except 238 (Rodrigo).
 
 | Room | Label | Re-record | Directions |
 |---|---|---|---|
-| sala_hugo | `fall_from_chair` | **8** | 2 backward, 2 forward, 2 side left, 2 side right |
 | sala_hugo | `fall_backward` | **2** | backward |
 | sala_hugo | `fall_recovered` | **1** | backward |
-| academy_3 | `fall_from_chair` | **4** | 2 backward, 1 forward, 1 left |
 
-In academy_3, only test16 (forward) and test20 (left) remain as `fall_from_chair`. The 2 falls to the right listed in `rerecord_academy_3_2026-11-25.md` are still missing, so the room needs 6 `fall_from_chair` captures in total to reach 8. `fall_forward` 238 needs no replacement, because the academy_3 target for that label is met without it.
+The falls from a chair are not replaced: they are out of scope since 2026-12-01, and their last two captures (academy_3 test16 and test20) were deleted that day. `fall_forward` 238 needs no replacement, because the academy_3 target for that label is met without it.
 
 ## Recording checklist
 

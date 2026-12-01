@@ -71,7 +71,7 @@ python -m ml_pipeline.training.train --model cnn_gru --target-recall 0.9
 python -m ml_pipeline.training.train --model cnn_gru --threshold 0.8   # fixed in every fold and in the final model
 
 # Leave whole labels out of training and evaluation (recorded in the model card and the report)
-python -m ml_pipeline.training.train --model cnn_gru --exclude-labels fall_from_chair
+python -m ml_pipeline.training.train --model cnn_gru --exclude-labels fall_recovered
 
 # Generalization across rooms (needs at least 2 rooms in session metadata)
 python -m ml_pipeline.training.train --model cnn_gru --split room

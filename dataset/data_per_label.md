@@ -30,7 +30,6 @@ Every fall capture lasts **20 s** and uses a segment plan from `dataset/segment_
 | `fall_backward` | `fall_standing.csv` | same as above | 12 |
 | `fall_side_left` | `fall_standing.csv` | same as above | 8 |
 | `fall_side_right` | `fall_standing.csv` | same as above | 8 |
-| `fall_from_chair` | `fall_chair.csv` | 0–6 s seated still → beep: fall, F9 at impact → lie still until the end | 8 (2 per direction) |
 | `fall_recovered` | `fall_recovered.csv` | 0–6 s standing still → beep: fall, F9 at impact, get up → by the third beep (12 s), standing still until the end | 12 |
 
 ```powershell
@@ -38,7 +37,7 @@ python -m ml_pipeline.data_collection.serial_collector --port COM19 --label fall
     --segment-plan dataset\segment_plans\fall_standing.csv --start-delay 5 --session-file <room>.json --form
 ```
 
-`--start-delay` is a countdown before the handshake, so it is not part of the 20 s. Allow about 1–1.5 min per capture including getting up and resetting, which is about 1–1.5 h for the 60 falls of one room.
+`--start-delay` is a countdown before the handshake, so it is not part of the 20 s. Allow about 1–1.5 min per capture including getting up and resetting, which is about 1–1.3 h for the 52 falls of one room.
 
 Why these times:
 
@@ -74,7 +73,7 @@ Use one `--session-file` per room. Fill in the fields per capture with `--form` 
 | `room` | Same exact text in every capture of that room. Splits group on this value. |
 | `person_position` | Zone `A`, `B` or `C`, plus a short free-text detail if useful. |
 | `esp32_position`, `router_position`, `esp32_router_distance` | Measured once per room setup. |
-| `activity`, `notes` | Variant details, e.g. fall direction for `fall_from_chair`, or what happened in a `random` capture. Also write who took part in `notes` (e.g. `hugo`, `hugo+rodrigo`): it is kept for the project statistics only, and training never reads it. |
+| `activity`, `notes` | Variant details, e.g. fall direction for `fall_recovered`, or what happened in a `random` capture. Also write who took part in `notes` (e.g. `hugo`, `hugo+rodrigo`): it is kept for the project statistics only, and training never reads it. |
 
 Keys outside these fields are dropped by the collector.
 
@@ -86,13 +85,12 @@ Keys outside these fields are dropped by the collector.
 | `fall_backward` | 12 | 4 per zone, split between people | 12 / 12 |
 | `fall_side_left` | 8 | 3 / 3 / 2 over zones A / B / C | 0 / 0 |
 | `fall_side_right` | 8 | 3 / 3 / 2 over zones A / B / C | 8 / 7 |
-| `fall_from_chair` | 8 | 2 per direction: backward, forward, left, right | 8 / 8 |
 | `fall_recovered` | 12 | 4 forward, 4 backward, 4 sideways; get up within ~5 s | 0 / 0 |
-| **Total** | **60** | | **40 / 36** |
+| **Total** | **52** | | **32 / 28** |
 
 "Usable" is what `python -m ml_pipeline.training.dataset build` accepted on 2026-11-18. The 4 excluded captures have their marker inside the start of the capture that is lost to the clock switch.
 
-`fall_from_chair` is kept lower than forward and backward falls. It still needs enough repetitions because it is the fall least like the others (it starts seated, falls from lower and generates less motion energy) and it resembles `sit_abrupt`.
+Falls from a chair are out of scope since 2026-12-01: there is no label for them, and their captures were deleted.
 
 ## Other events (hard negatives)
 
@@ -101,7 +99,7 @@ Windows that contain these events are sampled 3× more often in training, so the
 | Label | Target per room (events) | Priority | Notes |
 |---|---|---|---|
 | `lie_down_fast` | 12 | High | Most similar to the end of a fall. On the floor, bed and sofa. |
-| `sit_abrupt` | 12 | High | Confuses with `fall_from_chair`. Use the same chair. |
+| `sit_abrupt` | 12 | High | Sit down hard on a chair or sofa. |
 | `stumble_recovered` | 12 | High | Trip or lose balance, then recover without reaching the floor. |
 | `crouch_kneel` | 10 | High | Fast drop to a low position. |
 | `bend_pickup` | 8 | Normal | |
@@ -162,7 +160,7 @@ If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room`
 
 | Block | Approximate time (including resets) |
 |---|---|
-| Falls (60 captures) | 1.5 h |
+| Falls (52 captures) | 1.25 h |
 | Other events (about 35 captures) | 45 min |
 | Continuous states, including `random` | 1.5–2 h |
 | **Total** | **3.5–4 h** |
@@ -172,4 +170,4 @@ If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room`
 As of 2026-11-18:
 
 - **Clock switch at the start of each capture.** The receiver timestamps the first ~63 frames with `esp_timer`, then switches to the Wi-Fi RX clock. The RX clock is not aligned to `esp_timer`, so the timestamps jump at the switch. Once the receiver has been up for more than ~71.6 min, the jump is about 2^32 µs. The trainer treats the jump as a gap and drops the first ~0.6 s.
-- **The academy_3 fall captures use the old layout**: 8–10 s, with the fall 1–2 s after the start. The 36 usable ones stay in the dataset and count toward academy_3's targets. Each gives about 4 positive windows instead of about 10, and almost no data for the severity check. The remaining academy_3 falls and all other rooms use the [Fall timings](#fall-timings) above.
+- **The academy_3 fall captures use the old layout**: 8–10 s, with the fall 1–2 s after the start. The 28 usable ones stay in the dataset and count toward academy_3's targets. Each gives about 4 positive windows instead of about 10, and almost no data for the severity check. The remaining academy_3 falls and all other rooms use the [Fall timings](#fall-timings) above.

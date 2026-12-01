@@ -13,7 +13,7 @@ def test_repository_catalog_treats_every_fall_event_as_positive():
     assert not catalog.is_fall("stumble_recovered")
     assert not catalog.is_fall("sit_abrupt")
     assert not catalog.is_fall("lying")
-    assert "fall_from_chair" in catalog.fall_labels
+    assert "fall_side_left" in catalog.fall_labels
     with pytest.raises(KeyError):
         catalog.kind("not_a_label")
 

@@ -7,15 +7,20 @@ Each run starts only when the previous one has finished. A failed run is reporte
 next one still starts. The script ends after the last run and `evaluate summary`, and prints
 a table with each run's result and duration.
 
-The runs:
-  - cnn_gru on both rooms, with and without hard-negative mining, and with distillation
-    (one student per seed and fold, trained on the mean of the fold's seed models; about twice as long)
-  - baseline on both rooms
-  - cnn_gru per room, with and without mining
+The runs, over the rooms in -Rooms (networks with the default hard-negative mining; runs without it
+were dropped on 2026-12-02 to save time, as they stayed within run-to-run noise):
+  - cnn_gru on all rooms together, plain and with distillation
+    (one student per seed and fold, trained on the mean of the fold's seed models; about five times as long)
+  - baseline on all rooms together
+  - cnn_gru per room
   - baseline per room
-  - optionally (-RoomSplit) cnn_gru trained on one room and tested on the other
+  - optionally (-RoomSplit) cnn_gru across rooms (--split room: tested on rooms it was not trained on)
 
 Each run's output is shown live and saved to models\runs\comparison_logs\<start time>\.
+
+.PARAMETER Rooms
+Rooms to train on (the `room` value in each capture's metadata). Default: sala_hugo, academy_3,
+cozinha_mateus and sala_rodrigo. Each room adds two per-room runs.
 
 .PARAMETER RoomSplit
 Also run the cross-room cnn_gru (--split room).
@@ -35,8 +40,10 @@ Python interpreter to use (default: the project's .venv).
 .\run_training_comparison.ps1 -RoomSplit
 .\run_training_comparison.ps1 -DryRun
 .\run_training_comparison.ps1 -Seeds 0,1,2,3,4
+.\run_training_comparison.ps1 -Rooms sala_hugo,academy_3,cozinha_mateus
 #>
 param(
+    [string[]]$Rooms = @("sala_hugo", "academy_3", "cozinha_mateus", "sala_rodrigo"),
     [switch]$RoomSplit,
     [switch]$DryRun,
     [int[]]$Seeds = @(0, 1, 2),
@@ -48,25 +55,23 @@ Set-Location $PSScriptRoot
 # --- Shared options --------------------------------------------------------------------
 $network = @("--seeds") + @($Seeds | ForEach-Object { "$_" }) + @("--threshold", "0.8", "--time-stretch", "0.2")
 $baseline = @("--threshold", "0.7")
-$noMining = @("--mining-every", "0")
 $distill = @("--distill")
-$bothRooms = @("--rooms", "sala_hugo", "academy_3")
+$allRooms = @("--rooms") + $Rooms
 
 # --- The runs, in order ----------------------------------------------------------------
 $steps = @(
-    @{ Name = "cnn_gru, both rooms, mining";        Args = @("--model", "cnn_gru") + $bothRooms + $network },
-    @{ Name = "cnn_gru, both rooms, no mining";     Args = @("--model", "cnn_gru") + $bothRooms + $network + $noMining },
-    @{ Name = "cnn_gru, both rooms, distilled";     Args = @("--model", "cnn_gru") + $bothRooms + $network + $distill },
-    @{ Name = "baseline, both rooms";               Args = @("--model", "baseline") + $bothRooms + $baseline },
-    @{ Name = "cnn_gru, sala_hugo, mining";         Args = @("--model", "cnn_gru", "--rooms", "sala_hugo") + $network },
-    @{ Name = "cnn_gru, sala_hugo, no mining";      Args = @("--model", "cnn_gru", "--rooms", "sala_hugo") + $network + $noMining },
-    @{ Name = "cnn_gru, academy_3, mining";         Args = @("--model", "cnn_gru", "--rooms", "academy_3") + $network },
-    @{ Name = "cnn_gru, academy_3, no mining";      Args = @("--model", "cnn_gru", "--rooms", "academy_3") + $network + $noMining },
-    @{ Name = "baseline, sala_hugo";                Args = @("--model", "baseline", "--rooms", "sala_hugo") + $baseline },
-    @{ Name = "baseline, academy_3";                Args = @("--model", "baseline", "--rooms", "academy_3") + $baseline }
+    @{ Name = "cnn_gru, all rooms";                Args = @("--model", "cnn_gru") + $allRooms + $network },
+    @{ Name = "cnn_gru, all rooms, distilled";     Args = @("--model", "cnn_gru") + $allRooms + $network + $distill },
+    @{ Name = "baseline, all rooms";               Args = @("--model", "baseline") + $allRooms + $baseline }
 )
+foreach ($room in $Rooms) {
+    $steps += @{ Name = "cnn_gru, $room"; Args = @("--model", "cnn_gru", "--rooms", $room) + $network }
+}
+foreach ($room in $Rooms) {
+    $steps += @{ Name = "baseline, $room"; Args = @("--model", "baseline", "--rooms", $room) + $baseline }
+}
 if ($RoomSplit) {
-    $steps += @{ Name = "cnn_gru, cross-room"; Args = @("--model", "cnn_gru", "--split", "room") + $bothRooms + $network }
+    $steps += @{ Name = "cnn_gru, cross-room"; Args = @("--model", "cnn_gru", "--split", "room") + $allRooms + $network }
 }
 
 if (-not $DryRun -and -not (Test-Path $Python)) {

@@ -71,7 +71,7 @@ python -m ml_pipeline.training.train --model cnn_gru --target-recall 0.9
 python -m ml_pipeline.training.train --model cnn_gru --threshold 0.8   # fixed in every fold and in the final model
 
 # Leave whole labels out of training and evaluation (recorded in the model card and the report)
-python -m ml_pipeline.training.train --model cnn_gru --exclude-labels fall_from_chair
+python -m ml_pipeline.training.train --model cnn_gru --exclude-labels fall_recovered
 
 # Generalization across rooms (needs at least 2 rooms in session metadata)
 python -m ml_pipeline.training.train --model cnn_gru --split room
@@ -85,7 +85,7 @@ python -m ml_pipeline.training.train --init-from <run_id> --freeze-front --rooms
 # Inspect results
 python -m ml_pipeline.training.evaluate replay <run_id> dataset\raw\fall_forward\<capture>.csv
 python -m ml_pipeline.training.evaluate summary
-.\run_training_comparison.ps1 [-RoomSplit] [-DryRun] [-Seeds 0,1,2,3,4]   # the standard comparison runs one after another, then the summary
+.\run_training_comparison.ps1 [-Rooms r1,r2] [-RoomSplit] [-DryRun] [-Seeds 0,1,2,3,4]   # the standard comparison runs one after another, then the summary (default rooms: sala_hugo, academy_3, cozinha_mateus, sala_rodrigo)
 python -m ml_pipeline.training.registry list
 python -m ml_pipeline.training.registry promote <run_id> --name global_v1
 ```

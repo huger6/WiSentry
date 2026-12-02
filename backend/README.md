@@ -7,6 +7,45 @@ Device events, heartbeat status, caregivers, associations and notification
 delivery state are stored in PostgreSQL. FCM delivery and offline detection run
 in a separate worker process.
 
+## SQL schema scripts
+
+The SQL scripts reproduce `backend/app/models.py` for PostgreSQL and Neon:
+
+1. [`sql/001_initial_schema.sql`](sql/001_initial_schema.sql): the original
+   `devices` and `device_events` tables.
+2. [`sql/002_caregivers_and_notifications.sql`](sql/002_caregivers_and_notifications.sql):
+   adds `caregivers`, `caregiver_devices`, `caregiver_fcm_tokens`,
+   `notification_outbox` and `notification_deliveries`, including their foreign
+   keys, unique constraints and indexes. Existing devices/events are preserved.
+
+Run each complete script once, in this order, before starting the API:
+
+- **Fresh database:** execute `001`, then `002`.
+- **Existing v1 database with only `devices` and `device_events`:** execute `002`.
+- **Database already initialized by the updated API:** check the existing
+  tables; the current `create_all()` may already have created all seven. Keep
+  these scripts as a schema reference rather than rerunning them.
+
+In pgAdmin, select the target database, open its Query Tool, open the SQL file
+and execute it with F5. In Neon, select the target database in the SQL Editor,
+paste the whole SQL file and click Run. Each script uses one transaction.
+
+The scripts contain no DROP/ALTER commands, credentials, test data or
+database/role creation, and do not transfer data between databases. They are
+the versioned SQL sequence for the current schema; no Alembic migration
+environment is installed yet. Coordinate later schema changes with the API
+and database owners.
+
+The SQL matches the current ORM models: heartbeat intervals, boolean/status
+defaults, UUID generation and created/updated timestamps are supplied by
+SQLAlchemy, not SQL DEFAULT clauses or triggers. Use the backend commands and
+endpoints to create records, or provide required values explicitly in raw SQL.
+Request validation remains in `backend/app/schemas.py`.
+
+After initialization, configure `WISENTRY_DATABASE_URL` and start the API as
+described below. The current API can start against the schema created by both
+scripts.
+
 ## Run locally
 
 Create a PostgreSQL database, then from the repository root in PowerShell:

@@ -217,46 +217,24 @@ When a detector goes offline, the backend sends:
 The app displays an offline notification. Device association and status are
 available in the authenticated device list.
 
-## What the real backend must implement
+## Backend implementation status
 
-1. **Device registry.**
-   - Store `device_id`, a hash of the device token (SHA-256, compared in constant time),
-     `room_id`, `room_name`, the caregivers linked to the device, `last_seen` and the
-     last heartbeat.
-2. **Registration for the app.** This is the backend's own API, outside this contract.
-   - The authenticated app registers a device by its `device_id` (read with
-     `GET_INFO` during provisioning).
-   - The backend generates a token (32 random bytes, base64url, 43 characters) and
-     returns it once.
-   - The app then sends it to the receiver with `SET_CONFIG`.
-   - Re-registering the device replaces the token.
-3. **Caregiver FCM tokens.**
-   - An endpoint where the app registers and refreshes its FCM token. The app already
-     obtains the token and watches for refreshes, but does not send it anywhere yet.
-4. **`POST /v1/events`.**
-   - Authenticate, then validate the body and check that `device_id` matches the
-     token.
-   - Upsert by `event_id` and compute `occurred_at`.
-   - On the first `detected`, push `possible_fall` to every caregiver of the device.
-   - On `assessed`, update the event and push `severity_update`.
-   - Answer 2xx quickly. Push failures must not turn into errors for the device, or it
-     would retry.
-5. **`POST /v1/heartbeat`.** Authenticate, update `last_seen` and the status, and answer
-   2xx.
-6. **Offline detection.** A periodic job marks a device offline when `last_seen` is
-   older than 3 × its heartbeat interval (15 min by default) and notifies its caregivers
-   once. This covers a known gap of the app: it cannot yet tell whether the detector is
-   running.
-7. **Rate limiting.**
-   - Cap pushes per device, for example 30 per hour.
-   - Above the cap, store the events and still answer 2xx, but suppress the pushes.
-   - This matters: the current model reaches about 150 false alarms per hour in
-     cross-validation.
-8. **Event log for research.** Keep every payload (`probability`, `model_id`,
-   `model_hash`, severity). Ideally, also let the caregiver confirm or reject an alert in
-   the app. Those answers become field labels for retraining.
-9. **Secrets.** The FCM server credentials and the token-signing material stay on the
-   backend. They never go into the firmware, the app or Git.
+- The device registry, per-device bearer-token authentication, event storage, heartbeat
+  status, caregiver identity, FCM-token management and notification outbox are
+  implemented.
+- `POST /v1/events` stores each `(event_id, stage)` once and queues the corresponding
+  notification in the same database transaction. Event payloads are retained for
+  research.
+- `POST /v1/heartbeat` updates the last-seen time and receiver status.
+- The worker handles FCM delivery, retries temporary failures, rate-limits pushes to 30
+  per device per hour, and notifies caregivers when a device has been offline for three
+  heartbeat intervals.
+- Device creation/token rotation and caregiver-device association are currently local
+  administrative commands. There is no public device-registration or pairing endpoint;
+  a secure physical-ownership flow still needs to be designed.
+- Caregiver confirmation/rejection of alerts is not yet sent to the backend.
+- Firebase service credentials remain backend-only and must not be committed or placed
+  in the firmware or mobile app.
 
 ## Mock backend
 

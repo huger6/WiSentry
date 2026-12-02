@@ -2,6 +2,7 @@ import hashlib
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from firebase_admin.exceptions import InvalidArgumentError
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select
@@ -21,9 +22,12 @@ from backend.app.models import (
     NotificationOutbox,
 )
 from backend.app.notifications import (
+    RejectedFcmMessageError,
     TransientFcmError,
     run_worker_once,
+    send_fcm_message,
 )
+from backend.app import notifications
 from backend.app.register_device import register_device
 
 
@@ -460,6 +464,57 @@ def test_worker_retries_transient_fcm_failure(
         now=retry_at + timedelta(seconds=1),
     ) == (0, 1)
     assert delivered == ["fcm-device-token-0123456789"]
+
+
+def test_fcm_invalid_argument_is_classified_as_message_rejection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(notifications, "_get_firebase_app", lambda: object())
+
+    def reject_message(*_args, **_kwargs) -> None:
+        raise InvalidArgumentError("FCM rejected the message.")
+
+    monkeypatch.setattr(notifications.messaging, "send", reject_message)
+
+    with pytest.raises(RejectedFcmMessageError):
+        send_fcm_message("fcm-device-token-0123456789", {"type": "possible_fall"})
+
+
+def test_worker_does_not_retry_rejected_fcm_message_or_disable_token(
+    backend: tuple[TestClient, Engine],
+) -> None:
+    client, engine = backend
+    _associate_caregiver_with_fcm_token(engine)
+    client.post(
+        "/v1/events",
+        json=event_payload(),
+        headers={"Authorization": f"Bearer {DEVICE_TOKEN}"},
+    )
+    session_factory = client.app.state.session_factory
+    now = datetime.now(timezone.utc)
+
+    def reject_message(_token: str, _data: dict[str, str]) -> None:
+        raise RejectedFcmMessageError("InvalidArgumentError")
+
+    assert run_worker_once(
+        session_factory,
+        sender=reject_message,
+        now=now,
+    ) == (0, 1)
+    assert run_worker_once(
+        session_factory,
+        sender=reject_message,
+        now=now + timedelta(days=1),
+    ) == (0, 0)
+
+    with Session(engine) as session:
+        delivery = session.scalar(select(NotificationDelivery))
+        token = session.scalar(select(CaregiverFcmToken))
+        assert delivery is not None
+        assert delivery.status == "failed"
+        assert delivery.last_error == "InvalidArgumentError"
+        assert token is not None
+        assert token.active is True
 
 
 def test_administrative_caregiver_device_link_can_be_added_and_removed(

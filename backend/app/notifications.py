@@ -6,7 +6,7 @@ import time
 from typing import Callable
 
 from firebase_admin import messaging
-from firebase_admin.exceptions import FirebaseError
+from firebase_admin.exceptions import FirebaseError, InvalidArgumentError
 from fastapi import HTTPException
 from google.api_core.exceptions import GoogleAPICallError
 from google.auth.exceptions import DefaultCredentialsError
@@ -37,6 +37,10 @@ class PermanentFcmError(Exception):
     """Falha definitiva de envio, como um token FCM revogado ou inválido."""
 
 
+class RejectedFcmMessageError(Exception):
+    """O FCM rejeitou a mensagem; não deve ser repetida nem desativar o token."""
+
+
 class TransientFcmError(Exception):
     """Falha temporária de rede ou configuração ao contactar o Firebase."""
 
@@ -51,6 +55,8 @@ def send_fcm_message(token: str, data: dict[str, str]) -> None:
         )
     except (messaging.UnregisteredError, messaging.SenderIdMismatchError) as error:
         raise PermanentFcmError(type(error).__name__) from error
+    except InvalidArgumentError as error:
+        raise RejectedFcmMessageError(type(error).__name__) from error
     except (
         FirebaseError,
         GoogleAPICallError,
@@ -309,6 +315,17 @@ def process_pending_notifications(
                 logger.warning(
                     "Desativado token FCM inválido na notificação %s.",
                     notification_id,
+                )
+            except RejectedFcmMessageError as error:
+                delivery.status = "failed"
+                delivery.claimed_at = None
+                delivery.last_error = str(error)[:64]
+                _complete_outbox(session, notification_id, current_time)
+                session.commit()
+                logger.error(
+                    "FCM rejeitou a mensagem %s; não será repetida (%s).",
+                    notification_id,
+                    type(error).__name__,
                 )
             except TransientFcmError as error:
                 delay_s = min(2 ** min(delivery.attempts, 12), MAX_RETRY_DELAY_S)

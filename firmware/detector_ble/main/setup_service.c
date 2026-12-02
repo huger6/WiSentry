@@ -326,6 +326,7 @@ static prov_status_t hook_factory_reset(void *context)
     (void)context;
     if (s_busy)
         return PROV_STATUS_BUSY;
+    uplink_discard_pending();                 // The next owner must not get these alerts.
     return config_store_erase() == ESP_OK ? PROV_STATUS_OK : PROV_STATUS_STORAGE_ERROR;
 }
 

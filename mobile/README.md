@@ -30,14 +30,13 @@ Na lista principal, escolha **Configurar recetor**. A app fala com o firmware
 - **Bluetooth**: escolha o recetor e escreva o código de 24 caracteres da etiqueta.
 - **Cabo USB-C**: ligue o recetor ao telemóvel (precisa de USB OTG). Não pede código.
 
-Depois pode mudar o Wi-Fi, a sala e a API, instalar um modelo (`.wsm`) ou um firmware
-(`.bin`) guardados no telemóvel, e **Concluir** para o recetor voltar a detetar quedas.
+Depois pode mudar o Wi-Fi e a sala, associar o recetor à sua conta, instalar um modelo
+(`.wsm`) ou um firmware (`.bin`), da API ou do telemóvel, e **Concluir** para o recetor voltar
+a detetar quedas.
 Só funciona em Android. Os detalhes estão em [provisioning.md](../docs/provisioning.md).
 
-A API ainda não regista recetores. O token vem do administrador (ver
-[backend/README.md](../backend/README.md)); o plano para o fazer na app está em
-[backend_setup_plan.md](../docs/backend_setup_plan.md). Para preencher o endereço da API
-por omissão:
+Com **Associar à minha conta** ligado, a app regista o recetor na API e escreve o token
+nele. Se a app usar a API por HTTPS, o recetor usa o mesmo endereço. Para indicar outro:
 
 ```powershell
 flutter run --dart-define=WISENTRY_DEVICE_API_URL=https://api.example.com
@@ -104,11 +103,8 @@ utilizador forçar a paragem da aplicação.
 
 ## Limitações e próximos passos
 
-- Ainda não há um fluxo de associação disponível na app nem administração de
-  salas ou sincronização do reconhecimento de alertas com o backend. A
-  associação atual é feita apenas por um comando administrativo no backend.
+- Ainda não há administração de salas nem sincronização do reconhecimento de alertas
+  com o backend.
 - A lista mostra o último sinal recebido, mas ainda não sincroniza continuamente
   o estado dos detetores.
-- A app comunica com o backend por HTTPS em produção e recebe os alertas via
-  FCM; o emparelhamento seguro entre cuidador e dispositivo ainda tem de ser
-  definido.
+- A app comunica com o backend por HTTPS em produção e recebe os alertas via FCM.

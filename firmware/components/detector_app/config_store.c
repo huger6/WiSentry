@@ -4,6 +4,7 @@
 #include <string.h>
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "esp_random.h"
 #include "nvs.h"
 #include "sdkconfig.h"
 
@@ -40,8 +41,8 @@ esp_err_t config_store_init(void)
     if (err != ESP_OK)
         return err;
     uint32_t previous = 0;                    // Counter of the previous boot.
-    (void)nvs_get_u32(handle, KEY_BOOT, &previous);
-    s_boot_count = previous + 1;
+    bool stored = nvs_get_u32(handle, KEY_BOOT, &previous) == ESP_OK; // False after an NVS erase.
+    s_boot_count = config_next_boot_count(stored, previous, esp_random());
     err = nvs_set_u32(handle, KEY_BOOT, s_boot_count);
     if (err == ESP_OK)
         err = nvs_commit(handle);

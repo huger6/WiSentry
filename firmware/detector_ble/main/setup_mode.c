@@ -15,6 +15,7 @@
 #include "model_store.h"
 #include "setup_service.h"
 #include "setup_wifi.h"
+#include "uplink.h"
 #include "usb_link.h"
 #include "wsm_format.h"
 
@@ -31,6 +32,7 @@ void setup_mode_button(button_action_t action, bool in_setup)
         label_code_print();
         break;
     case BUTTON_ACTION_FACTORY_RESET:
+        uplink_discard_pending();             // The next owner must not get these alerts.
         if (config_store_erase() == ESP_OK)
             restart_receiver(SETUP_REASON_NONE, 0);
         else

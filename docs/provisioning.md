@@ -46,7 +46,8 @@ The FireBeetle 2 ESP32-C5 has its BOOT button on GPIO28 and its LED on GPIO15.
 | 5 to 10 s, then release | Blinks very fast | Prints the label code on the USB console |
 | 10 s | Off again | **Factory reset**: erases Wi-Fi, room and backend, then restarts |
 
-A factory reset keeps the label code and the uploaded model.
+A factory reset keeps the label code and the uploaded model. It deletes the alerts still
+waiting to be sent, so that they never reach the next owner.
 
 | LED | Meaning |
 |---|---|
@@ -241,8 +242,8 @@ protection. This is enough for a research project. A product would add signed im
 ## Using it
 
 **App.** Open **Configurar recetor**, choose Bluetooth or cable, fill in the form and press
-**Guardar e testar**. Models and firmwares come from files on the phone. The app's user
-interface supports Android only.
+**Guardar e testar**. Models and firmwares come from the backend or from files on the phone.
+The app's user interface supports Android only.
 
 **PC.**
 
@@ -259,10 +260,14 @@ python tools\provision.py --port COM19 factory-reset --yes
 Passwords and tokens are asked for, so they stay out of the shell history. `--stay` keeps
 setup open afterwards.
 
-**Backend.** There is no endpoint to register a receiver yet. An administrator registers it
-and links it to the caregiver with the two commands in
-[`backend/README.md`](../backend/README.md), and the token goes into the form. The plan for
-doing this from the app is in [backend_setup_plan.md](backend_setup_plan.md).
+**Backend.** With **Associar à minha conta** on, the app registers the receiver and writes
+its token by itself
+([backend_api.md](backend_api.md#registering-a-receiver-from-the-app)). The administrator
+commands in [`backend/README.md`](../backend/README.md) still work; their token goes into
+**Opções avançadas**.
+
+Erasing the NVS partition changes the label code. The receiver's single caregiver can still
+register it again; with several caregivers, an administrator must free it first.
 
 ## Troubleshooting
 

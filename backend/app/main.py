@@ -2,7 +2,6 @@
 
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-import hashlib
 import hmac
 from typing import Callable, Iterator
 
@@ -13,9 +12,24 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.middleware import Middleware
-from starlette.responses import JSONResponse
+from starlette.responses import FileResponse, JSONResponse
 
+from backend.app.artifacts import (
+    KIND_FIRMWARE,
+    KIND_MODEL,
+    artifact_file,
+    list_artifacts,
+)
 from backend.app.database import Base, create_database_engine
+from backend.app.device_claims import (
+    CLAIM_WINDOW,
+    ClaimNotAllowedError,
+    ClaimRateLimitError,
+    activate_claim,
+    create_claim,
+    hash_secret,
+    unlink_device,
+)
 from backend.app.models import (
     Caregiver,
     CaregiverDevice,
@@ -28,11 +42,16 @@ from backend.app.caregiver_auth import verify_firebase_id_token
 from backend.app.schemas import (
     CaregiverIdentity,
     CaregiverDeviceSummary,
+    DeviceClaimReceipt,
+    DeviceClaimRequest,
+    DeviceUpdate,
     EventPayload,
     EventReceipt,
     FcmTokenReceipt,
     FcmTokenRegistration,
+    FirmwareSummary,
     HeartbeatPayload,
+    ModelSummary,
 )
 
 CaregiverTokenVerifier = Callable[[str], dict[str, object]]
@@ -109,14 +128,20 @@ def authenticate_device(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    presented_hash = hash_secret(credentials.credentials)
     device = session.get(Device, payload_device_id)
-    if device is None:
-        raise HTTPException(status_code=401, detail="Invalid device credentials.")
-
-    presented_hash = hashlib.sha256(credentials.credentials.encode("utf-8")).hexdigest()
     # A comparação em tempo constante evita revelar quantos caracteres do hash coincidem.
-    if not hmac.compare_digest(device.token_hash, presented_hash):
-        raise HTTPException(status_code=401, detail="Invalid device credentials.")
+    if device is not None and hmac.compare_digest(device.token_hash, presented_hash):
+        return device
+
+    # Um recetor acabado de configurar usa pela primeira vez o token de um registo pendente.
+    device = activate_claim(session, payload_device_id, presented_hash)
+    if device is None:
+        # Outro pedido do mesmo recetor pode ter ativado o registo entretanto.
+        session.expire_all()
+        device = session.get(Device, payload_device_id)
+        if device is None or not hmac.compare_digest(device.token_hash, presented_hash):
+            raise HTTPException(status_code=401, detail="Invalid device credentials.")
     return device
 
 
@@ -247,6 +272,152 @@ def create_app(
             )
             for device in devices
         ]
+
+    @app.post(
+        "/v1/caregivers/me/devices",
+        response_model=DeviceClaimReceipt,
+        status_code=201,
+    )
+    def claim_device(
+        payload: DeviceClaimRequest,
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> DeviceClaimReceipt:
+        """Cria um registo pendente; o recetor ativa-o quando usar o token pela primeira vez."""
+        identity = authenticate_caregiver(request, credentials)
+        caregiver = get_or_create_caregiver(session, identity)
+        session.commit()
+        try:
+            token, expires_at = create_claim(
+                session,
+                caregiver,
+                payload.device_id,
+                payload.room_id,
+                payload.room_name,
+                payload.label_proof,
+            )
+        except ClaimRateLimitError:
+            raise HTTPException(
+                status_code=429,
+                detail="Demasiados registos na última hora. Tente mais tarde.",
+                headers={"Retry-After": str(int(CLAIM_WINDOW.total_seconds()))},
+            )
+        except ClaimNotAllowedError:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Este recetor já está registado e o código da etiqueta não confere. "
+                    "Peça ao administrador para o libertar."
+                ),
+            )
+        return DeviceClaimReceipt(
+            device_id=payload.device_id, device_token=token, expires_at=expires_at
+        )
+
+    @app.patch("/v1/caregivers/me/devices/{device_id}", status_code=204)
+    def update_caregiver_device(
+        device_id: str,
+        payload: DeviceUpdate,
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> None:
+        """Muda o nome da sala de um recetor associado ao cuidador."""
+        identity = authenticate_caregiver(request, credentials)
+        device = session.get(Device, device_id)
+        if (
+            device is None
+            or session.get(CaregiverDevice, (identity.uid, device_id)) is None
+        ):
+            raise HTTPException(status_code=404, detail="Device not found.")
+        device.room_name = payload.room_name
+        session.commit()
+
+    @app.delete("/v1/caregivers/me/devices/{device_id}", status_code=204)
+    def unlink_caregiver_device(
+        device_id: str,
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> None:
+        """Remove só a associação deste cuidador; os outros continuam a receber alertas."""
+        identity = authenticate_caregiver(request, credentials)
+        if not unlink_device(session, identity.uid, device_id):
+            raise HTTPException(status_code=404, detail="Device not found.")
+
+    @app.get("/v1/models", response_model=list[ModelSummary])
+    def list_models(
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> list[ModelSummary]:
+        """Modelos que a app pode instalar num recetor."""
+        authenticate_caregiver(request, credentials)
+        return [
+            ModelSummary(
+                model_id=item.name,
+                sha256=item.sha256,
+                size=item.size,
+                rooms=item.rooms,
+                notes=item.notes,
+                created_at=item.created_at,
+            )
+            for item in list_artifacts(session, KIND_MODEL)
+        ]
+
+    @app.get("/v1/firmware", response_model=list[FirmwareSummary])
+    def list_firmware(
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> list[FirmwareSummary]:
+        """Versões do firmware detector_ble que a app pode instalar."""
+        authenticate_caregiver(request, credentials)
+        return [
+            FirmwareSummary(
+                version=item.name,
+                sha256=item.sha256,
+                size=item.size,
+                notes=item.notes,
+                created_at=item.created_at,
+            )
+            for item in list_artifacts(session, KIND_FIRMWARE)
+        ]
+
+    def send_artifact(session: Session, kind: str, name: str) -> FileResponse:
+        found = artifact_file(session, kind, name)
+        if found is None:
+            raise HTTPException(status_code=404, detail="File not found.")
+        artifact, path = found
+        return FileResponse(
+            path,
+            media_type="application/octet-stream",
+            filename=f"{artifact.name}{path.suffix}",
+            headers={"X-Content-SHA256": artifact.sha256},
+        )
+
+    @app.get("/v1/models/{model_id}/file")
+    def download_model(
+        model_id: str,
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> FileResponse:
+        """Conteúdo de um modelo (.wsm)."""
+        authenticate_caregiver(request, credentials)
+        return send_artifact(session, KIND_MODEL, model_id)
+
+    @app.get("/v1/firmware/{version}/file")
+    def download_firmware(
+        version: str,
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> FileResponse:
+        """Conteúdo de um firmware (.bin)."""
+        authenticate_caregiver(request, credentials)
+        return send_artifact(session, KIND_FIRMWARE, version)
 
     @app.post(
         "/v1/caregivers/me/fcm-tokens",

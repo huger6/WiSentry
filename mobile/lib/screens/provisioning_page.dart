@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -13,7 +15,7 @@ const _defaultDeviceApiUrl = String.fromEnvironment('WISENTRY_DEVICE_API_URL');
 class ProvisioningPage extends StatefulWidget {
   const ProvisioningPage({super.key, this.backendApi});
 
-  /// API do cuidador, para mostrar se o recetor já lhe está associado. Nula na
+  /// API do cuidador, para associar o recetor à conta e instalar ficheiros. Nula na
   /// sessão de demonstração.
   final BackendApi? backendApi;
 
@@ -27,12 +29,19 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
   final _ssid = TextEditingController();
   final _password = TextEditingController();
   final _room = TextEditingController();
-  final _apiUrl = TextEditingController(text: _defaultDeviceApiUrl);
+  late final _apiUrl = TextEditingController(text: _defaultApiUrl);
   final _token = TextEditingController();
   BluetoothDevice? _selected;
   bool _hidePassword = true;
   String? _checkedDeviceId;
   Future<String>? _apiStatus;
+
+  /// Associar o recetor à conta ao guardar. Só existe com sessão iniciada.
+  bool _linkAccount = false;
+
+  String get _defaultApiUrl => _defaultDeviceApiUrl.isNotEmpty
+      ? _defaultDeviceApiUrl
+      : widget.backendApi?.deviceUrl ?? '';
 
   @override
   void initState() {
@@ -62,6 +71,7 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
     final info = _service.info;
     if (info != null && info.deviceId != _checkedDeviceId) {
       _checkedDeviceId = info.deviceId;
+      _linkAccount = false;
       _ssid.text = info.wifiSsid;
       _room.text = info.roomName;
       if (info.backendUrl.isNotEmpty) _apiUrl.text = info.backendUrl;
@@ -75,43 +85,79 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
     if (api == null) return 'Sessão de demonstração: sem ligação à API.';
     try {
       final devices = await api.listDevices();
-      return devices.any((device) => device.deviceId == deviceId)
+      final linked = devices.any((device) => device.deviceId == deviceId);
+      if (mounted && deviceId == _checkedDeviceId) {
+        setState(() => _linkAccount = !linked);
+      }
+      return linked
           ? 'Este recetor já está associado à sua conta.'
-          : 'Este recetor ainda não está associado à sua conta. Peça ao '
-                'administrador da API para o registar e associar, e escreva '
-                'abaixo o token que ele lhe der.';
+          : 'Este recetor ainda não está associado à sua conta.';
     } on Exception catch (error) {
       return 'Não foi possível consultar a API: $error';
     }
   }
 
   Future<void> _configure() async {
+    final api = _linkAccount ? widget.backendApi : null;
     final saved = await _service.configure(
       ssid: _ssid.text,
       password: _password.text,
       roomName: _room.text,
       // O endereço só segue com um token: o recetor precisa dos dois.
-      backendUrl: _token.text.trim().isEmpty ? '' : _apiUrl.text,
-      deviceToken: _token.text,
+      backendUrl: api == null && _token.text.trim().isEmpty ? '' : _apiUrl.text,
+      deviceToken: api == null ? _token.text : '',
+      claim: api?.claimDevice,
     );
     if (saved && mounted) {
       _password.clear();
       _token.clear();
+      final deviceId = _checkedDeviceId;
+      if (deviceId != null) {
+        setState(() => _apiStatus = _loadApiStatus(deviceId));
+      }
     }
   }
 
-  Future<void> _pickAndInstall({required bool firmware}) async {
+  /// Ficheiro escolhido na API ou no telemóvel: nome e conteúdo. Nulo se foi cancelado.
+  Future<(String, Uint8List)?> _chooseFile(ServerFileKind kind) async {
+    final api = widget.backendApi;
+    if (api != null) {
+      final choice = await showModalBottomSheet<_FileChoice>(
+        context: context,
+        builder: (context) => _ServerFilesSheet(load: () => api.listFiles(kind)),
+      );
+      if (choice == null || !mounted) return null;
+      if (choice.file case final file?) {
+        return (file.name, await api.downloadFile(file));
+      }
+    }
     final file = await openFile();
-    if (file == null || !mounted) return;
-    final data = await file.readAsBytes();
-    if (!mounted) return;
+    return file == null ? null : (file.name, await file.readAsBytes());
+  }
+
+  Future<void> _pickAndInstall({required bool firmware}) async {
+    (String, Uint8List)? chosen;
+    try {
+      chosen = await _chooseFile(
+        firmware ? ServerFileKind.firmware : ServerFileKind.model,
+      );
+    } on Exception catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+      return;
+    }
+    if (chosen == null || !mounted) return;
+    final (name, data) = chosen;
     if (firmware) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Instalar firmware?'),
           content: Text(
-            '${file.name}\n\nO envio por Bluetooth demora alguns minutos. Não '
+            '$name\n\nO envio por Bluetooth demora alguns minutos. Não '
             'afaste o telemóvel. Se o novo firmware não arrancar, o recetor '
             'volta sozinho ao anterior.',
           ),
@@ -262,7 +308,7 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
         ),
       ),
       _field(_room, 'Nome da sala'),
-      _section('API (opcional)'),
+      _section('Alertas no telemóvel'),
       FutureBuilder<String>(
         future: _apiStatus,
         builder: (context, snapshot) => Padding(
@@ -270,13 +316,32 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
           child: Text(snapshot.data ?? 'A consultar a API…'),
         ),
       ),
-      _field(_apiUrl, 'Endereço da API', helper: 'https://…'),
-      _field(
-        _token,
-        'Token do recetor',
-        obscure: true,
-        helper: 'Vazio mantém o atual.',
+      if (widget.backendApi != null)
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Associar à minha conta'),
+          subtitle: const Text('Recebe os alertas deste recetor.'),
+          value: _linkAccount,
+          onChanged: enabled
+              ? (value) => setState(() => _linkAccount = value)
+              : null,
+        ),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: const Text('Opções avançadas'),
+        children: [
+          const SizedBox(height: 8),
+          _field(_apiUrl, 'Endereço da API', helper: 'https://…'),
+          if (!_linkAccount)
+            _field(
+              _token,
+              'Token do recetor',
+              obscure: true,
+              helper: 'Vazio mantém o atual.',
+            ),
+        ],
       ),
+      const SizedBox(height: 12),
       FilledButton.icon(
         onPressed: enabled ? _configure : null,
         icon: const Icon(Icons.save_outlined),
@@ -344,6 +409,67 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
         helperMaxLines: 2,
         border: const OutlineInputBorder(),
         suffixIcon: suffix,
+      ),
+    ),
+  );
+}
+
+/// O que o utilizador escolheu na lista. Sem [file], quer um ficheiro do telemóvel.
+class _FileChoice {
+  const _FileChoice([this.file]);
+
+  final ServerFile? file;
+}
+
+class _ServerFilesSheet extends StatefulWidget {
+  const _ServerFilesSheet({required this.load});
+
+  final Future<List<ServerFile>> Function() load;
+
+  @override
+  State<_ServerFilesSheet> createState() => _ServerFilesSheetState();
+}
+
+class _ServerFilesSheetState extends State<_ServerFilesSheet> {
+  late final _files = widget.load();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: FutureBuilder<List<ServerFile>>(
+      future: _files,
+      builder: (context, snapshot) => ListView(
+        shrinkWrap: true,
+        children: [
+          if (snapshot.hasError)
+            ListTile(
+              leading: const Icon(Icons.cloud_off),
+              title: Text('${snapshot.error}'),
+            )
+          else if (!snapshot.hasData)
+            const LinearProgressIndicator()
+          else if (snapshot.data!.isEmpty)
+            const ListTile(
+              leading: Icon(Icons.cloud_outlined),
+              title: Text('A API ainda não tem ficheiros.'),
+            )
+          else
+            for (final file in snapshot.data!)
+              ListTile(
+                leading: const Icon(Icons.cloud_download_outlined),
+                title: Text(file.name),
+                subtitle: Text(
+                  '${(file.size / 1024).round()} KB'
+                  '${file.notes.isEmpty ? '' : ' · ${file.notes}'}',
+                ),
+                onTap: () => Navigator.of(context).pop(_FileChoice(file)),
+              ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.folder_open),
+            title: const Text('Escolher um ficheiro do telemóvel'),
+            onTap: () => Navigator.of(context).pop(const _FileChoice()),
+          ),
+        ],
       ),
     ),
   );

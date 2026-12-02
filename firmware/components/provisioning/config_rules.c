@@ -79,3 +79,9 @@ bool config_valid_heartbeat(uint16_t seconds)
 {
     return seconds >= CONFIG_HEARTBEAT_MIN_S && seconds <= CONFIG_HEARTBEAT_MAX_S;
 }
+
+uint32_t config_next_boot_count(bool stored, uint32_t previous, uint32_t random)
+{
+    const uint32_t limit = 0x7FFFFFFFu;        // Largest counter.
+    return stored && previous < limit ? previous + 1 : random % limit + 1;
+}

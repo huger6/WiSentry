@@ -50,3 +50,7 @@ bool config_valid_token(const char *token);            // 16-128 printable ASCII
 bool config_valid_room_id(const char *room_id);        // 1-36 of [A-Za-z0-9._-].
 bool config_valid_room_name(const char *room_name);    // 1-48 bytes, no control characters.
 bool config_valid_heartbeat(uint16_t seconds);         // 60-3600 s.
+// Boot counter of this boot, 1 to 2^31 - 1. It is part of every event ID, so with nothing
+// stored (first boot or erased NVS) it starts at `random`: from 1 again, old IDs would be
+// repeated and the backend would take new falls for duplicates.
+uint32_t config_next_boot_count(bool stored, uint32_t previous, uint32_t random);

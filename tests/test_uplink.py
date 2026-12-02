@@ -28,7 +28,7 @@ EXPORTS = ("uplink_format_event_id", "uplink_format_event", "uplink_format_heart
            "uplink_retry_delay_ms", "uplink_parse_heartbeat_interval", "uplink_queue_init", "uplink_queue_push",
            "uplink_queue_front", "uplink_queue_pop", "uplink_entry_age_ms", "config_valid_ssid",
            "config_valid_password", "config_valid_backend_url", "config_valid_token", "config_valid_room_id",
-           "config_valid_room_name")
+           "config_valid_room_name", "config_next_boot_count")
 TOKEN = "dev-token-0123456789"
 DEVICE = "wisentry-a0b1c2d3e4f5"
 
@@ -92,6 +92,8 @@ def lib():
         function.argtypes, function.restype = [ctypes.c_char_p], ctypes.c_bool
     library.config_valid_backend_url.argtypes = [ctypes.c_char_p, ctypes.c_bool]
     library.config_valid_backend_url.restype = ctypes.c_bool
+    library.config_next_boot_count.argtypes = [ctypes.c_bool, ctypes.c_uint32, ctypes.c_uint32]
+    library.config_next_boot_count.restype = ctypes.c_uint32
     return library
 
 
@@ -309,3 +311,14 @@ def test_mock_backend_accepts_the_firmware_bodies(lib, server):
     assert (status, response) == (200, {"heartbeat_interval_s": 120})
     assert lib.uplink_parse_heartbeat_interval(json.dumps(response).encode(), len(json.dumps(response))) == 120
     assert len(backend.heartbeats) == 1 and backend.pushes[-1]["type"] == "severity_update"
+
+
+def test_boot_count_continues_or_starts_at_a_random_value(lib):
+    next_count = lib.config_next_boot_count
+    assert next_count(True, 12, 999) == 13
+    assert next_count(True, 0, 999) == 1
+    # Nothing stored (first boot or erased NVS): the random value decides, within 1..2^31-1.
+    assert next_count(False, 0, 999) == 1000
+    for random_value in (0, 0x7FFFFFFE, 0x7FFFFFFF, 0xFFFFFFFF):
+        assert 1 <= next_count(False, 0, random_value) <= 0x7FFFFFFF
+    assert 1 <= next_count(True, 0xFFFFFFFF, 5) <= 0x7FFFFFFF  # No wrap to 0.

@@ -58,6 +58,9 @@ class FakeLink implements ProvisioningLink {
       expect(received.length, size);
       return answer(request, [2, 0x76, 0x32]);
     }
+    if (request[0] == ProvOp.getLabel.code) {
+      return answer(request, '0123456789abcdef01234567'.codeUnits);
+    }
     return answer(request, []);
   }
 
@@ -77,6 +80,16 @@ class FakeLink implements ProvisioningLink {
 }
 
 void main() {
+  test('lê o código da etiqueta pelo cabo e calcula a prova da API', () async {
+    final code = await ProvisioningClient(FakeLink()).labelCode();
+    expect(code, '0123456789abcdef01234567');
+    // O mesmo valor que a API espera (tests/test_backend_devices.py).
+    expect(
+      labelProof('wisentry-a0b1c2d3e4f5', code),
+      '5b634e932045a20789442f417969ed9423bc3fdb915bf6302c1039d80e04ab73',
+    );
+  });
+
   final data = Uint8List.fromList(
     List.generate(2000, (i) => (7 * i + i ~/ 251) % 256),
   );

@@ -247,6 +247,43 @@ class _AlertListPageState extends State<AlertListPage> {
     if (mounted) await _refreshBackend();
   }
 
+  Future<void> _unlinkDevice(CaregiverDevice device) async {
+    final api = _backendApi;
+    if (api == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remover da sua conta?'),
+        content: Text(
+          'Deixa de receber os alertas de "${device.roomName}" neste telemóvel. '
+          'O recetor continua a detetar quedas e os outros cuidadores continuam '
+          'a ser avisados.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await api.unlinkDevice(device.deviceId);
+    } on BackendApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+    if (mounted) await _refreshBackend();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -294,6 +331,7 @@ class _AlertListPageState extends State<AlertListPage> {
                     error: _backendError,
                     loading: _backendLoading,
                     onRefresh: _refreshBackend,
+                    onUnlink: _unlinkDevice,
                   ),
                 ],
                 if (kDebugMode) ...[
@@ -403,6 +441,7 @@ class _BackendDevicesCard extends StatelessWidget {
     required this.error,
     required this.loading,
     required this.onRefresh,
+    required this.onUnlink,
   });
 
   final String? email;
@@ -410,6 +449,7 @@ class _BackendDevicesCard extends StatelessWidget {
   final String? error;
   final bool loading;
   final Future<void> Function() onRefresh;
+  final Future<void> Function(CaregiverDevice device) onUnlink;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -460,6 +500,11 @@ class _BackendDevicesCard extends StatelessWidget {
                     'Último sinal: ${_formatLastSeen(context, device.lastSeen)}',
                   ),
                   isThreeLine: true,
+                  trailing: IconButton(
+                    tooltip: 'Remover da minha conta',
+                    onPressed: () => onUnlink(device),
+                    icon: const Icon(Icons.link_off),
+                  ),
                 ),
               ),
           ],

@@ -15,6 +15,15 @@ import 'provisioning_files.dart';
 import 'provisioning_protocol.dart';
 import 'usb_provisioning_link.dart';
 
+/// Regista na API o recetor que está a ser configurado e devolve o token dele.
+typedef ClaimReceiver =
+    Future<String> Function({
+      required String deviceId,
+      required String roomId,
+      required String roomName,
+      required String labelProof,
+    });
+
 class ProvisioningService extends ChangeNotifier {
   static const scanDuration = Duration(seconds: 12);
   static const _attempts = 4;
@@ -33,6 +42,7 @@ class ProvisioningService extends ChangeNotifier {
 
   ProvisioningClient? _client;
   Future<ProvisioningLink> Function()? _reopen;
+  String? _labelCode;
   bool _disposed = false;
 
   bool get connected => _client != null;
@@ -101,6 +111,7 @@ class ProvisioningService extends ChangeNotifier {
         await _close();
         _say('A ligar e a confirmar o código da etiqueta…');
         await _open(() => BleProvisioningLink.open(device, code));
+        _labelCode = code; // Aceite pelo recetor: é mesmo o dele.
       });
 
   Future<void> connectUsb() => _run(() async {
@@ -168,20 +179,45 @@ class ProvisioningService extends ChangeNotifier {
     required String roomName,
     required String backendUrl,
     required String deviceToken,
+    ClaimReceiver? claim,
   }) async {
     var saved = false;
-    await _run(secrets: [password, deviceToken], () async {
+    final secrets = [password, deviceToken];
+    await _run(secrets: secrets, () async {
       final client = _connectedClient();
       final room = roomName.trim();
+      final roomId = room.isEmpty
+          ? null
+          : ProvisioningProtocol.roomIdFor(room, info!.deviceId);
+      var token = deviceToken.trim();
+      if (claim != null) {
+        if (roomId == null) {
+          throw const FormatException('Escreva o nome da sala.');
+        }
+        if (backendUrl.trim().isEmpty) {
+          throw const FormatException(
+            'Preencha o endereço da API nas opções avançadas.',
+          );
+        }
+        _say('A registar o recetor na sua conta…');
+        // Pelo cabo, o código da etiqueta vem do próprio recetor.
+        final code = _labelCode ??= await client.labelCode();
+        secrets.add(code);
+        token = await claim(
+          deviceId: info!.deviceId,
+          roomId: roomId,
+          roomName: room,
+          labelProof: labelProof(info!.deviceId, code),
+        );
+        secrets.add(token);
+      }
       final fields = ProvisioningProtocol.configFields(
         ssid: ssid.isEmpty ? null : ssid,
         password: password.isEmpty ? null : password,
-        roomId: room.isEmpty
-            ? null
-            : ProvisioningProtocol.roomIdFor(room, info!.deviceId),
+        roomId: roomId,
         roomName: room.isEmpty ? null : room,
         backendUrl: backendUrl.trim().isEmpty ? null : backendUrl.trim(),
-        deviceToken: deviceToken.trim().isEmpty ? null : deviceToken.trim(),
+        deviceToken: token.isEmpty ? null : token,
       );
       if (fields.isEmpty) {
         throw const FormatException('Preencha pelo menos um campo.');
@@ -200,7 +236,11 @@ class ProvisioningService extends ChangeNotifier {
       switch (status.state) {
         case ProvState.online:
           saved = true;
-          _say('Guardado. O Wi-Fi e a API funcionam.');
+          _say(
+            claim == null
+                ? 'Guardado. O Wi-Fi e a API funcionam.'
+                : 'Guardado. O recetor está associado à sua conta.',
+          );
         case ProvState.localOnly:
           saved = true;
           _say(
@@ -366,6 +406,7 @@ class ProvisioningService extends ChangeNotifier {
     if (!keepInfo) {
       info = null;
       _reopen = null;
+      _labelCode = null;
     }
     try {
       await client?.link.close();

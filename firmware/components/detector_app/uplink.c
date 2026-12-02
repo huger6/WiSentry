@@ -548,6 +548,25 @@ void uplink_save_pending(uint32_t timeout_ms)
     (void)xSemaphoreTake(s_saved, pdMS_TO_TICKS(timeout_ms)); // The task may be inside a slow request.
 }
 
+void uplink_discard_pending(void)
+{
+    if (s_lock != NULL) {                     // NULL when nothing was sent in this boot.
+        lock();
+        s_queue.count = 0;
+        unlock();
+    }
+    nvs_handle_t handle;                      // Read-write handle.
+    if (nvs_open(CONFIG_STORE_NAMESPACE, NVS_READWRITE, &handle) != ESP_OK)
+        return;
+    for (int slot = 0; slot < UPLINK_QUEUE_CAPACITY; ++slot) {
+        char key[8];                          // "evN".
+        slot_key(slot, key);
+        (void)nvs_erase_key(handle, key);     // Most slots are empty.
+    }
+    (void)nvs_commit(handle);
+    nvs_close(handle);
+}
+
 // Copy the configuration and prepare the request headers and the queue.
 static esp_err_t prepare(const device_config_t *config)
 {

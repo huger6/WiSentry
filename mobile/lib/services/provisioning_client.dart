@@ -1,12 +1,19 @@
 // Pedidos de configuração sobre qualquer ligação ao recetor (BLE ou cabo USB).
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
 import 'provisioning_protocol.dart';
+
+/// Prova à API que o utilizador conhece o código da etiqueta, sem lho revelar
+/// (docs/backend_api.md).
+String labelProof(String deviceId, String labelCode) => sha256
+    .convert(utf8.encode('wisentry-label-v1:$deviceId:$labelCode'))
+    .toString();
 
 /// Ligação que troca uma mensagem pela respetiva resposta.
 abstract interface class ProvisioningLink {
@@ -162,6 +169,10 @@ class ProvisioningClient {
   Future<void> finish() => request(ProvOp.finish);
 
   Future<void> enterSetup() => request(ProvOp.enterSetup);
+
+  /// Código da etiqueta. O recetor só o dá pelo cabo.
+  Future<String> labelCode() async =>
+      ascii.decode(await request(ProvOp.getLabel));
 
   static List<int> _u32(int value) => [
     for (var shift = 0; shift < 32; shift += 8) (value >> shift) & 0xff,

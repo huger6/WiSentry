@@ -26,6 +26,9 @@ The app's caregiver endpoints are:
 - `GET /v1/caregivers/me`: validates the Firebase ID token and synchronizes the
   caregiver profile.
 - `GET /v1/caregivers/me/devices`: lists devices linked to that caregiver.
+- `POST /v1/caregivers/me/devices`: registers a receiver and returns its token once.
+- `PATCH` and `DELETE /v1/caregivers/me/devices/{device_id}`: rename its room, or leave it.
+- `GET /v1/models` and `GET /v1/firmware`, and `/{name}/file` in each: files for the app.
 - `POST /v1/caregivers/me/fcm-tokens`: registers or refreshes an FCM token.
 - `DELETE /v1/caregivers/me/fcm-tokens/{token_id}`: removes one of the
   caregiver's FCM tokens.
@@ -50,9 +53,11 @@ quickly and delivered independently.
   running after database or unexpected errors.
 
 The backend authenticates receiver requests using `Authorization: Bearer
-<device_token>`. Device registration is not exposed yet. For this milestone,
-create a device record locally; the command prints the token once and stores
-only its SHA-256 hash in `devices.token_hash`:
+<device_token>`. Normally the app registers the receiver, and proves with the label code
+that the user has it ([how it works](../docs/backend_api.md#registering-a-receiver-from-the-app)).
+
+An administrator can also do it. This command prints the token once and stores only its
+SHA-256 hash in `devices.token_hash`:
 
 ```powershell
 python -m backend.app.register_device --device-id wisentry-a0b1c2d3e4f5 --room-id sala-01 --room-name "Sala de estar"
@@ -63,10 +68,8 @@ Running the command again for the same `device_id` rotates its token. Save the
 printed token securely and configure the receiver with it; never store or commit
 the raw token.
 
-There is deliberately no public endpoint to claim or associate a device yet:
-knowing a device ID alone is not proof of physical access. Until a QR/BLE/USB
-pairing flow is agreed, link a caregiver who has signed in to a registered
-device using the local administrative command:
+A receiver registered this way belongs to no one until a caregiver who has signed in is
+linked to it:
 
 ```powershell
 python -m backend.app.link_caregiver --caregiver-uid <firebase_uid> --device-id wisentry-a0b1c2d3e4f5
@@ -74,6 +77,30 @@ python -m backend.app.link_caregiver --caregiver-uid <firebase_uid> --device-id 
 
 Use `--unlink` to remove that association. A caregiver's Firebase UID can be
 obtained from `GET /v1/caregivers/me`.
+
+When a receiver changes hands, or its label code changed and several caregivers share it,
+free it. Its caregivers are removed, its token stops working, and the next person to set it
+up in the app gets it:
+
+```powershell
+python -m backend.app.release_device --device-id wisentry-a0b1c2d3e4f5
+```
+
+## Models and firmwares for the app
+
+Choose a folder that only the server can write to, and publish the files. The command checks
+each one, and takes its name from its content:
+
+```powershell
+$env:WISENTRY_ARTIFACT_DIR = "C:\secure-path\wisentry-files"
+python -m backend.app.add_artifact model sala.wsm --notes "Sala, dezembro"
+python -m backend.app.add_artifact firmware firmware\detector_ble\build\wisentry_detector_ble.bin
+```
+
+The API needs the same `WISENTRY_ARTIFACT_DIR`. The firmware images are not signed, so
+publish only images you built.
+
+## Transport security
 
 Local HTTP is for development only. Deploy behind a TLS 1.2+ reverse proxy and
 expose the receiver endpoints over HTTPS, as required by the device contract.
@@ -98,14 +125,13 @@ $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\secure-path\firebase-service-account.j
 
 `GET /v1/caregivers/me` is the initial protected endpoint. It returns the
 verified Firebase `uid` and email and can be used to check the app/backend
-authentication flow. Caregiver registration with the receiver and its physical
-pairing flow remain to be designed.
+authentication flow.
 
 ## Tests
 
 ```powershell
 python -m pip install -r backend\requirements-dev.txt
-python -m pytest tests\test_backend_api.py
+python -m pytest tests\test_backend_api.py tests\test_backend_devices.py
 ```
 
 The API tests use an in-memory SQLite database so they do not require a running

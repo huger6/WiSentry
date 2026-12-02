@@ -172,12 +172,25 @@ check; note the result next to it.
 | Firmware upload | Works (note the time; about 2 to 4 minutes are expected for 1.5 MB) |
 | Walk away in the middle of an upload and come back | The app reconnects and continues |
 
+**API registration from the app**
+
+| Check | Expected |
+|---|---|
+| **Associar à minha conta** over BLE, on a new receiver | `ONLINE`; the receiver appears in the device list |
+| The same over the cable | The same, without asking for the label code |
+| The same with the API switched off | The app says it cannot reach the API; nothing changes on the receiver |
+| A second phone with another account and the label code | Both accounts get the next alert |
+| Remove the receiver from one account | Only the other one gets the next alert |
+| Install a model and a firmware from the API list | As from a file |
+
 **Recovery**
 
 | Check | Expected |
 |---|---|
 | A firmware that resets at start (for example `abort()` in `app_main`) | After one reset, the previous firmware is back |
 | BOOT for 3, 6 and 10 s | Setup, label code, factory reset |
+| Factory reset with an alert still waiting (API switched off) | After setup, the old alert never arrives |
+| `idf.py erase-flash`, then a fall | The alert arrives: its `event_id` has a new, large boot counter |
 | Switch the access point off for 11 minutes | Setup opens; with the access point back, the receiver detects again within about a minute |
 | Leave setup alone for 10 minutes | It restarts and detects |
 | Alarm just before BOOT is held for 3 s | The alert still arrives, after the restart |

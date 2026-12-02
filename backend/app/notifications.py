@@ -15,6 +15,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.caregiver_auth import _get_firebase_app
+from backend.app.device_claims import delete_expired_claims
 from backend.app.models import (
     CaregiverDevice,
     CaregiverFcmToken,
@@ -433,6 +434,7 @@ def run_worker_once(
     current_time = now or datetime.now(timezone.utc)
     with session_factory() as session:
         queued_offline = enqueue_offline_notifications(session, current_time)
+        delete_expired_claims(session, current_time)
         session.commit()
     processed = process_pending_notifications(
         session_factory=session_factory,

@@ -10,7 +10,7 @@ the firmware without a real backend.
 Receiver --HTTPS POST /v1/events-----> Backend --FCM--> Caregiver app
          --HTTPS POST /v1/heartbeat--> (device status, "detector online")
 
-App --(backend's own API, not part of this contract)--> Backend   register a device, get its token
+App --HTTPS /v1/caregivers/me/devices--> Backend   register a receiver, get its token
 App --BLE/USB provisioning (provisioning.md)---------> Receiver  Wi-Fi, backend URL, token, room
 ```
 
@@ -43,6 +43,9 @@ App --BLE/USB provisioning (provisioning.md)---------> Receiver  Wi-Fi, backend 
 
 - `boot_count` is kept in NVS and increases at every boot. `sequence` restarts at 1 on
   every boot.
+- When NVS holds no counter (first boot, or after the NVS partition was erased),
+  `boot_count` starts at a random value between 1 and 2^31 − 1. Otherwise an erased
+  receiver would repeat old event IDs, and the backend would drop new falls as duplicates.
 - An `event_id` is therefore unique without a clock, and it stays the same when a message
   is retried or survives a reboot in the persistent queue.
 
@@ -223,19 +226,75 @@ When a detector goes offline, the backend sends:
 The app displays an offline notification. Device association and status are
 available in the authenticated device list.
 
+## Registering a receiver from the app
+
+```
+App      -> API       POST /v1/caregivers/me/devices   (with a proof of the label code)
+API      -> App       201 {device_token}               pending; the old token still works
+App      -> Receiver  SET_CONFIG backend_url + device_token, COMMIT_CONFIG (BLE or USB)
+Receiver -> API       first request with the new token
+API                   activates the token and links the caregiver
+```
+
+All these endpoints need `Authorization: Bearer <firebase_id_token>`.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /v1/caregivers/me/devices` | Creates a pending claim. 201 with the token, shown **once**. |
+| `PATCH /v1/caregivers/me/devices/{device_id}` | Changes `room_name`. 204, or 404 when not linked. |
+| `DELETE /v1/caregivers/me/devices/{device_id}` | Removes only this caregiver. 204, or 404. |
+
+```json
+{ "device_id": "wisentry-a0b1c2d3e4f5", "room_id": "sala-01", "room_name": "Sala", "label_proof": "5b634e93..." }
+```
+
+```json
+{ "device_id": "wisentry-a0b1c2d3e4f5", "device_token": "<43 characters>", "expires_at": "2026-12-02T18:30:00Z" }
+```
+
+- **`label_proof`** is the SHA-256, in lowercase hex, of
+  `wisentry-label-v1:<device_id>:<label code>`. It shows that the user has the label or the
+  cable, without sending the code. A `device_id` alone is not secret.
+- **`room_id` and `room_name`** follow the receiver's own rules
+  ([provisioning.md](provisioning.md#config-fields)).
+- **A claim** is valid for 30 minutes. A new one by the same caregiver for the same receiver
+  replaces it.
+
+**Who may claim a receiver:**
+
+| Receiver | Allowed |
+|---|---|
+| Never registered, or freed by an administrator | Anyone |
+| Registered with a label proof | Whoever sends the same proof |
+| Any other case | Only its single caregiver |
+
+The rule is checked again when the token is first used. Everyone else gets 403; an
+administrator can free the receiver with `python -m backend.app.release_device`.
+
+**Limits.** 10 claims per caregiver per hour, refused ones included; then 429 with
+`Retry-After`.
+
+## Model and firmware files
+
+| Endpoint | Answer |
+|---|---|
+| `GET /v1/models` | `model_id`, `sha256`, `size`, `rooms`, `notes`, `created_at` of each model |
+| `GET /v1/models/{model_id}/file` | The `.wsm` bytes |
+| `GET /v1/firmware` | `version`, `sha256`, `size`, `notes`, `created_at` of each `detector_ble` firmware |
+| `GET /v1/firmware/{version}/file` | The `.bin` bytes |
+
+They need a Firebase ID token. The app checks the SHA-256 after the download, and the
+receiver checks the file again. There is no upload endpoint: an administrator publishes files
+with `python -m backend.app.add_artifact`.
+
 ## What the real backend must implement
 
 1. **Device registry.**
    - Store `device_id`, a hash of the device token (SHA-256, compared in constant time),
      `room_id`, `room_name`, the caregivers linked to the device, `last_seen` and the
      last heartbeat.
-2. **Registration for the app.** This is the backend's own API, outside this contract.
-   - The authenticated app registers a device by its `device_id` (read with
-     `GET_INFO` during provisioning).
-   - The backend generates a token (32 random bytes, base64url, 43 characters) and
-     returns it once.
-   - The app then sends it to the receiver with `SET_CONFIG`.
-   - Re-registering the device replaces the token.
+2. **Registration for the app.** See
+   [Registering a receiver from the app](#registering-a-receiver-from-the-app).
 3. **Caregiver FCM tokens.**
    - An endpoint where the app registers and refreshes its FCM token. The app already
      obtains the token and watches for refreshes, but does not send it anywhere yet.

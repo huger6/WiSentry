@@ -29,6 +29,9 @@ void uplink_notify_link_up(void);
 // `timeout_ms` for the delivery task.
 void uplink_save_pending(uint32_t timeout_ms);
 
+// Factory reset: forget the messages still waiting, in RAM and in NVS.
+void uplink_discard_pending(void);
+
 // Why a backend check failed (docs/provisioning.md, backend_error).
 typedef enum {
     UPLINK_CHECK_OK = 0,

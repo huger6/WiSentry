@@ -357,6 +357,16 @@ def process_pending_notifications(
             if token_record is None or not token_record.active:
                 failure = "token_unavailable"
             elif (
+                session.get(
+                    CaregiverDevice,
+                    (token_record.caregiver_uid, notification.device_id),
+                )
+                is None
+            ):
+                # O telemóvel mudou de conta, ou a associação foi removida, com a entrega
+                # na fila: o alerta já não pertence a quem usa este telemóvel.
+                failure = "not_linked"
+            elif (
                 _as_utc(current_time) - _as_utc(notification.created_at)
                 > MAX_NOTIFICATION_AGE
             ):

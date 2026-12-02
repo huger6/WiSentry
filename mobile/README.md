@@ -22,6 +22,19 @@ flutter test
 flutter build apk --debug
 ```
 
+## Configurar um ESP32-C5 por BLE
+
+Na lista principal, escolha **Adicionar dispositivo**. Conceda as permissões
+Bluetooth pedidas, coloque o receiver em modo de configuração e siga o fluxo da
+app: selecionar o WiSentry anunciado, introduzir o PoP da etiqueta, SSID,
+palavra-passe Wi-Fi e nome da sala. A app valida a identidade com Espressif
+Security 1 antes de enviar os dados cifrados. A configuração BLE é local e não
+altera a integração Firebase/FCM.
+
+O fluxo requer Android e um BLE MTU de pelo menos 189. Os detalhes do protocolo,
+permissões por versão do Android, preparação manual da etiqueta PoP, ações do
+botão BOOT e recuperação estão em [provisioning.md](../docs/provisioning.md).
+
 ## Modo de demonstração
 
 Sem configuração Firebase funcional, a aplicação arranca em **Modo de demonstração**.

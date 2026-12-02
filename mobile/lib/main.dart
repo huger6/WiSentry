@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 
 import 'models/alert.dart';
+import 'screens/provisioning_page.dart';
 import 'services/alert_repository.dart';
 import 'services/notification_service.dart';
 
@@ -96,6 +97,12 @@ class _AlertListPageState extends State<AlertListPage> {
     );
   }
 
+  void _addDevice() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ProvisioningPage()));
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('WiSentry')),
@@ -110,6 +117,18 @@ class _AlertListPageState extends State<AlertListPage> {
               padding: const EdgeInsets.all(16),
               children: [
                 _ConfigurationBanner(firebaseReady: _firebaseReady),
+                const SizedBox(height: 12),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.bluetooth_searching),
+                    title: const Text('Adicionar dispositivo'),
+                    subtitle: const Text(
+                      'Configurar um ESP32-C5 por Bluetooth BLE.',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _addDevice,
+                  ),
+                ),
                 if (kDebugMode) ...[
                   const SizedBox(height: 12),
                   _FcmDiagnosticsCard(service: _notifications),

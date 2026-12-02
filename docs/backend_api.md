@@ -43,6 +43,9 @@ App --BLE/USB provisioning (provisioning.md)---------> Receiver  Wi-Fi, backend 
 
 - `boot_count` is kept in NVS and increases at every boot. `sequence` restarts at 1 on
   every boot.
+- When NVS holds no counter (first boot, or after the NVS partition was erased),
+  `boot_count` starts at a random value between 1 and 2^31 − 1. Otherwise an erased
+  receiver would repeat old event IDs, and the backend would drop new falls as duplicates.
 - An `event_id` is therefore unique without a clock, and it stays the same when a message
   is retried or survives a reboot in the persistent queue.
 
@@ -94,7 +97,7 @@ Each fall is reported in two stages, both with the same `event_id`:
 
 | Field | Type | Notes |
 |---|---|---|
-| `schema` | int | `1`. A backend must ignore fields it does not know. |
+| `schema` | int | `1`. A backend must accept fields it does not know, and keep them in the event log. |
 | `device_id` | string | Must match the device the token belongs to. |
 | `event_id` | string | Idempotency key. |
 | `stage` | string | `detected` or `assessed`. |

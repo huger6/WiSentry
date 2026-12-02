@@ -8,6 +8,12 @@ import 'package:flutter/services.dart';
 import '../firebase_options.dart';
 
 typedef AuthenticatedPageBuilder = Widget Function(FirebaseAuth auth);
+typedef _CreateAccount =
+    Future<void> Function({
+      required String name,
+      required String email,
+      required String password,
+    });
 
 class CaregiverAuthGate extends StatefulWidget {
   const CaregiverAuthGate({
@@ -29,6 +35,7 @@ class _CaregiverAuthGateState extends State<CaregiverAuthGate> {
   StreamSubscription<User?>? _subscription;
   bool _initialized = false;
   bool _firebaseAvailable = false;
+  bool _creatingAccount = false;
 
   @override
   void initState() {
@@ -49,7 +56,7 @@ class _CaregiverAuthGateState extends State<CaregiverAuthGate> {
       _user = await auth.authStateChanges().first;
       // Mantém a página sincronizada com inícios e términos de sessão do Firebase.
       _subscription = auth.authStateChanges().listen((user) {
-        if (mounted) setState(() => _user = user);
+        if (mounted && !_creatingAccount) setState(() => _user = user);
       });
     } on FirebaseException {
       // Sem Firebase funcional, a aplicação continua disponível em modo de demonstração.
@@ -58,6 +65,32 @@ class _CaregiverAuthGateState extends State<CaregiverAuthGate> {
       _firebaseAvailable = false;
     } finally {
       if (mounted) setState(() => _initialized = true);
+    }
+  }
+
+  /// Cria a conta e só abre a página seguinte depois de o nome estar no ID token.
+  Future<void> _createAccount({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final auth = _auth!;
+    _creatingAccount = true;
+    try {
+      final credential = await auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      try {
+        await credential.user?.updateDisplayName(name);
+        // O backend lê o nome do ID token, que tem de ser renovado para o incluir.
+        await credential.user?.getIdToken(true);
+      } on FirebaseException {
+        // A conta já existe: a falta do nome não deve impedir a entrada na app.
+      }
+    } finally {
+      _creatingAccount = false;
+      if (mounted) setState(() => _user = auth.currentUser);
     }
   }
 
@@ -75,15 +108,18 @@ class _CaregiverAuthGateState extends State<CaregiverAuthGate> {
     if (!_firebaseAvailable) return widget.child;
     final auth = _auth!;
     final user = _user;
-    if (user == null) return _CaregiverSignInPage(auth: auth);
+    if (user == null) {
+      return _CaregiverSignInPage(auth: auth, createAccount: _createAccount);
+    }
     return widget.authenticatedPageBuilder(auth);
   }
 }
 
 class _CaregiverSignInPage extends StatefulWidget {
-  const _CaregiverSignInPage({required this.auth});
+  const _CaregiverSignInPage({required this.auth, required this.createAccount});
 
   final FirebaseAuth auth;
+  final _CreateAccount createAccount;
 
   @override
   State<_CaregiverSignInPage> createState() => _CaregiverSignInPageState();
@@ -91,6 +127,7 @@ class _CaregiverSignInPage extends StatefulWidget {
 
 class _CaregiverSignInPageState extends State<_CaregiverSignInPage> {
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _creatingAccount = false;
@@ -99,6 +136,7 @@ class _CaregiverSignInPageState extends State<_CaregiverSignInPage> {
 
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -116,7 +154,8 @@ class _CaregiverSignInPageState extends State<_CaregiverSignInPage> {
       final password = _passwordController.text;
       // As credenciais são geridas pelo Firebase; a API recebe apenas o respetivo ID token.
       if (_creatingAccount) {
-        await widget.auth.createUserWithEmailAndPassword(
+        await widget.createAccount(
+          name: _nameController.text.trim(),
           email: email,
           password: password,
         );
@@ -180,6 +219,23 @@ class _CaregiverSignInPageState extends State<_CaregiverSignInPage> {
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 24),
+                if (_creatingAccount) ...[
+                  TextFormField(
+                    controller: _nameController,
+                    textCapitalization: TextCapitalization.words,
+                    autofillHints: const [AutofillHints.name],
+                    maxLength: 128,
+                    decoration: const InputDecoration(
+                      labelText: 'Nome',
+                      counterText: '',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Introduza o seu nome.'
+                        : null,
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 TextFormField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,

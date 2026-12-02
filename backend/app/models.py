@@ -76,6 +76,8 @@ class Caregiver(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+    # Nome do perfil Firebase; fica vazio nas contas criadas sem nome.
+    name: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
 
 class CaregiverDevice(Base):

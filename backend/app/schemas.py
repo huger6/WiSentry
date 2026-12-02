@@ -1,5 +1,6 @@
 """Modelos Pydantic dos pedidos e respostas do contrato de dispositivos versão 1."""
 
+import json
 import re
 from datetime import datetime
 from typing import Literal
@@ -8,12 +9,17 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class DevicePayload(BaseModel):
-    # Ignora campos futuros, conforme exigido pelo contrato versionado da API.
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+    # Aceita campos futuros sem os interpretar e guarda-os no payload para investigação.
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
 
     # Usa um alias porque "schema" também é um atributo da classe BaseModel do Pydantic.
     schema_version: Literal[1] = Field(alias="schema")
     device_id: str = Field(pattern=r"^wisentry-[0-9a-f]{12}$")
+
+    def to_storage(self) -> dict:
+        """Devolve todos os campos recebidos num formato que o PostgreSQL aceita."""
+        # Passar por JSON troca NaN e infinito por null; o PostgreSQL recusa esses valores.
+        return json.loads(self.model_dump_json(by_alias=True))
 
 
 class EventPayload(DevicePayload):
@@ -83,6 +89,7 @@ class CaregiverIdentity(BaseModel):
 
     uid: str
     email: str | None = None
+    name: str | None = None
 
 
 class FcmTokenRegistration(BaseModel):

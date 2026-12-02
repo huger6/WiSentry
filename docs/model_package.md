@@ -9,13 +9,13 @@ one trained fall detector:
 - how to turn its outputs into alarms.
 
 The training side writes it from a saved run (`python -m ml_pipeline.training.export`).
-The firmware parses it in `firmware/main/inference/model_package.c`.
+The firmware parses it in `firmware/components/fall_inference/model_package.c`.
 
 The receiver runs exactly one package at a time:
 
 | Source | Where | How it gets there |
 |---|---|---|
-| Default | Embedded in the application image | Built in from `firmware/main/model/default_model.wsm` |
+| Default | Embedded in the application image | Built in from `firmware/detector/main/model/default_model.wsm` |
 | Uploaded | `model` flash partition (256 KB) | Provisioning over BLE or USB ([provisioning.md](provisioning.md)); later, downloaded from the backend |
 
 - **Which one runs.** The uploaded package runs when one is stored and passes
@@ -160,8 +160,9 @@ as its model identity. The character set needs no escaping in JSON or in logs.
 A UTF-8 JSON object, ignored by the firmware. The exporter writes:
 
 - `run_id`, `arch`, `created`, `exporter_version`;
-- `rooms`, `people`, `split`, `dataset_key`, `git`;
-- `threshold`, a summary of the cross-validation metrics;
+- `rooms`, `split`, `dataset_key`, `git`;
+- `threshold` (the one in `POSTPROCESS`) and `trained_threshold` (the run's, which
+  `export build --threshold` can replace), and a summary of the cross-validation metrics;
 - the quantization report (calibration ranges, logit error against the float model).
 
 The app or the backend can read it to choose a model for a room without knowing the
@@ -404,7 +405,7 @@ python -m ml_pipeline.training.export inspect <package.wsm>
 
 `<run>` is a run directory, a run id under `models/runs`, or a name under `models/registry`.
 The package goes to `<run>/model.wsm` unless `--output` is given. To change the model
-embedded in the firmware, write it to `firmware/main/model/default_model.wsm`.
+embedded in the firmware, write it to `firmware/detector/main/model/default_model.wsm`.
 
 ## Validation rules
 

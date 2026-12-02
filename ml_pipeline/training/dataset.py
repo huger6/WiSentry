@@ -71,7 +71,6 @@ class CaptureData:
     fs: float
     events: list[Event] = field(default_factory=list)
     room: str | None = None
-    person: str | None = None
     generation: int | None = None
     sha1: str = ""
     measured_fs: float | None = None
@@ -136,7 +135,6 @@ class Dataset:
             "subcarriers": len(self.subcarriers),
             "channels": self.channels,
             "rooms": sorted({c.room for c in self.captures if c.room}),
-            "people": sorted({c.person for c in self.captures if c.person}),
             "excluded": self.excluded,
             "warnings": self.warnings,
         }
@@ -190,7 +188,7 @@ def _save_npz(target: Path, **arrays) -> None:
 
 
 def _session(path: Path) -> dict:
-    """Session context (room, person, ...) from the collector's .meta.json, if present."""
+    """Session context (room, positions, ...) from the collector's .meta.json, if present."""
     meta = path.parent / "logs" / path.stem / f"{path.stem}.meta.json"
 
     try:
@@ -424,7 +422,6 @@ def _process_capture(path: Path, raw_dir: Path, parsed: ParsedCapture, subcarrie
         "kind": kind,
         "path": path.relative_to(raw_dir).as_posix(),
         "room": session.get("room"),
-        "person": session.get("person_id"),
         "generation": int(generation.group(1)) if generation else None,
         "sha1": parsed.sha1,
         "measured_fs": measured_fs,
@@ -551,7 +548,6 @@ def _write_index(root: Path, dataset: Dataset) -> None:
         "kind": c.kind,
         "path": c.path,
         "room": c.room,
-        "person": c.person,
         "generation": c.generation,
         "sha1": c.sha1,
         "duration_s": round(c.duration_s, 3),
@@ -613,7 +609,6 @@ def build_dataset(cfg: DatasetConfig = DatasetConfig(), raw_dir: Path = RAW_DIR,
             fs=cfg.target_fs,
             events=[Event(**event) for event in meta["events"]],
             room=meta["room"],
-            person=meta["person"],
             generation=meta["generation"],
             sha1=meta["sha1"],
             measured_fs=measured,
@@ -684,7 +679,8 @@ def build_windows(dataset: Dataset, window_cfg: WindowConfig = WindowConfig(),
             in_segment = (samples >= a) & (samples < b)
             labels, hard = label_windows(
                 starts + margin, core, samples[in_segment], falls[in_segment], fs,
-                window_cfg.positive_after_start_s, window_cfg.positive_before_end_s)
+                window_cfg.positive_after_start_s, window_cfg.positive_before_end_s,
+                window_cfg.ignore_before_fall_s, window_cfg.ignore_after_fall_s)
 
             parts["capture"].append(np.full(starts.size, c, dtype=np.int32))
             parts["segment"].append(np.full(starts.size, s, dtype=np.int32))

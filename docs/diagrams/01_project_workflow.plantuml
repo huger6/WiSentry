@@ -17,7 +17,7 @@ start
 repeat
   |User|
   :Pick a label from dataset/labels.md;
-  :Prepare session context (room, person, positions);
+  :Prepare session context (room, positions, notes);
 
   |Host collector|
   :serial_collector.py --label <label>;

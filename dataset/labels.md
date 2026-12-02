@@ -4,7 +4,6 @@ fall_forward
 fall_backward
 fall_side_left
 fall_side_right
-fall_from_chair
 fall_recovered
 stumble_recovered
 sit_abrupt

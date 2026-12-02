@@ -11,7 +11,7 @@ import numpy as np
 
 from .dataset import Dataset
 
-SPLITS = ("capture", "room", "person", "self")
+SPLITS = ("capture", "room", "self")
 
 
 @dataclass(frozen=True)
@@ -26,16 +26,15 @@ class Fold:
 # --------------------------------------------------------------------------------------
 
 def capture_groups(dataset: Dataset, split: str) -> np.ndarray:
-    """Group id of every capture: its own stem, its room or its person."""
+    """Group id of every capture: its own stem, or its room."""
     if split in ("capture", "self"):
         return np.asarray([capture.stem for capture in dataset.captures])
 
-    attribute = {"room": "room", "person": "person"}.get(split)
-    if attribute is None:
+    if split != "room":
         raise ValueError(f"unknown split {split!r}; choose from {SPLITS}")
 
     # Captures without session metadata are grouped together as "unknown".
-    return np.asarray([getattr(capture, attribute) or "unknown" for capture in dataset.captures])
+    return np.asarray([capture.room or "unknown" for capture in dataset.captures])
 
 
 def _fall_counts(dataset: Dataset, captures: np.ndarray) -> np.ndarray:
@@ -48,6 +47,11 @@ def _assign(groups: np.ndarray, falls: np.ndarray, sizes: np.ndarray, buckets: i
     Groups with the most falls are placed first, each into the bucket that currently
     has the fewest falls (ties: least total duration). With few falls this keeps
     every fold testable.
+
+    Groups without falls (states, confounder events) then go, longest first, into the
+    bucket with the least total duration. Ranking them by falls as well would send all
+    of them to the single bucket with the fewest falls whenever the falls do not divide
+    evenly, leaving the other folds without false-alarm data.
     """
     names = np.unique(groups)
     group_falls = {name: int(falls[groups == name].sum()) for name in names}
@@ -62,8 +66,11 @@ def _assign(groups: np.ndarray, falls: np.ndarray, sizes: np.ndarray, buckets: i
     assignment = {}
 
     for name in order:
-        # lexsort sorts by the last key first: fewest falls, then smallest duration.
-        target = int(np.lexsort((load_size, load_falls))[0])
+        if group_falls[name]:
+            # lexsort sorts by the last key first: fewest falls, then smallest duration.
+            target = int(np.lexsort((load_size, load_falls))[0])
+        else:
+            target = int(np.argmin(load_size))
         assignment[name] = target
         load_falls[target] += group_falls[name]
         load_size[target] += group_size[name]
@@ -80,7 +87,7 @@ def make_folds(dataset: Dataset, split: str, folds: int = 5, seed: int = 0,
     """Folds over ``captures`` (default all).
 
     - ``capture``: stratified k-fold over captures.
-    - ``room`` / ``person``: leave one group out (one fold per room/person).
+    - ``room``: leave one room out (one fold per room).
     - ``self``: train = test; a sanity check only, never a generalization result.
     """
     pool = np.arange(len(dataset.captures)) if captures is None else np.asarray(captures)
@@ -105,7 +112,7 @@ def make_folds(dataset: Dataset, split: str, folds: int = 5, seed: int = 0,
             result.append(Fold(f"fold {k + 1}/{buckets}", pool[~in_test], pool[in_test]))
         return result
 
-    # Leave one room/person out.
+    # Leave one room out.
     if names.size < 2:
         raise ValueError(f"leave-one-{split}-out needs at least two {split}s; found {names.tolist()}")
 

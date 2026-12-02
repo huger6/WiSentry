@@ -26,7 +26,9 @@ from ml_pipeline.preprocessing.sampling import (capture_segments, estimate_sampl
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_DIR / 'dataset' / 'raw'
 GENERATION_FILE = PROJECT_DIR / 'generation.txt'
-DEFAULT_PORT = 'COM20'
+FIRMWARE_DIR = PROJECT_DIR / 'firmware'
+DATASET_FIRMWARE = 'collector'  # firmware/<project> that records datasets.
+DEFAULT_PORT = 'COM4'
 STAT_HEADER = [
     'uptime_us', 'rx', 'wrong_mac', 'wrong_len', 'queued', 'queue_full',
     'pool_exhausted', 'ping_ok', 'ping_timeout', 'tx_drops', 'timestamp_source',
@@ -35,7 +37,7 @@ STAT_HEADER = [
 COUNTER_FIELDS = ('rx', 'wrong_mac', 'wrong_len', 'queued', 'queue_full',
                   'pool_exhausted', 'ping_ok', 'ping_timeout', 'tx_drops')
 SESSION_FIELDS = ('room', 'esp32_position', 'router_position', 'esp32_router_distance',
-                  'person_id', 'person_position', 'activity', 'notes')
+                  'person_position', 'activity', 'notes')
 EVENT_HEADER = ['host_time', 'device_timestamp_us', 'event', 'segment']
 WM_QUIT, WM_USER, WM_HOTKEY = 0x0012, 0x0400, 0x0312
 PM_NOREMOVE, MOD_NOREPEAT = 0x0000, 0x4000
@@ -54,7 +56,6 @@ def parse_args():
     parser.add_argument('--esp32-position')
     parser.add_argument('--router-position')
     parser.add_argument('--esp32-router-distance', type=float)
-    parser.add_argument('--person-id')
     parser.add_argument('--person-position')
     parser.add_argument('--activity')
     parser.add_argument('--form', action='store_true', help='Prompt for session metadata before the countdown.')
@@ -63,7 +64,9 @@ def parse_args():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--raw-dump', type=Path,
                         help='Optional file for the exact bytes read from the serial port (no dataset default).')
-    parser.add_argument('--firmware-config', type=Path, help='sdkconfig path (default: firmware/sdkconfig).')
+    parser.add_argument('--firmware-config', type=Path,
+                        help='sdkconfig path (default: firmware/collector/sdkconfig, or the sdkconfig '
+                             'of the project named in the receiver\'s firmware ID).')
     parser.add_argument('--session-file', type=Path, help='JSON with room, positions, and distances.')
     parser.add_argument('--subcarrier-mask', help='Optional mask identifier or description for metadata.')
     return parser.parse_args()
@@ -83,6 +86,27 @@ def _read_firmware_config(path: Path) -> dict[str, int]:
     if missing:
         raise ValueError(f'{path} is missing firmware values: {", ".join(missing)}')
     return values
+
+
+def _declared_config(path: Path) -> dict:
+    """Declared firmware values plus the rates derived from them."""
+    declared = _read_firmware_config(path)
+    expected_ping_rate = (1000 / declared['ping_interval_ms']
+                          if declared['ping_interval_ms'] > 0 else None)
+    declared['expected_ping_replies_per_second'] = expected_ping_rate
+    declared['expected_csi_sampling_hz'] = expected_ping_rate
+    declared['csi_expected_len_bytes'] = declared['csi_expected_len']
+    return declared
+
+
+def firmware_project(firmware_id: str | None) -> str | None:
+    """Firmware project folder named by a firmware ID such as 'wisentry_collector/7551e61'.
+
+    Builds from before the firmware/<project> layout send only the version: None.
+    """
+    if not firmware_id or '/' not in firmware_id:
+        return None
+    return firmware_id.split('/', 1)[0].removeprefix('wisentry_') or None
 
 
 def _session_context(args) -> dict:
@@ -411,13 +435,9 @@ def main():
     args = parse_args()
     if args.start_delay < 0 or (args.duration is not None and args.duration <= 0):
         raise ValueError('--start-delay must be nonnegative and --duration must be positive')
-    firmware_path = args.firmware_config or PROJECT_DIR / 'firmware' / 'sdkconfig'
-    declared = _read_firmware_config(firmware_path)
-    expected_ping_rate = (1000 / declared['ping_interval_ms']
-                          if declared['ping_interval_ms'] > 0 else None)
-    declared['expected_ping_replies_per_second'] = expected_ping_rate
-    declared['expected_csi_sampling_hz'] = expected_ping_rate
-    declared['csi_expected_len_bytes'] = declared['csi_expected_len']
+    firmware_path = args.firmware_config or FIRMWARE_DIR / DATASET_FIRMWARE / 'sdkconfig'
+    declared = _declared_config(firmware_path)
+    expected_ping_rate = declared['expected_ping_replies_per_second']
     session_context = _session_context(args)
     for key, value in session_context.items():
         if getattr(args, key) is None:
@@ -565,6 +585,21 @@ def main():
                 _write_metadata(metadata_path, metadata)
                 if first_start_ack:
                     metadata['start_time'] = ack_host_time
+                    # Say which firmware project is flashed, and read the declared values
+                    # from that project's sdkconfig unless --firmware-config chose one.
+                    project = firmware_project(host_session.firmware_id)
+                    print(f'Receiver firmware: {host_session.firmware_id}', flush=True)
+                    if project != DATASET_FIRMWARE:
+                        running = f'firmware/{project}' if project else 'a build from before the firmware/<project> layout'
+                        print(f'Warning: datasets are recorded with firmware/{DATASET_FIRMWARE}, '
+                              f'but the receiver runs {running}.', flush=True)
+                    project_config = FIRMWARE_DIR / project / 'sdkconfig' if project else None
+                    if (args.firmware_config is None and project_config is not None
+                            and project_config != firmware_path and project_config.is_file()):
+                        firmware_path = project_config
+                        declared = _declared_config(firmware_path)
+                        expected_ping_rate = declared['expected_ping_replies_per_second']
+                        metadata['firmware_config'] = {'path': str(firmware_path), 'declared': declared}
                     _write_metadata(metadata_path, metadata)
                 # The ACK establishes a fresh sequence/counter epoch and starts planned duration.
                 previous_seq = previous_counters = None

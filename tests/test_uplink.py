@@ -1,6 +1,6 @@
 """Backend contract tests (docs/backend_api.md).
 
-- The pure-C message code of the receiver (firmware/main/uplink) is compiled and checked:
+- The pure-C message code of the receiver (firmware/detector/main/uplink) is compiled and checked:
   JSON bodies, status classification, retry delays, heartbeat response, queue policy.
 - tools/mock_backend.py is checked against the same contract, including bodies produced
   by the C code.
@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import mock_backend  # noqa: E402
 
-SOURCES = ("firmware/main/uplink/uplink_messages.c", "firmware/main/uplink/uplink_queue.c",
-           "firmware/main/config_rules.c")
+SOURCES = ("firmware/detector/main/uplink/uplink_messages.c", "firmware/detector/main/uplink/uplink_queue.c",
+           "firmware/detector/main/config_rules.c")
 EXPORTS = ("uplink_format_event_id", "uplink_format_event", "uplink_format_heartbeat", "uplink_classify",
            "uplink_retry_delay_ms", "uplink_parse_heartbeat_interval", "uplink_queue_init", "uplink_queue_push",
            "uplink_queue_front", "uplink_queue_pop", "uplink_entry_age_ms", "config_valid_ssid",
@@ -66,7 +66,7 @@ def lib():
     if not c_build.available():
         pytest.skip(c_build.SKIP_REASON)
     library = ctypes.CDLL(str(c_build.build_library("uplink", SOURCES, EXPORTS,
-                                                    ("firmware/main/uplink", "firmware/main"))))
+                                                    ("firmware/detector/main/uplink", "firmware/detector/main"))))
     library.uplink_format_event.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(EventFields)]
     library.uplink_format_heartbeat.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(HeartbeatFields)]
     library.uplink_format_event_id.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_uint32,

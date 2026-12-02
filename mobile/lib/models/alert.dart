@@ -6,6 +6,7 @@ class Alert {
     required this.occurredAt,
     this.acknowledged = false,
     this.isDemo = false,
+    this.severity,
   });
 
   final String eventId;
@@ -14,14 +15,16 @@ class Alert {
   final DateTime occurredAt;
   final bool acknowledged;
   final bool isDemo;
+  final String? severity;
 
-  Alert copyWith({bool? acknowledged}) => Alert(
+  Alert copyWith({bool? acknowledged, String? severity}) => Alert(
     eventId: eventId,
     roomId: roomId,
     roomName: roomName,
     occurredAt: occurredAt,
     acknowledged: acknowledged ?? this.acknowledged,
     isDemo: isDemo,
+    severity: severity ?? this.severity,
   );
 
   Map<String, dynamic> toJson() => {
@@ -31,6 +34,7 @@ class Alert {
     'occurred_at': occurredAt.toUtc().toIso8601String(),
     'acknowledged': acknowledged,
     'is_demo': isDemo,
+    if (severity != null) 'severity': severity,
   };
 
   static Alert? fromJson(Map<String, dynamic> json) {
@@ -38,6 +42,7 @@ class Alert {
     final roomId = json['room_id'];
     final roomName = json['room_name'];
     final occurredAt = json['occurred_at'];
+    final severity = json['severity'];
     if (eventId is! String ||
         eventId.isEmpty ||
         roomId is! String ||
@@ -56,6 +61,7 @@ class Alert {
       occurredAt: parsedDate.toUtc(),
       acknowledged: json['acknowledged'] == true,
       isDemo: json['is_demo'] == true,
+      severity: severity is String ? severity : null,
     );
   }
 

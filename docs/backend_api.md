@@ -204,11 +204,24 @@ For the `assessed` stage, the backend sends a second data message:
 }
 ```
 
-- The current app ignores `severity` and the `severity_update` type, and it ignores
-  incoming alerts whose `event_id` it already has. The app needs a change to show
-  severity.
-- A `no_recovery` update deserves a high-priority notification of its own ("sem
+- The app stores a `severity_update` against the existing event and displays it in
+  the alert list and details, rather than adding a duplicate event.
+- A `no_recovery` update also produces a high-priority notification ("sem
   recuperação").
+
+When a detector goes offline, the backend sends:
+
+```json
+{
+  "type": "device_offline",
+  "device_id": "wisentry-a0b1c2d3e4f5",
+  "room_id": "sala-01",
+  "room_name": "Sala de estar"
+}
+```
+
+The app displays an offline notification. Device association and status are
+available in the authenticated device list.
 
 ## What the real backend must implement
 
@@ -241,10 +254,13 @@ For the `assessed` stage, the backend sends a second data message:
    once. This covers a known gap of the app: it cannot yet tell whether the detector is
    running.
 7. **Rate limiting.**
-   - Cap pushes per device, for example 30 per hour.
-   - Above the cap, store the events and still answer 2xx, but suppress the pushes.
-   - This matters: the current model reaches about 150 false alarms per hour in
-     cross-validation.
+   - Cap `possible_fall` pushes per device at 60 per hour. Severity updates and
+     `device_offline` do not count; heartbeats never produce a push.
+   - A `no_recovery` fall is always pushed, even above the cap.
+   - Above the cap, store the events and still answer 2xx, but suppress the other
+     pushes.
+   - The cap guards against a misbehaving detector, such as a model that is still
+     being calibrated. Real falls are not expected to come close to it.
 8. **Event log for research.** Keep every payload (`probability`, `model_id`,
    `model_hash`, severity). Ideally, also let the caregiver confirm or reject an alert in
    the app. Those answers become field labels for retraining.

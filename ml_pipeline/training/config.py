@@ -185,6 +185,12 @@ class WindowConfig:
     # A window is a fall window when the event lies in [start + after_start, end - before_end].
     positive_after_start_s: float = 0.5
     positive_before_end_s: float = 1.0
+    # A window that ends less than this before a fall is ignored, not negative: the event is
+    # the impact peak, and the descent before it may already be inside the window.
+    ignore_before_fall_s: float = 1.5
+    # Likewise for a window that starts less than this after a fall: it still holds the end of
+    # the fall, and an alarm at its end detects the fall (PostprocessConfig.match_after_s).
+    ignore_after_fall_s: float = 1.0
 
     def samples(self, fs: float, stride: int) -> tuple[int, int]:
         """Window and hop lengths in samples, rounded to multiples of the model stride.
@@ -233,6 +239,31 @@ class TrainConfig:
     hard_negative_weight: float = 3.0     # Sampling weight of windows around non-fall events.
     label_smoothing: float = 0.05
 
+    # Hard-negative mining (networks only). Every `mining_every` epochs the model scores the
+    # training negatives; the hardest ones (the top `mining_fraction`, with p(fall) at least
+    # `mining_min_prob`) are drawn `mining_weight` times more often until the next pass.
+    mining_every: int = 2                 # Epochs between passes; 0 disables mining.
+    mining_fraction: float = 0.02
+    mining_min_prob: float = 0.5
+    mining_weight: float = 5.0
+    # Captures that contain a fall are left out of mining: their hardest negatives were the
+    # windows just after the ignored zone, which still hold the end of the fall (2026-11-29).
+    # Mining then targets continuous states and non-fall events, the main false-alarm sources.
+    mining_fall_captures: bool = False
+
+    # Weight averaging (networks only): validation, mining and the saved model use an
+    # exponential moving average of the weights over about `ema_epochs` epochs, which
+    # smooths out the step-to-step noise of a single run. 0 disables it.
+    ema_epochs: float = 2.0
+
+    # Distillation (networks only, `train --distill`). In each fold the seed models become
+    # teachers, and one student per seed learns from their mean probability, computed on the
+    # same augmented batch the student sees. The student's target is
+    # (1 - distill_weight) * label + distill_weight * teachers. The final model is a student of
+    # teachers trained on every selected capture: one network on the receiver, closer to the ensemble.
+    distill: bool = False
+    distill_weight: float = 0.7
+
     validation_fraction: float = 0.2      # Share of training captures held out for validation.
     seeds: tuple[int, ...] = (0,)
     augment: bool = True
@@ -255,9 +286,12 @@ class PostprocessConfig:
     votes_window: int = 3
     refractory_s: float = 10.0
     target_recall: float = 0.95           # Threshold chosen to reach this event recall.
+    fixed_threshold: float | None = None  # Use this threshold instead of target_recall.
 
     # An alarm matches a fall in [event - match_before, event + window + match_after].
-    match_before_s: float = 0.5
+    # The event is the impact peak; an alarm during the descent before it is a detection
+    # (same span as WindowConfig.ignore_before_fall_s).
+    match_before_s: float = 1.5
     match_after_s: float = 1.0
 
     # Severity: is the person still after the alarm?

@@ -6,9 +6,36 @@ The static pool defaults to 16 slots. Each slot holds 1008 CSI bytes and metadat
 
 The CSI timestamp source is selected by the device after 63 accepted-packet intervals. STAT reports mean absolute interval error for both clocks and which one was selected. The RX clock is extended to 64 bits starting from the `esp_timer` value at the first accepted packet, so switching to it does not move the timestamps. Firmware before this change started it at the raw 32-bit RX value, which made every capture jump at frame 63: by about −72 ms, or by about −2^32 µs (−71.6 min) once the receiver had been up for more than 71.6 min. Check that the fixed ping generator yields one accepted CSI packet per configured interval before treating the jitter comparison as representative.
 
+## Ping generator under Wi-Fi contention (pending)
+
+Until 2026-11-26 the receiver pinged with ESP-IDF's `esp_ping`. It sends one request, waits up to `PING_TIMEOUT_MS` (30 ms) for the reply, and only then sends the next one. Under contention on the channel, one late reply therefore stopped the whole stream.
+
+Capture `dataset/raw/x/test339` reproduced the 2026-11-25 academy_3 gaps: a laptop on another network ran speedtests on channel 36 next to the boards.
+
+| Period | Requests/s (`ping_ok` + `ping_timeout`) | CSI frames/s |
+|---|---:|---:|
+| Clean | 102 | 102 |
+| Speedtest 1 | 93 (min 45) | 90 |
+| Speedtest 2 | 89 (min 36) | 86 |
+| Speedtest 3 | 60 (min 36) | 56 |
+
+In the worst episode the air lost about 4 frames/s. The other ~40/s were never requested.
+
+`traffic_generator.c` now sends every `PING_INTERVAL_MS` regardless of replies, and counts the replies in the lwIP thread as they arrive. With a clean channel this gives the same stream as before: one request per interval, with the reply 1–2 ms later. Under contention the expected result is:
+
+- requests stay at about 100/s;
+- the gaps shrink to the time the channel is really blocked;
+- replies can arrive in clusters after a block.
+
+Pending A/B measurement, on the same setup as test339 with the laptop on channel 36:
+
+- Run 3 speedtests with the old firmware (commit `e034e20`) and 3 with the new one.
+- Press F9 at the start and at the end of each speedtest.
+- Compare CSI frames per second, gaps above 50 ms, and requests per second from STAT.
+
 ## On-device fall detector
 
-The receiver runs the detector in `firmware/main/inference/` on every CSI frame. It logs
+The receiver runs the detector in `firmware/components/fall_inference/` on every CSI frame. It logs
 two lines every `CONFIG_WISENTRY_INFERENCE_STATS_PERIOD_S` (10 s), plus one line per
 alarm and per severity verdict. These are USB LOG frames, so they only reach the host
 during a collector session, and the collector writes them to the capture's `.log` file:

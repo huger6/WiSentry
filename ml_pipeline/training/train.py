@@ -3,16 +3,23 @@
 For every fold:
     inner validation split (grouped by capture)
       -> fit the model
-      -> choose the alarm threshold on the validation captures (target event recall)
+      -> choose the alarm threshold on the validation captures (target event recall),
+         unless --threshold fixes it
       -> streaming replay of the held-out captures
       -> event-level metrics
 
-A final model is then trained on all selected captures and saved with its model card
-under ``models/runs/<run_id>/``; the report goes to ``docs/generated/training/``.
+With several seeds, each fold's test captures are also scored with the mean probability
+of its seed models (seed ensemble). With ``--distill``, each fold also trains one student
+per seed on that mean probability, and the students are evaluated like the seed models.
+
+A final model is then trained on all selected captures (with ``--distill``: its teachers,
+then the student) and saved with its model card under ``models/runs/<run_id>/``; the report
+goes to ``docs/generated/training/``.
 """
 from __future__ import annotations
 
 import argparse
+import copy
 import math
 import time
 from dataclasses import asdict, dataclass, replace
@@ -24,7 +31,9 @@ import numpy as np
 from .config import (REPORT_DIR, RUNS_DIR, DatasetConfig, ModelConfig, PostprocessConfig, TrainConfig,
                      WindowConfig, config_hash)
 from .dataset import Dataset, WindowIndex, build_dataset, build_windows
-from .evaluate import average_precision, choose_threshold, evaluate, pool, write_report
+from .evaluate import (average_precision, capture_seconds, choose_threshold, evaluate, operating_points,
+                       operating_points_by_room, pool, pool_by_room, pool_operating_points, seed_spread,
+                       write_report)
 from .features import BaselineModel, fit_gate, window_peak_energy
 from .labels import read_label_catalog
 from .registry import git_commit, library_versions, load_run, save_run
@@ -91,8 +100,9 @@ class _BatchSampler:
     """Builds balanced batches: n_pos falls + n_neg non-falls (hard negatives weighted)."""
 
     positives: np.ndarray
-    negatives: np.ndarray
-    negative_weights: np.ndarray
+    negatives: np.ndarray               # Window rows, sorted.
+    base_weights: np.ndarray            # Confounder weighting, before any mining boost.
+    negative_weights: np.ndarray        # Normalized sampling probabilities of `negatives`.
     n_pos: int
     n_neg: int
     rng: np.random.Generator
@@ -103,6 +113,11 @@ class _BatchSampler:
             self.rng.choice(self.positives, self.n_pos),
             self.rng.choice(self.negatives, self.n_neg, p=self.negative_weights),
         ])
+
+    def boost(self, boosted: np.ndarray, weight: float) -> None:
+        """Draw the negatives flagged in ``boosted`` ``weight`` times more often (replaces any earlier boost)."""
+        weights = self.base_weights * np.where(boosted, weight, 1.0)
+        self.negative_weights = weights / weights.sum()
 
 
 def _make_sampler(windows: WindowIndex, train_mask: np.ndarray, cfg: TrainConfig,
@@ -117,15 +132,134 @@ def _make_sampler(windows: WindowIndex, train_mask: np.ndarray, cfg: TrainConfig
 
     # Windows around confounder events (sit_abrupt, ...) are drawn more often.
     weights = np.where(windows.hard[negatives], cfg.hard_negative_weight, 1.0)
-    weights /= weights.sum()
 
-    return _BatchSampler(positives, negatives, weights, n_pos, n_neg, rng)
+    return _BatchSampler(positives, negatives, weights, weights / weights.sum(), n_pos, n_neg, rng)
+
+
+HARD_NEGATIVE_MOMENTS_KEPT = 100        # Strongest mined moments kept per trained model (JSON report).
+
+
+def fall_capture_windows(dataset: Dataset, windows: WindowIndex) -> np.ndarray:
+    """Per window: whether its capture contains a fall event."""
+    has_fall = np.asarray([any(event.is_fall for event in capture.events) for capture in dataset.captures],
+                          dtype=bool)
+    return has_fall[windows.capture]
+
+
+def mine_hard_negatives(model, data, windows: WindowIndex, sampler: _BatchSampler, cfg: TrainConfig,
+                        candidates: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Score the training negatives and boost the hardest ones in ``sampler``.
+
+    ``candidates`` (one flag per entry of ``sampler.negatives``) limits which negatives can be
+    mined; all of them by default. Returns the mined window rows and their probabilities.
+    """
+    from .models import predict_network
+
+    eligible = np.arange(sampler.negatives.size) if candidates is None else np.flatnonzero(candidates)
+    boosted = np.zeros(sampler.negatives.size, dtype=bool)
+    if not eligible.size:
+        sampler.boost(boosted, cfg.mining_weight)
+        return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.float32)
+
+    # predict_network returns the selected rows in index order, the order of sampler.negatives[eligible].
+    mask = np.zeros(len(windows), dtype=bool)
+    mask[sampler.negatives[eligible]] = True
+    probs = predict_network(model, data, windows, mask)
+
+    count = min(probs.size, max(1, int(round(cfg.mining_fraction * probs.size))))
+    top = np.argpartition(-probs, count - 1)[:count]
+    top = top[probs[top] >= cfg.mining_min_prob]
+
+    boosted[eligible[top]] = True
+    sampler.boost(boosted, cfg.mining_weight)
+
+    return sampler.negatives[eligible[top]], probs[top]
+
+
+class _WeightAverage:
+    """Exponential moving average of a network's weights over about ``horizon`` optimizer steps.
+
+    Until ``horizon`` steps have passed it is the plain mean of every step so far, so the random
+    initial weights do not linger. Float tensors (weights and BatchNorm statistics) are averaged;
+    integer buffers are copied.
+    """
+
+    def __init__(self, model, horizon: float):
+        import torch
+
+        self.model = copy.deepcopy(model)
+        for parameter in self.model.parameters():
+            parameter.requires_grad_(False)
+        # A deep copy leaves the cuDNN GRU weights in separate blocks, which cuDNN would then
+        # compact on every call (with a warning). Put them back in one block, once.
+        for module in self.model.modules():
+            if isinstance(module, torch.nn.RNNBase):
+                module.flatten_parameters()
+        self.decay = 1.0 - 1.0 / max(horizon, 1.0)
+        self.updates = 0
+        # The parameter and buffer objects themselves (keep_vars), not detached views: the in-place
+        # updates then follow them even if PyTorch moves their storage (flatten_parameters does).
+        self._pairs = list(zip(self.model.state_dict(keep_vars=True).values(),
+                               model.state_dict(keep_vars=True).values()))
+
+    def update(self) -> None:
+        import torch
+
+        weight = 1.0 - min(self.decay, self.updates / (self.updates + 1))
+        with torch.no_grad():
+            for average, current in self._pairs:
+                if average.is_floating_point():
+                    average.lerp_(current, weight)
+                else:
+                    average.copy_(current)
+        self.updates += 1
+
+
+def mined_moments(dataset: Dataset, windows: WindowIndex, rows: np.ndarray, probs: np.ndarray,
+                  merge_s: float = 1.0, limit: int = HARD_NEGATIVE_MOMENTS_KEPT) -> list[dict]:
+    """Mined windows grouped into moments per capture, for the report.
+
+    Mined windows whose ends are less than ``merge_s`` apart form one moment, placed at the
+    end of its highest-scoring window. Only the ``limit`` strongest moments are kept. Times
+    are seconds since the capture start, on the axis of the figures and of the false-alarm table.
+    """
+    moments = []                        # (probability, capture, window end in µs)
+
+    for c in np.unique(windows.capture[rows]):
+        mine = windows.capture[rows] == c
+        order = np.argsort(windows.end_time_us[rows[mine]])
+        ends, scores = windows.end_time_us[rows[mine]][order], probs[mine][order]
+
+        first = 0
+        for i in range(1, ends.size + 1):
+            if i == ends.size or ends[i] - ends[i - 1] >= merge_s * 1e6:
+                best = first + int(np.argmax(scores[first:i]))
+                moments.append((float(scores[best]), int(c), float(ends[best])))
+                first = i
+
+    by_capture: dict[int, list[tuple[float, float]]] = {}
+    for score, c, end in sorted(moments, reverse=True)[:limit]:
+        by_capture.setdefault(c, []).append((capture_seconds(dataset, dataset.captures[c], end), score))
+
+    entries = []
+    for c, items in by_capture.items():
+        capture = dataset.captures[c]
+        items.sort()
+        entries.append({"capture": capture.stem, "label": capture.label, "room": capture.room,
+                        "times_s": [round(t, 2) for t, _ in items],
+                        "probabilities": [round(p, 3) for _, p in items]})
+
+    return entries
 
 
 def _train_epoch(model, data, windows: WindowIndex, sampler: _BatchSampler, targets, optimizer, scheduler,
                  scaler, steps: int, cfg: TrainConfig, generator, energy_channel: bool, use_amp: bool,
-                 device) -> float:
-    """One epoch of ``steps`` batches. Returns the mean training loss."""
+                 device, average: _WeightAverage | None = None, teachers: list | None = None) -> float:
+    """One epoch of ``steps`` batches, updating ``average`` after each. Returns the mean training loss.
+
+    With ``teachers``, each batch's target blends the label with the teachers' mean probability
+    on the same augmented windows (``cfg.distill_weight``).
+    """
     import torch
     import torch.nn.functional as F
 
@@ -142,15 +276,24 @@ def _train_epoch(model, data, windows: WindowIndex, sampler: _BatchSampler, targ
         if cfg.augment:
             x = augment_batch(x, cfg.augment_config, generator, energy_channel)
 
+        target = targets[torch.from_numpy(rows).to(device)]
+        if teachers:
+            # The teachers see exactly the student's input, so their target fits the augmentation.
+            with torch.no_grad(), torch.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
+                soft = torch.stack([torch.sigmoid(teacher(x).float()) for teacher in teachers]).mean(dim=0)
+            target = (1 - cfg.distill_weight) * target + cfg.distill_weight * soft
+
         with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
             logits = model(x)
-        loss = F.binary_cross_entropy_with_logits(logits.float(), targets[torch.from_numpy(rows).to(device)])
+        loss = F.binary_cross_entropy_with_logits(logits.float(), target)
 
         optimizer.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
         scaler.step(optimizer)
         scaler.update()
         scheduler.step()
+        if average is not None:
+            average.update()
 
         loss_sum += loss.detach()       # Stays on the device: one host sync per epoch, not per step.
 
@@ -176,11 +319,17 @@ def _validation_score(model, data, windows: WindowIndex, val_mask: np.ndarray,
 
 def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.ndarray, val_caps: np.ndarray,
                 model_cfg: ModelConfig, cfg: TrainConfig, seed: int, device, init_state: dict | None = None,
-                freeze_front: bool = False, log: Callable[[str], None] = print):
-    """Train a FallDetector with balanced batches, on-device augmentation and early stopping."""
+                freeze_front: bool = False, log: Callable[[str], None] = print, teachers: list | None = None):
+    """Train a FallDetector with balanced batches, on-device augmentation and early stopping.
+
+    With ``teachers`` (trained FallDetectors), the model is a distillation student: see ``_train_epoch``.
+    """
     import torch
 
     from .models import FallDetector
+
+    for teacher in teachers or []:
+        teacher.eval()                                  # Fixed BatchNorm statistics, no dropout.
 
     # --- Reproducibility ---------------------------------------------------------------
     torch.manual_seed(seed)
@@ -218,47 +367,67 @@ def fit_network(dataset: Dataset, windows: WindowIndex, data, train_caps: np.nda
     scaler = torch.amp.GradScaler(device.type, enabled=use_amp)
     energy_channel = dataset.config.normalization == "trailing_rms"
 
+    # The weight average (when on) is the model that is validated, mined with and kept.
+    average = _WeightAverage(model, cfg.ema_epochs * steps) if cfg.ema_epochs > 0 else None
+    evaluated = average.model if average is not None else model
+
+    # Mining candidates: by default only negatives from captures without a fall.
+    candidates = None if cfg.mining_fall_captures else ~fall_capture_windows(dataset, windows)[sampler.negatives]
+
     # --- Training loop with early stopping ---------------------------------------------
     best_score, best_state, best_epoch, stale = -np.inf, None, 0, 0
     history, seen, train_seconds = [], 0, 0.0
+    mined_rows, mined_probs, passes = np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.float32), 0
 
     for epoch in range(cfg.max_epochs):
         started = time.perf_counter()
         train_loss = _train_epoch(model, data, windows, sampler, targets, optimizer, scheduler, scaler,
-                                  steps, cfg, generator, energy_channel, use_amp, device)
+                                  steps, cfg, generator, energy_channel, use_amp, device, average, teachers)
         train_seconds += time.perf_counter() - started
         seen += steps * cfg.batch_size
 
-        score, val_ap = _validation_score(model, data, windows, val_mask, train_loss)
+        score, val_ap = _validation_score(evaluated, data, windows, val_mask, train_loss)
         history.append({"epoch": epoch + 1, "train_loss": round(train_loss, 5), "val_ap": val_ap})
 
         if score > best_score + 1e-6:
             # New best: remember these weights.
             best_score, best_epoch, stale = score, epoch + 1, 0
-            best_state = {key: value.detach().clone() for key, value in model.state_dict().items()}
+            best_state = {key: value.detach().clone() for key, value in evaluated.state_dict().items()}
         else:
             stale += 1
             if stale >= cfg.patience:
                 break
 
+        # Hard-negative mining: the next epochs draw more often the negatives this model finds hardest.
+        if cfg.mining_every and (epoch + 1) % cfg.mining_every == 0 and epoch + 1 < cfg.max_epochs:
+            mined_rows, mined_probs = mine_hard_negatives(evaluated, data, windows, sampler, cfg, candidates)
+            history[-1]["mined"] = int(mined_rows.size)
+            passes += 1
+
     # --- Restore the best epoch --------------------------------------------------------
     if best_state is None:  # Every score was NaN (diverged); keep the last weights and say so.
         log("    warning: no finite validation score; keeping the final epoch's weights")
-    else:
-        model.load_state_dict(best_state)
+        best_state = evaluated.state_dict()
+    model.load_state_dict(best_state)
     model.eval()
 
     throughput = seen / max(train_seconds, 1e-9)
-    log(f"    trained {len(history)} epochs (best {best_epoch}, score {best_score:.4f}), "
-        f"{throughput:.0f} windows/s")
+    mining = f"; last mining pass boosted {mined_rows.size} negatives" if passes else ""
+    student = f" from {len(teachers)} teachers" if teachers else ""
+    log(f"    trained{student} {len(history)} epochs (best {best_epoch}, score {best_score:.4f}), "
+        f"{throughput:.0f} windows/s{mining}")
 
     info = {
+        "teachers": len(teachers or []),
         "epochs": len(history),
         "best_epoch": best_epoch,
         "best_score": best_score,
         "steps_per_epoch": steps,
         "train_windows_per_s": throughput,
         "history": history,
+        "mining_passes": passes,
+        # The negatives boosted by the last mining pass, as capture moments.
+        "hard_negatives": mined_moments(dataset, windows, mined_rows, mined_probs),
     }
 
     return model, info
@@ -292,14 +461,15 @@ class Runner:
             self.data = DeviceData(dataset, self.device)
             log(f"Training device: {self.device}; dataset tensor {tuple(self.data.tensor.shape)} float16")
 
-    def fit(self, train_caps: np.ndarray, val_caps: np.ndarray, seed: int):
+    def fit(self, train_caps: np.ndarray, val_caps: np.ndarray, seed: int, teachers: list | None = None):
         if self.kind == "baseline":
             mask = capture_mask(self.windows, train_caps)
             model = BaselineModel.fit(self.dataset, self.windows, mask, seed, self.train_cfg.hard_negative_weight)
             return model, {}
 
         return fit_network(self.dataset, self.windows, self.data, train_caps, val_caps, self.model_cfg,
-                           self.train_cfg, seed, self.device, self.init_state, self.freeze_front, self.log)
+                           self.train_cfg, seed, self.device, self.init_state, self.freeze_front, self.log,
+                           teachers)
 
     def predict(self, model, mask: np.ndarray) -> np.ndarray:
         if not mask.any():
@@ -330,7 +500,9 @@ def _resolve_configs(args: argparse.Namespace, init):
         model_cfg = ModelConfig(arch=args.model if args.model != "baseline" else "cnn_gru")
 
     train_cfg = TrainConfig(max_epochs=args.epochs, patience=args.patience, seeds=tuple(args.seeds),
-                            augment=not args.no_augment, amp=args.amp, device=args.device)
+                            augment=not args.no_augment, amp=args.amp, device=args.device,
+                            mining_every=args.mining_every, ema_epochs=args.ema_epochs,
+                            distill=args.distill, distill_weight=args.distill_weight)
     if args.time_stretch:
         augment_cfg = replace(train_cfg.augment_config, time_stretch=args.time_stretch)
         train_cfg = replace(train_cfg, augment_config=augment_cfg)
@@ -338,14 +510,21 @@ def _resolve_configs(args: argparse.Namespace, init):
     return dataset_cfg, window_cfg, model_cfg, train_cfg
 
 
-def _select_captures(dataset: Dataset, rooms: list[str] | None) -> np.ndarray:
-    """All captures, or only those recorded in ``rooms`` (session metadata)."""
-    if not rooms:
-        return np.arange(len(dataset.captures))
+def _select_captures(dataset: Dataset, rooms: list[str] | None,
+                     exclude_labels: list[str] | None = None) -> np.ndarray:
+    """The captures recorded in ``rooms`` (all rooms if None), minus those labeled ``exclude_labels``.
 
-    selected = np.asarray([i for i, c in enumerate(dataset.captures) if c.room in set(rooms)])
+    Excluded captures are left out of training and of evaluation.
+    """
+    unknown = sorted(set(exclude_labels or []) - {c.label for c in dataset.captures})
+    if unknown:
+        raise ValueError(f"no captures labeled {unknown}")
+
+    selected = np.asarray([i for i, c in enumerate(dataset.captures)
+                           if (not rooms or c.room in set(rooms)) and c.label not in set(exclude_labels or [])],
+                          dtype=np.int64)
     if not selected.size:
-        raise ValueError(f"no captures recorded in rooms {rooms}")
+        raise ValueError(f"no captures left in rooms {rooms or 'all'} after excluding {exclude_labels or []}")
 
     return selected
 
@@ -376,8 +555,13 @@ def _apply_gate(probs: np.ndarray, peak: np.ndarray, gate: float | None, enabled
 
 
 def _run_fold(fold, seed: int, args, dataset: Dataset, windows: WindowIndex, runner: Runner, peak: np.ndarray,
-              train_cfg: TrainConfig, post_cfg: PostprocessConfig, window_s: float, log) -> dict:
-    """Train on one fold, choose the threshold on validation, evaluate on the test captures."""
+              train_cfg: TrainConfig, post_cfg: PostprocessConfig, window_s: float, log,
+              teachers: list | None = None) -> tuple[dict, np.ndarray, object]:
+    """Train on one fold, choose the threshold on validation, evaluate on the test captures.
+
+    With ``teachers`` the model is a distillation student. Returns the fold record, the test
+    window probabilities (for the seed ensemble) and the trained model (a teacher for students).
+    """
     # 1. Inner validation split (the sanity split validates on its own training data).
     if args.split == "self":
         inner, val = fold.train, fold.train
@@ -385,7 +569,7 @@ def _run_fold(fold, seed: int, args, dataset: Dataset, windows: WindowIndex, run
         inner, val = validation_split(dataset, fold.train, train_cfg.validation_fraction, seed)
 
     # 2. Train (raises ValueError when the fold has no falls to learn from).
-    model, info = runner.fit(inner, val, seed)
+    model, info = runner.fit(inner, val, seed, teachers)
 
     inner_mask = capture_mask(windows, inner)
     val_mask = capture_mask(windows, val)
@@ -401,32 +585,105 @@ def _run_fold(fold, seed: int, args, dataset: Dataset, windows: WindowIndex, run
     # 5. Threshold on validation, metrics on test.
     threshold = choose_threshold(dataset, windows.subset(val_mask), val_probs, post_cfg, window_s)
     result = evaluate(dataset, windows.subset(test_mask), test_probs, threshold, post_cfg, window_s, gate)
+    curve = operating_points(dataset, windows.subset(test_mask), test_probs, post_cfg, window_s)
+    room_curves = operating_points_by_room(dataset, windows.subset(test_mask), test_probs, post_cfg, window_s)
 
     log(f"    recall {result['fall_recall']} ({result['fall_detected']}/{result['fall_events']}), "
         f"FA/h {result['false_alarms_per_hour']}, window AP {result['window_ap']}")
 
-    return {
+    record = {
         "fold": fold.name,
         "seed": seed,
         "test_captures": [dataset.captures[c].stem for c in fold.test],
         "gate_threshold": gate,
         "gate_open_fraction": gate_open,
         "result": result,
+        "operating_points": curve,
+        "operating_points_by_room": room_curves,
         "training": info,
     }
+    if teachers:
+        record["distilled"] = True
+
+    return record, test_probs, model
+
+
+STUDENT_SEED_OFFSET = 1000      # Students train with their seed + this, so they differ from their teachers.
+
+
+def _pool_records(records: list[dict], dataset: Dataset) -> tuple[dict, list[dict], dict]:
+    """Pooled results, operating points and per-room operating points of fold records."""
+    pooled = pool([record["result"] for record in records])
+    tested = {stem for record in records for stem in record["test_captures"]}
+    pooled["state_hours_distinct"] = sum(c.duration_s for c in dataset.captures
+                                         if c.kind == "state" and c.stem in tested) / 3600
+    pooled["seed_spread"] = seed_spread(records)
+    curve = pool_operating_points([record["operating_points"] for record in records])
+    by_room = pool_by_room([record["operating_points_by_room"] for record in records])
+
+    return pooled, curve, by_room
+
+
+def _seed_ensemble(fold_probs: dict, dataset: Dataset, windows: WindowIndex, post_cfg: PostprocessConfig,
+                   window_s: float) -> dict | None:
+    """Score each fold's test captures with the mean probability of its seed models.
+
+    ``fold_probs`` maps a fold name to (fold, [test probabilities per seed]). Folds with a
+    single trained seed are left out. Returns None when no fold has two seeds.
+    """
+    folds, curves, room_curves = [], [], []
+
+    for name, (fold, probs) in fold_probs.items():
+        if len(probs) < 2:
+            continue
+
+        # Every seed scores the same test windows in the same order, so the mean is per window.
+        test = windows.subset(capture_mask(windows, fold.test))
+        mean = np.mean(probs, axis=0)
+        labeled = test.label != -1
+
+        curves.append(operating_points(dataset, test, mean, post_cfg, window_s))
+        room_curves.append(operating_points_by_room(dataset, test, mean, post_cfg, window_s))
+        folds.append({"fold": name, "seeds": len(probs),
+                      "window_ap": average_precision(test.label[labeled] == 1, mean[labeled])})
+
+    if not curves:
+        return None
+
+    return {"folds": folds, "operating_points": pool_operating_points(curves),
+            "operating_points_by_room": pool_by_room(room_curves)}
 
 
 def _train_final(args, dataset: Dataset, windows: WindowIndex, runner: Runner, peak: np.ndarray,
-                 pool_caps: np.ndarray, train_cfg: TrainConfig, post_cfg: PostprocessConfig, window_s: float):
-    """Final model on all selected captures. Returns (model, info, threshold, stillness)."""
-    seed = train_cfg.seeds[0]
+                 pool_caps: np.ndarray, train_cfg: TrainConfig, post_cfg: PostprocessConfig, window_s: float,
+                 log: Callable[[str], None] = print):
+    """Final model on all selected captures. Returns (model, info, threshold, stillness).
 
-    if args.split == "self":
-        inner, val = pool_caps, pool_caps
+    With distillation, one teacher per seed is trained on the same captures first, and the
+    final model is their student.
+    """
+    def split(seed: int):
+        if args.split == "self":
+            return pool_caps, pool_caps
+        return validation_split(dataset, pool_caps, train_cfg.validation_fraction, seed)
+
+    teachers, teacher_info = [], []
+    if train_cfg.distill:
+        for teacher_seed in train_cfg.seeds:
+            log(f"  teacher, seed {teacher_seed}")
+            teacher, info = runner.fit(*split(teacher_seed), teacher_seed)
+            teachers.append(teacher)
+            teacher_info.append({"seed": teacher_seed, "epochs": info["epochs"], "best_epoch": info["best_epoch"],
+                                 "best_score": info["best_score"]})
+        seed = train_cfg.seeds[0] + STUDENT_SEED_OFFSET
+        log(f"  student, seed {seed}")
     else:
-        inner, val = validation_split(dataset, pool_caps, train_cfg.validation_fraction, seed)
+        seed = train_cfg.seeds[0]
 
-    model, info = runner.fit(inner, val, seed)
+    inner, val = split(seed)
+    model, info = runner.fit(inner, val, seed, teachers or None)
+    if teachers:
+        info["teacher_models"] = teacher_info
 
     inner_mask = capture_mask(windows, inner)
     val_mask = capture_mask(windows, val)
@@ -477,11 +734,11 @@ def _build_card(run_id: str, created: datetime, args, init, dataset: Dataset, ca
         "fall_labels": list(catalog.fall_labels),
         "normalization": None,
 
-        # Training data (rooms/people drive room-aware model selection).
-        "training_captures": [{"stem": c.stem, "label": c.label, "sha1": c.sha1,
-                               "room": c.room, "person": c.person} for c in captures_used],
+        # Training data (rooms drive room-aware model selection).
+        "training_captures": [{"stem": c.stem, "label": c.label, "sha1": c.sha1, "room": c.room}
+                              for c in captures_used],
         "rooms": sorted({c.room for c in captures_used if c.room}),
-        "people": sorted({c.person for c in captures_used if c.person}),
+        "excluded_labels": sorted(args.exclude_labels or []),
         "init_from": str(init.path) if init is not None else None,
         "freeze_front": args.freeze_front,
 
@@ -515,7 +772,7 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
         raise ValueError("--init-from requires a network run")
 
     dataset_cfg, window_cfg, model_cfg, train_cfg = _resolve_configs(args, init)
-    post_cfg = PostprocessConfig()
+    post_cfg = replace(PostprocessConfig(), target_recall=args.target_recall, fixed_threshold=args.threshold)
 
     # --- Data --------------------------------------------------------------------------
     dataset = build_dataset(dataset_cfg, log=log)
@@ -524,7 +781,7 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
 
     windows = build_windows(dataset, window_cfg, model_cfg)
     window_s = windows.core / dataset_cfg.target_fs
-    pool_caps = _select_captures(dataset, args.rooms)
+    pool_caps = _select_captures(dataset, args.rooms, args.exclude_labels)
     folds = make_folds(dataset, args.split, args.folds, train_cfg.seeds[0], pool_caps)
     log(f"{len(windows)} windows ({int(np.sum(windows.label == 1))} fall); {len(folds)} fold(s); model {args.model}")
 
@@ -537,30 +794,63 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
     warnings = list(dataset.warnings) + _short_capture_warnings(dataset, windows, pool_caps)
 
     # --- Cross-validation --------------------------------------------------------------
-    records = []
+    records, student_records = [], []
+    fold_probs: dict[str, tuple] = {}      # Fold name -> (fold, test probabilities per seed).
     for fold in folds:
+        teachers = []
         for seed in train_cfg.seeds:
             log(f"  {fold.name}, seed {seed}: {fold.train.size} train / {fold.test.size} test captures")
             try:
-                records.append(_run_fold(fold, seed, args, dataset, windows, runner, peak,
-                                         train_cfg, post_cfg, window_s, log))
+                record, test_probs, model = _run_fold(fold, seed, args, dataset, windows, runner, peak,
+                                                      train_cfg, post_cfg, window_s, log)
+                records.append(record)
+                fold_probs.setdefault(fold.name, (fold, []))[1].append(test_probs)
+                if train_cfg.distill:
+                    teachers.append(model)
             except ValueError as exc:
                 warnings.append(f"{fold.name} seed {seed}: skipped ({exc})")
                 log(f"    skipped: {exc}")
 
+        # Distillation: one student per seed learns from this fold's seed models.
+        for seed in train_cfg.seeds if teachers else ():
+            student_seed = seed + STUDENT_SEED_OFFSET
+            log(f"  {fold.name}, student {student_seed} of {len(teachers)} teachers")
+            try:
+                record, _, _ = _run_fold(fold, student_seed, args, dataset, windows, runner, peak,
+                                         train_cfg, post_cfg, window_s, log, teachers)
+                student_records.append(record)
+            except ValueError as exc:
+                warnings.append(f"{fold.name} student {student_seed}: skipped ({exc})")
+                log(f"    skipped: {exc}")
+
     if not records:
         raise RuntimeError("no fold could be trained; see warnings: " + "; ".join(warnings))
-    pooled = pool([record["result"] for record in records])
+    pooled, curve, by_room = _pool_records(records, dataset)
+    ensemble = _seed_ensemble(fold_probs, dataset, windows, post_cfg, window_s)
+
+    distilled = None
+    if student_records:
+        student_pooled, student_curve, student_by_room = _pool_records(student_records, dataset)
+        distilled = {
+            "weight": train_cfg.distill_weight,
+            "teachers": len(train_cfg.seeds),
+            "pooled": student_pooled,
+            "operating_points": student_curve,
+            "operating_points_by_room": student_by_room if len(student_by_room) > 1 else None,
+            "folds": student_records,
+        }
 
     # --- Final model -------------------------------------------------------------------
     log("Training final model on all selected captures")
     final_model, final_info, threshold, stillness = _train_final(
-        args, dataset, windows, runner, peak, pool_caps, train_cfg, post_cfg, window_s)
+        args, dataset, windows, runner, peak, pool_caps, train_cfg, post_cfg, window_s, log)
     cost = _measure_cost(args, final_model, windows, final_info)
 
     # --- Save the run and the report ---------------------------------------------------
     created = datetime.now()
-    config_id = config_hash([asdict(dataset_cfg), asdict(window_cfg), asdict(model_cfg), args.rooms])[:6]
+    # Excluded labels join the hash only when used, so runs without them keep their earlier ids.
+    selection = [args.rooms] + ([sorted(args.exclude_labels)] if args.exclude_labels else [])
+    config_id = config_hash([asdict(dataset_cfg), asdict(window_cfg), asdict(model_cfg), *selection])[:6]
     run_id = f"{created:%Y%m%d_%H%M%S}_{args.model}_{args.split}_{config_id}"
 
     captures_used = [dataset.captures[c] for c in pool_caps]
@@ -572,8 +862,10 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
         "postprocess": asdict(post_cfg),
     }
 
+    # The card describes the saved model: with distillation, a student.
+    card_pooled = distilled["pooled"] if distilled else pooled
     card = _build_card(run_id, created, args, init, dataset, captures_used, configs,
-                       threshold, stillness, pooled, cost, final_model)
+                       threshold, stillness, card_pooled, cost, final_model)
     run_dir = save_run(RUNS_DIR / run_id, card, final_model)
 
     payload = {
@@ -594,9 +886,14 @@ def run(args: argparse.Namespace, log: Callable[[str], None] = print) -> dict:
         "postprocess": asdict(post_cfg),
         "gate": args.gate,
         "rooms": args.rooms,
+        "exclude_labels": args.exclude_labels,
         "init_from": card["init_from"],
         "folds": records,
         "pooled": pooled,
+        "operating_points": curve,
+        "operating_points_by_room": by_room if len(by_room) > 1 else None,   # A single room repeats the pooled table.
+        "ensemble": ensemble,
+        "distilled": distilled,
         "cost": cost,
         "final": {
             "threshold": threshold,
@@ -626,7 +923,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # What to train and how to split.
     parser.add_argument("--model", choices=MODELS, default="cnn_gru")
     parser.add_argument("--split", choices=SPLITS, default="capture",
-                        help="capture: stratified k-fold over captures; room/person: leave one out; self: sanity only")
+                        help="capture: stratified k-fold over captures; room: leave one room out; self: sanity only")
     parser.add_argument("--folds", type=int, default=5)
 
     # Data and windows.
@@ -643,16 +940,47 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--amp", action="store_true", help="float16 autocast on CUDA (kept only if it helps)")
     parser.add_argument("--no-augment", action="store_true")
     parser.add_argument("--time-stretch", type=float, default=0.0, help="e.g. 0.1 for +/-10%% stretch")
+    parser.add_argument("--mining-every", type=int, default=defaults_train.mining_every, metavar="EPOCHS",
+                        help="Epochs between hard-negative mining passes (networks); 0 disables (default %(default)s)")
+    parser.add_argument("--ema-epochs", type=float, default=defaults_train.ema_epochs, metavar="EPOCHS",
+                        help="Horizon of the weight moving average (networks); 0 disables (default %(default)s)")
+    parser.add_argument("--distill", action="store_true",
+                        help="Also train one student per seed on the mean probability of each fold's seed models; "
+                             "the final model is a student (networks; about twice the training time)")
+    parser.add_argument("--distill-weight", type=float, default=defaults_train.distill_weight, metavar="W",
+                        help="Share of the student's target taken from the teachers, the rest from the labels "
+                             "(default %(default)s)")
     parser.add_argument("--gate", action="store_true", help="Run the classifier only when the motion gate is open")
+
+    # Alarm threshold: chosen on validation for a target event recall, or fixed.
+    decision = parser.add_mutually_exclusive_group()
+    decision.add_argument("--target-recall", type=float, default=PostprocessConfig.target_recall,
+                          help="Highest threshold reaching this event recall on validation (default %(default)s)")
+    decision.add_argument("--threshold", type=float,
+                          help="Fixed alarm threshold on p(fall), used in every fold and in the final model")
 
     # Fine-tuning and room selection.
     parser.add_argument("--init-from", help="Fine-tune from a saved network run (id or path)")
     parser.add_argument("--freeze-front", action="store_true", help="With --init-from: train only the temporal head")
     parser.add_argument("--rooms", nargs="+", help="Restrict captures to these rooms (session metadata)")
+    parser.add_argument("--exclude-labels", nargs="+", metavar="LABEL",
+                        help="Leave captures with these labels out of training and evaluation")
 
     args = parser.parse_args(argv)
     if args.freeze_front and not args.init_from:
         parser.error("--freeze-front requires --init-from")
+    if not 0 < args.target_recall <= 1:
+        parser.error("--target-recall must be in (0, 1]")
+    if args.threshold is not None and not 0 < args.threshold < 1:
+        parser.error("--threshold must be in (0, 1)")
+    if args.mining_every < 0:
+        parser.error("--mining-every must be 0 (off) or a number of epochs")
+    if args.ema_epochs < 0:
+        parser.error("--ema-epochs must be 0 (off) or a number of epochs")
+    if args.distill and args.model == "baseline" and not args.init_from:
+        parser.error("--distill trains networks; it does not apply to the baseline")
+    if not 0 < args.distill_weight <= 1:
+        parser.error("--distill-weight must be in (0, 1]")
 
     return args
 

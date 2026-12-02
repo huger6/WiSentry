@@ -5,7 +5,7 @@
 - ``quantize_network`` derives the int8/int16 tensors of the model package from that
   network and calibration signals.
 - ``FloatEngine`` and ``IntEngine`` run those tensors over whole segments with exactly the
-  arithmetic of firmware/main/inference/fall_model.c. ``IntEngine`` is bit-exact with the
+  arithmetic of firmware/components/fall_inference/fall_model.c. ``IntEngine`` is bit-exact with the
   C integer engine, which lets the exporter measure the quantization error (and the tests
   check the C code) without a device.
 

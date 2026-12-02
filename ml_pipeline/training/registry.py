@@ -3,7 +3,7 @@
 A run folder holds ``model.pt`` (network state dict) or ``model.pkl`` (baseline) and
 ``model_card.json``, which records everything needed to reproduce and to select the
 model later: configurations, subcarrier mask, normalization, training captures with
-their rooms and people, threshold, metrics, library versions and git commit.
+their rooms, threshold, metrics, library versions and git commit.
 """
 from __future__ import annotations
 

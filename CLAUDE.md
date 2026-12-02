@@ -8,21 +8,21 @@ WiSentry is a research project: **fall detection from Wi-Fi CSI (Channel State I
 
 | Goal | Priority | Status |
 |---|---|---|
-| Fall detection from CSI | Primary | Capture, protocol, preprocessing and visualization are done. The training stack in `ml_pipeline/training/` (feature baseline, CnnGru, optional CnnTcn, event-level evaluation, model registry) is implemented and has been trained on the current captures. The first `cnn_gru` run (2026-11-22) reaches 55 % event recall and about 150 false alarms per hour in cross-validation. The on-device engine is pure C in `firmware/main/inference/`: streaming signal path, int8/int16 CnnGru, alarms and severity. It reads model packages written by `training/export.py` (`docs/model_package.md`) and is parity-tested on the host against the training code. Integrating it into the receiver firmware is in progress on the `model-firmware` branch. |
+| Fall detection from CSI | Primary | Capture, protocol, preprocessing and visualization are done. The training stack in `ml_pipeline/training/` (feature baseline, CnnGru, optional CnnTcn, event-level evaluation, model registry) is implemented and has been trained on the current captures. On 2026-11-28 the fall markers were corrected and 16 unlearnable fall captures were deleted (`dataset/rerecord_falls_2026-11-28.md`), leaving two rooms and 98 falls (49 per room). On 2026-12-01 falls from a chair went out of scope: their captures were deleted, together with every training run and report up to then, so the results below come from deleted runs and must be measured again on the new dataset. `--split self` reaches 100 % with no false alarms, so the pipeline has no gross bug. In cross-validation, `cnn_gru --time-stretch 0.2` reaches 64 % event recall at 29 false alarms per hour (threshold 0.8); the baseline reaches 63 % at 26 (threshold 0.7). Seeds disagree widely at a fixed threshold. Averaging the three seed models (the reports' seed ensemble) gives 76 % at 30 or 72 % at 20 (thresholds 0.5 / 0.6), but the receiver still runs a single network. `cnn_gru` still overfits (training loss near the label-smoothing floor within 10–20 epochs), and the `wideband` band was worse. About a quarter of the missed falls are blocked by an earlier alarm. Half of those fire within 1.5 s before the aligned peak, probably on the fall itself but outside the 0.5 s match margin. The other half fire on the getting-into-position movement at the start of the capture. Since then the match margin is 1.5 s, and windows ending less than 1.5 s before a fall are ignored instead of counted as negatives. Retrained on 2026-11-29 without mining, a single `cnn_gru` reaches 73 % at 32 false alarms per hour (threshold 0.8) and the baseline 71 % at 28 (threshold 0.7). Window AP did not change, so most of the gain comes from counting alarms during the descent. Hard-negative mining (`--mining-every`, every 5 epochs) is meant for fall-like moments inside continuous states, such as bending to pet the cat while walking. At the same false-alarm rate it lowered single-model recall by about 6 pp overall and 12 pp in sala_hugo. Its most consistently mined windows start right at the impact, 4.0–4.3 s after the event: they hold the end of the fall but are labelled negative, and were drawn 5× more often. Most models also stop at epoch 5–6, so the first pass came late. GPU training is not deterministic: two runs of one configuration differ by up to 50 pp in a single fold, so single-run differences under about 6 pp are noise. Since 2026-11-29, windows starting less than 1 s after a fall are ignored too, and mining runs every 2 epochs. `run_training_comparison.ps1` runs the standard comparison runs one after another. In its first run (2026-11-29, runs 123741–151437), mining and no mining were within run-to-run noise: two identical general `cnn_gru` runs with mining gave 66 % at 19 and at 28 false alarms per hour (threshold 0.8), against 68 % at 26 without. The windows mined in fall captures moved from +4 s to +5 s after the impact, the first negative window after the ignored zone, and were still about half of all mined moments. In sala_hugo the general model then beat the sala_hugo-only model (64 % at 13 against 52 % at 14, threshold 0.9); in academy_3 the academy-only model still had half the false alarms at the same recall. Since then, mining scores only captures without a fall (continuous states and non-fall events, which give most false alarms), and validation, mining and the saved model use a moving average of the weights over 2 epochs (`--ema-epochs`), to reduce the run-to-run noise without running more networks on the receiver. Reports show the seed spread: how much models of one fold disagree. In the second script run (2026-11-29, runs 172742–183803), the weight average cut the false-alarm seed spread 2–3× (general model 11 → 4–5 per hour) and raised window AP by about 0.05 (general 0.50 → 0.56; same configuration with and without it). Single-model recall at up to 20 false alarms per hour rose from 61–66 % to 67–70 %, but the recall spread stayed near 0.08, which is about 1.6 falls in a 20-fall fold. Averaged models give lower probabilities, so the 0.8 threshold now sits at 13–19 false alarms per hour. Mining on fall-free captures now picks random, walking and chores moments; it acts mostly in epochs 2–10, and its effect is within noise. The seed ensemble reaches 79 % at up to 20 false alarms per hour (threshold 0.5), about 10 pp above a single model. To bring that to the receiver's single network, `train --distill` trains one student per seed and fold on the mean probability of the fold's seed models, computed on the same augmented batch. The final model is then a student. In its first run (2026-11-29, run 233947, 57 min), the students took about 70 % of the ensemble's window-AP gain (teachers 0.57, students 0.61, ensemble 0.63) and halved the seed spread. Event recall at a given false-alarm rate barely moved: 71 % against 70 % for the teachers at up to 20 per hour, while the ensemble reached 79 %. In academy_3 the students match the ensemble; the remaining gap is in sala_hugo. The students copy the ensemble's lower probabilities, so their useful thresholds are 0.5–0.6. The run also exposed a schedule problem. The OneCycle learning rate peaks at 30 % of `--epochs` (epoch 18 of 60), but the teachers peak at epoch ~10 while it is still rising, then lose 0.11 validation AP within 10 epochs, so they never reach the low-rate phase. The students keep improving until epoch 60 (the final one peaked at 58 of 60). In academy_3 the general model now matches the academy-only model (68 % at 9 against 65 % at 10 false alarms per hour, threshold 0.8). In sala_hugo random and walking still give about 60 % of the false alarms. The earlier per-room runs, on the same test captures: in sala_hugo the general model ties a sala_hugo-only model (67 % at 23 against 69 % at 23, threshold 0.8), and its ensemble does better (78 % at 18 against 74 % at 26, threshold 0.6). In academy_3 the academy-only model wins (65 % at 18 against 62 % at 36), because the general model learns sala_hugo's walking-like falls and then fires on academy_3 walking (46 against 4 false alarms per hour). Walking in sala_hugo gives about 100 false alarms per hour with either model. Across rooms (`--split room`) it does not generalize (2 % recall). On 2026-12-01 two script runs (2 rooms, then 4) again put mining within run-to-run noise, at the same training time. Mining stays the default, but since 2026-12-02 the script runs each configuration once, with mining; the runs without it were dropped to save time. The on-device engine is pure C in `firmware/components/fall_inference/`: streaming signal path, int8/int16 CnnGru, alarms and severity. It reads model packages written by `training/export.py` (`docs/model_package.md`) and is parity-tested on the host against the training code. The `firmware/detector` project runs it on the receiver, with alerts to the backend. |
 | Two-board test setup | Infrastructure | Done. A second ESP32-C5 (`firmware/emitter`) acts as a SoftAP that stands in for a real router/AP. |
 | Wake-on-motion | Secondary | Not implemented. The receiver currently pings and captures all the time at about 100 Hz. |
 | Power efficiency | Secondary | Not implemented. |
 | Mobile app to provision the receiver (send the AP's SSID and password) | Secondary | Protocol defined in `docs/provisioning.md`: BLE GATT first, with USB as fallback and binary TLV messages. The firmware side is still to come. The receiver already reads its configuration from NVS (`config_store.c`), falling back to Kconfig development values until it is provisioned. |
-| Room-aware dynamic models | Secondary (new idea) | Not implemented. The user would enter a 2D room map with estimated measurements (input method TBD), and the system would pick a model trained on datasets from similar rooms. Each recorded dataset therefore needs its room data stored with it, including the 2D shape. Already in place: model cards record each run's training rooms and people, `models/registry/` holds promoted models, `train --split room` measures how well models generalize across rooms, and `--init-from <run> --freeze-front --rooms R` fine-tunes a model for one room. |
+| Room-aware dynamic models | Secondary (new idea) | Not implemented. The user would enter a 2D room map with estimated measurements (input method TBD), and the system would pick a model trained on datasets from similar rooms. Each recorded dataset therefore needs its room data stored with it, including the 2D shape. Already in place: model cards record each run's training rooms, `models/registry/` holds promoted models, `train --split room` measures how well models generalize across rooms, and `--init-from <run> --freeze-front --rooms R` fine-tunes a model for one room. |
 | Breathing detection after a fall | Optional, only if time allows | Not implemented. Breathing (~0.1–0.5 Hz) falls mostly below the current 0.5 Hz high-pass in `preprocessing/config.py`, so it will need its own band preset. |
 
 ### Room metadata today
 
-Room metadata is limited to free-text/scalar session fields: `room`, `esp32_position`, `router_position`, `esp32_router_distance`, `person_id`, `person_position`, `activity` and `notes`. These come from `SESSION_FIELDS` in `serial_collector.py` and are written to `.meta.json`.
+Room metadata is limited to free-text/scalar session fields: `room`, `esp32_position`, `router_position`, `esp32_router_distance`, `person_position`, `activity` and `notes`. These come from `SESSION_FIELDS` in `serial_collector.py` and are written to `.meta.json`. Who took part is written only in `notes`, for the project statistics: there is no `person_id` field and no split by person.
 
 `_session_context()` drops every `--session-file` key that is not in `SESSION_FIELDS`. A room-geometry schema or a room registry therefore needs explicit support; extra JSON keys are silently lost.
 
-`.meta.json` files under `dataset/raw/` are tracked in git, through a `.gitignore` exception. Room and person splits read `room` and `person_id` from them.
+`.meta.json` files under `dataset/raw/` are tracked in git, through a `.gitignore` exception. The room split reads `room` from them.
 
 ## Hardware topology
 
@@ -30,14 +30,20 @@ Room metadata is limited to free-text/scalar session fields: `room`, `esp32_posi
 [Emitter ESP32-C5]  SoftAP, 5 GHz only, ch 36 by default
         ^  ICMP echo requests every PING_INTERVAL_MS (10 ms)
         |  echo replies = QoS data frames -> CSI at about 100 Hz
-[Receiver ESP32-C5] firmware/  --USB Serial/JTAG, binary protocol v2-->  host PC (Python collector)
+[Receiver ESP32-C5] firmware/collector (datasets) or firmware/detector (on-device model)
+        --USB Serial/JTAG, binary protocol v2-->  host PC (Python collector)
 ```
 
+- **Datasets are recorded with `firmware/collector`.** `firmware/detector` also speaks the USB protocol (with `WISENTRY_USB_COLLECTOR`), but only to watch the detector live. The 2026-11-25 academy_3 captures were recorded with the detector firmware by mistake, which motivated the per-project layout.
 - Flash and start the emitter before the receiver. The receiver joins the emitter's SSID and channel automatically, so both must use the same SSID and password.
 - **Emitter router mode** (`EMITTER_UPLINK_ENABLE`): the emitter also joins a 5 GHz upstream network and forwards the receiver's traffic through NAPT, so alerts reach the backend. Its SoftAP then follows the upstream channel (one radio).
 - **Backend.** The API is specified in `docs/backend_api.md`, and a colleague implements it on another branch, so changes to that contract must be agreed with them. `tools/mock_backend.py` implements the device-facing part for tests.
 - The collector holds the COM port (default `COM19`). Stop it before running `idf.py flash`.
-- The collector reads declared values (ping interval, timeouts and so on) from the tracked `firmware/sdkconfig`. That file must match what is flashed, or the declared-vs-measured warnings in the metadata are wrong.
+- The receiver's firmware ID is `<project>/<version>`, for example `wisentry_collector/7551e61-dirty`. The project name is always `wisentry_<folder>`, checked by `tests/test_firmware_layout.py`.
+  - The collector prints the ID at START_ACK, stores it as `firmware_id` in `.meta.json`, and warns when the project is not `collector`.
+  - It reads the declared values (ping interval, timeouts and so on) from `firmware/collector/sdkconfig`. After START_ACK it switches to the sdkconfig of the project named in the ID; `--firmware-config` overrides both.
+  - That tracked sdkconfig must match what is flashed, or the declared-vs-measured warnings in the metadata are wrong.
+  - Captures from before 2026-11-26 carry only the version in `firmware_id`.
 
 ## Commands
 
@@ -61,8 +67,8 @@ python -m pip install -r ml_pipeline\requirements-training.txt
 Some tests skip themselves:
 - The C tests compile pure-C firmware modules into a shared library and call them with ctypes:
   - the 5 in `tests/test_protocol.py` build `protocol_codec.c` and `session_fsm.c`;
-  - those in `tests/test_firmware_inference.py` build `firmware/main/inference/` together with `tests/c/inference_harness.c`;
-  - those in `tests/test_uplink.py` build `firmware/main/uplink/` and `config_rules.c`, and also exercise `tools/mock_backend.py`.
+  - those in `tests/test_firmware_inference.py` build `firmware/components/fall_inference/` together with `tests/c/inference_harness.c`;
+  - those in `tests/test_uplink.py` build `firmware/detector/main/uplink/` and `config_rules.c`, and also exercise `tools/mock_backend.py`.
 
   `tests/c_build.py` picks the compiler: `WISENTRY_C_COMPILER`, then `clang`, `gcc` or `mingw32-gcc` on PATH, then MSVC found through vswhere (the Visual Studio Build Tools on this machine). The tests skip only when none of these exists.
 - `tests/test_training_models.py` needs `torch` and `tests/test_training_baseline.py` needs `sklearn`. Each skips when its package is missing.
@@ -70,16 +76,16 @@ Some tests skip themselves:
 
 ### Firmware
 
-**AI agents (Claude Code or any other) must not compile the firmware or run any ESP-IDF command** (`idf.py` in any form: build, flash, monitor, menuconfig, set-target, clean, fullclean, and so on). The user builds and flashes the firmware. After editing firmware code, stop and ask the user to build, flash and test it. Then work from the output or logs they report back. Running the Python test suite is still allowed, even though its C tests compile firmware sources (`protocol_codec.c`, `session_fsm.c`, `firmware/main/inference/`) with a host compiler, because that does not touch ESP-IDF. The commands below are listed for reference only.
+**AI agents (Claude Code or any other) must not compile the firmware or run any ESP-IDF command** (`idf.py` in any form: build, flash, monitor, menuconfig, set-target, clean, fullclean, and so on). The user builds and flashes the firmware. After editing firmware code, stop and ask the user to build, flash and test it. Then work from the output or logs they report back. Running the Python test suite is still allowed, even though its C tests compile firmware sources (`protocol_codec.c`, `session_fsm.c`, `firmware/components/fall_inference/`, `firmware/detector/main/uplink/`) with a host compiler, because that does not touch ESP-IDF. The commands below are listed for reference only.
 
 ESP-IDF v6.1 is installed at `C:\esp\v6.1\esp-idf`, as configured in `.vscode/settings.json`. The ESP-IDF environment must be active for `idf.py`.
 
 ```powershell
-cd firmware            # receiver; use firmware\emitter for the emitter
-idf.py set-target esp32c5   # first time only, or after switching chips
+cd firmware\collector  # or firmware\detector, firmware\emitter: one ESP-IDF project each
+# never idf.py set-target: the sdkconfig already targets esp32c5, and set-target rebuilds it from sdkconfig.defaults
 idf.py build
 idf.py flash monitor   # Ctrl+] exits the monitor
-idf.py menuconfig      # receiver: "CSI capture configuration"; emitter: "CSI emitter configuration"
+idf.py menuconfig      # receivers: "CSI capture configuration" (+ detector: "WiSentry fall detection", "WiSentry backend"); emitter: "CSI emitter configuration"
 ```
 
 ### Data pipeline
@@ -100,22 +106,39 @@ python tools\mock_backend.py --token <token> [--port 8080] [--fail 503 --fail-co
 
 ```powershell
 python -m ml_pipeline.training.dataset build [--band movement|wideband] [--normalization none|trailing_rms]
-python -m ml_pipeline.training.train --model {baseline,cnn_gru,cnn_tcn} --split {capture,room,person,self} [--seeds 0 1 2] [--gate] [--window-s 4]
+python -m ml_pipeline.training.train --model {baseline,cnn_gru,cnn_tcn} --split {capture,room,self} [--seeds 0 1 2] [--gate] [--window-s 4] [--target-recall 0.95 | --threshold P] [--rooms R ...] [--exclude-labels L ...] [--mining-every N] [--ema-epochs E] [--distill [--distill-weight W]]
 python -m ml_pipeline.training.train --init-from <run_id> --freeze-front --rooms <room>   # room fine-tuning
 python -m ml_pipeline.training.evaluate replay <run_id> <raw capture.csv>     # probability/alarm plot
 python -m ml_pipeline.training.evaluate summary                               # docs/generated/training/summary.md
+.\run_training_comparison.ps1 [-Rooms r1,r2] [-RoomSplit] [-DryRun] [-Seeds 0,1,2,3,4]   # standard comparison runs (default rooms: sala_hugo, academy_3, cozinha_mateus, sala_rodrigo), then the summary
 python -m ml_pipeline.training.registry {list,promote <run_id> --name X}
-python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--output PATH]   # receiver model package
+python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--threshold P] [--output PATH]   # receiver model package
 python -m ml_pipeline.training.export inspect <package.wsm>
 ```
 
-Labels must come from `dataset/labels.md`, which defines discrete events (`fall_*`, `sit_abrupt`, ...) and continuous states (`empty_room`, `walking`, ...). During capture, the global hotkey (F9 by default) writes event markers to `<capture>.events.csv`. `map_buds.ahk` maps the play/pause button on earbuds to F9.
+Labels must come from `dataset/labels.md`, which defines discrete events (`fall_*`, `sit_abrupt`, ...) and continuous states (`empty_room`, `walking`, ...). Falls from a chair are out of scope since 2026-12-01: their label and captures were removed, so do not record them or add a label for them. During capture, the global hotkey (F9 by default) writes event markers to `<capture>.events.csv`. `map_buds.ahk` maps the play/pause button on earbuds to F9.
 
 ## Architecture
 
-### Receiver firmware (`firmware/main`)
+### Firmware layout (`firmware/`)
 
-`app_main` creates a queue of **pool slot indices**, not packets, and then starts the services in order: fall detector (model load) → telemetry (USB) → Wi-Fi → CSI capture → traffic generator. When a model is loaded, CSI capture stays on outside USB sessions, so the detector always gets frames. With `CONFIG_WISENTRY_USB_COLLECTOR` off (production build), `telemetry.c` and `host_session.c` are not compiled: the detector task drains the slot queue itself and logs go to the plain console. That build cannot record datasets.
+One ESP-IDF project per firmware; the code the receivers share is in components. `firmware/README.md` has the overview.
+
+| Path | What | Uses |
+|---|---|---|
+| `firmware/collector/` | Dataset receiver: `main/main.c` only starts telemetry → Wi-Fi → CSI capture → pings. Default single-app partitions. | `csi_receiver` (its `CMakeLists.txt` lists only that component dir) |
+| `firmware/detector/` | Receiver with the detector: `main/` holds `main.c`, `inference_task.c`, `model_store.c`, `config_*.c`, `uplink*`, `model/default_model.wsm`. Custom `partitions.csv`. | `csi_receiver`, `fall_inference` |
+| `firmware/emitter/` | SoftAP (+ router mode) | ESP-IDF only |
+| `firmware/components/csi_receiver/` | `wifi_connection.c`, `traffic_generator.c`, `diagnostics.c`, `tasks/csi_capture.c`, and the USB protocol (`tasks/telemetry.c`, `host_session.c`, `protocol_codec.c`, `session_fsm.c`). Its `Kconfig.projbuild` is the "CSI capture configuration" menu. | both receivers |
+| `firmware/components/fall_inference/` | Pure-C detector | detector |
+
+- Shared code changes once, in the component; settings do not: `collector/sdkconfig` and `detector/sdkconfig` are separate, so a shared setting (e.g. the ping interval) must be changed in both.
+- The detector's production build (`WISENTRY_USB_COLLECTOR=n`) drops `telemetry.c` and `host_session.c` from `csi_receiver`: its `CMakeLists.txt` checks `CONFIG_WISENTRY_USB_COLLECTOR`, which only the detector defines.
+- `telemetry.c` knows nothing about the detector. The detector registers `telemetry_set_frame_observer(inference_feed)` before `telemetry_start`, and the telemetry task hands every frame to it.
+
+### Receiver firmware
+
+`app_main` creates a queue of **pool slot indices**, not packets, and then starts the services in order. Collector: telemetry (USB) → Wi-Fi → CSI capture → traffic generator, and capture runs only during sessions. Detector: fall detector (model load) → telemetry → uplink → Wi-Fi → CSI capture → traffic generator. When a model is loaded, CSI capture stays on outside USB sessions, so the detector always gets frames. With `CONFIG_WISENTRY_USB_COLLECTOR` off (production build), the detector task drains the slot queue itself and logs go to the plain console. That build cannot record datasets.
 
 - **`tasks/csi_capture.c`**: the Wi-Fi CSI callback, which runs about 100 times per second in driver context and must stay cheap: no logging, no locks, no copies through the queue. It applies its steps in this order:
   1. emitter BSSID filter
@@ -132,16 +155,19 @@ Labels must come from `dataset/labels.md`, which defines discrete events (`fall_
 - **`session_fsm.c`**: a **pure** IDLE/RUNNING transition function with no hidden state, so it can be unit-tested from Python. CSI, STAT and LOG are only emitted while RUNNING. A heartbeat timeout or Wi-Fi loss returns the device to IDLE.
 - **`protocol_codec.c`**: a pure-C frame codec and stream decoder (CRC-32, bounded resync), also tested from Python.
 - **`traffic_generator.c`**: pings the gateway (the emitter) every `PING_INTERVAL_MS`. The replies are the CSI source.
+  - It never waits for a reply. ESP-IDF's `esp_ping`, used until 2026-11-26, waited up to `PING_TIMEOUT_MS` for each one, so under Wi-Fi contention it stopped sending. In test339 it sent only ~60 requests/s, although ~93 % of them were answered.
+  - A pacing task (`PING_TASK_PRIORITY`, `xTaskDelayUntil`) hands one tick per interval to the lwIP thread. The tick sends with the raw API, and a raw receive callback counts each reply as it arrives.
+  - `ping_tracker.c` is the pure-C bookkeeping, host-tested in `tests/test_ping_tracker.py`. A reply within `PING_TIMEOUT_MS` is `ping_ok`; an unanswered or unsent request is `ping_timeout`.
 - **`diagnostics.c`**: assembles the 14 STAT counters. It also holds optional frame histograms (`CONFIG_CSI_FRAME_DIAGNOSTICS`), which are compiled out by default.
-- **`inference/`**: the pure-C fall detector, with no ESP-IDF headers so the host tests can compile it.
+- **`fall_inference/`** (component): the pure-C fall detector, with no ESP-IDF headers so the host tests can compile it.
   - It covers the package parser, the streaming signal path, the int8/int16 CnnGru (plus a float reference engine), and the alarms and severity.
   - It keeps all state in one arena and never allocates.
   - It is compiled with `-O2` even in debug builds.
 - **`inference_task.c`**: the ESP glue for the detector.
   - It loads the model through `model_store.c`, allocates the arena once and runs the detector in its own task (priority 3, below telemetry).
-  - In collector builds, telemetry copies every CSI frame to it with `inference_feed`. In production builds, it reads the pool slots in place.
+  - With `WISENTRY_USB_COLLECTOR` on, telemetry copies every CSI frame to it through the frame observer (`inference_feed`). In production builds, it reads the pool slots in place.
   - At boot it times the integer and float engines. It logs ALARM/SEVERITY lines, plus statistics every 10 s; these reach the host only as LOG frames during a collector session.
-- **`model_store.c`**: picks the uploaded package in the `model` partition (NVS flag `wisentry/model_up`) or the default package. The default comes from `main/model/default_model.wsm`, embedded 4-byte aligned by the generated `default_model.S`. Every package is checked against its SHA-256 trailer (PSA) and then parsed.
+- **`model_store.c`**: picks the uploaded package in the `model` partition (NVS flag `wisentry/model_up`) or the default package. The default comes from `firmware/detector/main/model/default_model.wsm`, embedded 4-byte aligned by the generated `default_model.S`. Every package is checked against its SHA-256 trailer (PSA) and then parsed.
 - **`config_store.c`**: owns the receiver's NVS configuration (namespace `wisentry`): Wi-Fi, backend URL and token, room, and heartbeat interval.
   - Each field falls back to a Kconfig development value until the receiver is provisioned.
   - It also derives the device ID (`wisentry-<base MAC>`) and keeps the boot counter used in event IDs.
@@ -157,7 +183,7 @@ Firmware style: static RAM, no heap in hot paths, and a trailing `//` comment on
 
 ### Wire protocol (v2): one spec, three implementations
 
-`protocol_spec.json` is the **source of truth**. Python (`ml_pipeline/data_collection/protocol.py`) loads it at import time. The tests check that the constants in `firmware/main/protocol_codec.h` match the spec. `docs/protocol_golden_vectors.json` holds complete encoded frames that both the Python and the C codecs must reproduce exactly.
+`protocol_spec.json` is the **source of truth**. Python (`ml_pipeline/data_collection/protocol.py`) loads it at import time. The tests check that the constants in `firmware/components/csi_receiver/protocol_codec.h` match the spec. `docs/protocol_golden_vectors.json` holds complete encoded frames that both the Python and the C codecs must reproduce exactly.
 
 A protocol change must update all of these together:
 
@@ -193,7 +219,7 @@ Read `docs/protocol.md` for the session semantics: START idempotency, which comm
     - Entries are keyed on fingerprints of the CSV, the `.events.csv` and the `.meta.json`, plus `labels.md`. Exclusions are cached too.
   - **Labels** (`labels.py`).
     - Every `fall_*` event is positive, including `fall_recovered`. Stillness after a fall only sets severity to `no_recovery` and never suppresses an alarm.
-    - Each F9 marker is aligned to the motion-energy peak in [marker − 3 s, marker + 2 s].
+    - Each F9 marker is aligned to the motion-energy peak in [marker − 2 s, marker + 3 s] (`marker_before_s`, `marker_after_s`).
   - **Windows** are (capture, input start) index pairs: 4 s core plus an 11-sample margin, with the hop a multiple of the model stride (4).
   - **Streaming.** `models.py` uses unpadded causal convolutions, so `stream_logits` computes convolution features once per segment and re-runs only the GRU per hop. A test checks this against windowed inference. Keep that property if the front end changes: no padding, and stride-aligned hop and margin.
   - **Splits** (`splits.py`) never put one capture in both training and test.
@@ -209,7 +235,7 @@ Read `docs/protocol.md` for the session semantics: START idempotency, which comm
 ### Health checks when reading captures
 
 - `rx` counts every driver callback before any filter, so `rx - ping_ok` stays around 0.9/s because of beacons.
-- The post-filter check is `queued - ping_ok`, which should be close to 0.
+- The post-filter check is `queued - ping_ok`, which should be close to 0. Under contention it can grow: a reply later than `PING_TIMEOUT_MS` still gives CSI but is not `ping_ok`.
 - `tx_drops` combines dropped CSI, STAT and LOG frames.
 - `docs/firmware-validation.md` lists the hardware measurements that are still pending: USB TX mode comparison, pool sizing and clock selection.
 

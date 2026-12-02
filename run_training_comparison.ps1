@@ -7,11 +7,12 @@ Each run starts only when the previous one has finished. A failed run is reporte
 next one still starts. The script ends after the last run and `evaluate summary`, and prints
 a table with each run's result and duration.
 
-The runs, over the rooms in -Rooms:
-  - cnn_gru on all rooms together, with and without hard-negative mining, and with distillation
-    (one student per seed and fold, trained on the mean of the fold's seed models; about twice as long)
+The runs, over the rooms in -Rooms (networks with the default hard-negative mining; runs without it
+were dropped on 2026-12-02 to save time, as they stayed within run-to-run noise):
+  - cnn_gru on all rooms together, plain and with distillation
+    (one student per seed and fold, trained on the mean of the fold's seed models; about five times as long)
   - baseline on all rooms together
-  - cnn_gru per room, with and without mining
+  - cnn_gru per room
   - baseline per room
   - optionally (-RoomSplit) cnn_gru across rooms (--split room: tested on rooms it was not trained on)
 
@@ -19,7 +20,7 @@ Each run's output is shown live and saved to models\runs\comparison_logs\<start 
 
 .PARAMETER Rooms
 Rooms to train on (the `room` value in each capture's metadata). Default: sala_hugo, academy_3,
-cozinha_mateus and sala_rodrigo. Each room adds three per-room runs.
+cozinha_mateus and sala_rodrigo. Each room adds two per-room runs.
 
 .PARAMETER RoomSplit
 Also run the cross-room cnn_gru (--split room).
@@ -54,20 +55,17 @@ Set-Location $PSScriptRoot
 # --- Shared options --------------------------------------------------------------------
 $network = @("--seeds") + @($Seeds | ForEach-Object { "$_" }) + @("--threshold", "0.8", "--time-stretch", "0.2")
 $baseline = @("--threshold", "0.7")
-$noMining = @("--mining-every", "0")
 $distill = @("--distill")
 $allRooms = @("--rooms") + $Rooms
 
 # --- The runs, in order ----------------------------------------------------------------
 $steps = @(
-    @{ Name = "cnn_gru, all rooms, mining";        Args = @("--model", "cnn_gru") + $allRooms + $network },
-    @{ Name = "cnn_gru, all rooms, no mining";     Args = @("--model", "cnn_gru") + $allRooms + $network + $noMining },
+    @{ Name = "cnn_gru, all rooms";                Args = @("--model", "cnn_gru") + $allRooms + $network },
     @{ Name = "cnn_gru, all rooms, distilled";     Args = @("--model", "cnn_gru") + $allRooms + $network + $distill },
     @{ Name = "baseline, all rooms";               Args = @("--model", "baseline") + $allRooms + $baseline }
 )
 foreach ($room in $Rooms) {
-    $steps += @{ Name = "cnn_gru, $room, mining";    Args = @("--model", "cnn_gru", "--rooms", $room) + $network }
-    $steps += @{ Name = "cnn_gru, $room, no mining"; Args = @("--model", "cnn_gru", "--rooms", $room) + $network + $noMining }
+    $steps += @{ Name = "cnn_gru, $room"; Args = @("--model", "cnn_gru", "--rooms", $room) + $network }
 }
 foreach ($room in $Rooms) {
     $steps += @{ Name = "baseline, $room"; Args = @("--model", "baseline", "--rooms", $room) + $baseline }

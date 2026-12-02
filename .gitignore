@@ -10,6 +10,7 @@
 *build/
 # menuconfig's backup of the previous configuration; the tracked sdkconfig is enough.
 sdkconfig.old
+firmware/components/lora_comms/lora_secrets.h
 dataset/cache/
 models/runs/
 # Generated outputs: regenerate them from dataset/raw with the preprocessing and

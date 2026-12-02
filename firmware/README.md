@@ -20,6 +20,8 @@ The shared components:
   - Its settings appear in menuconfig under **CSI capture configuration**.
 - **`components/fall_inference/`**: the pure-C fall detector. It has no ESP-IDF headers, so
   the host tests compile the same files. Only the detector uses it.
+- **`components/lora_comms/`**: RadioLib-based EU868 ABP uplink on the SX1276, with a
+  non-blocking alert queue and a standalone TTN test mode in the detector project.
 
 A change to a component reaches both receivers at their next build. Settings are not
 shared: each project has its own `sdkconfig`. A setting both receivers should use, such as

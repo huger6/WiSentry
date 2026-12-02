@@ -1,4 +1,5 @@
 #include <string.h>
+#include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "esp_log.h"
@@ -14,6 +15,7 @@
 #include "config_store.h"
 #include "uplink.h"
 #include "csi_config.h"
+#include "lora_manager.h"
 
 static const char *TAG = "main";                  // ESP-IDF log tag for application startup.
 static device_config_t s_config;                  // Provisioned (or development) configuration.
@@ -60,6 +62,13 @@ void app_main(void)
 {
     esp_log_level_set("*", ESP_LOG_WARN);
     initialize_nvs();
+#if CONFIG_TEST_LORA_STANDALONE
+    esp_log_level_set("lora", ESP_LOG_INFO);
+    ESP_LOGW(TAG, "TEST_LORA_STANDALONE: Wi-Fi CSI, TinyML and backend are disabled");
+    ESP_ERROR_CHECK(lora_manager_start());
+    vTaskDelete(NULL);
+    return;
+#endif
     ESP_ERROR_CHECK(config_store_init());
     ESP_ERROR_CHECK(config_store_load(&s_config));
 
@@ -69,6 +78,12 @@ void app_main(void)
         ESP_LOGE(TAG, "Failed to create CSI queue");
         ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
     }
+
+#if CONFIG_WISENTRY_LORA_ENABLE
+    esp_err_t lora_err = lora_manager_start();
+    if (lora_err != ESP_OK)
+        ESP_LOGE(TAG, "LoRaWAN unavailable; CSI detector remains active: %s", esp_err_to_name(lora_err));
+#endif
 
 #if CONFIG_WISENTRY_USB_COLLECTOR
     // Before telemetry redirects logging into USB frames, so the model check prints as

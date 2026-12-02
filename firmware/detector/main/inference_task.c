@@ -17,6 +17,7 @@
 #include "model_store.h"
 #include "tasks/csi_capture.h"
 #include "uplink.h"
+#include "lora_manager.h"
 
 // Pings delayed by the detector's GRU windows become CSI gaps (see PING_TASK_PRIORITY help).
 _Static_assert(CONFIG_PING_TASK_PRIORITY > CONFIG_WISENTRY_INFERENCE_TASK_PRIORITY,
@@ -114,6 +115,10 @@ static void on_alarm(void *context, uint64_t t_us, float probability)
     int64_t detected_us = esp_timer_get_time(); // Detection time for the message's age.
     uint16_t permille = (uint16_t)(probability * 1000.0f + 0.5f);
     uint32_t sequence = uplink_report_detected(permille, detected_us);
+#if CONFIG_WISENTRY_LORA_ENABLE
+    (void)lora_manager_enqueue_fall(CONFIG_WISENTRY_LORA_ROOM_ID,
+                                    lora_payload_confidence_percent(probability));
+#endif
     s_pending[s_pending_next] = (pending_alarm_t){ t_us, detected_us, sequence, permille };
     s_pending_next = (uint8_t)((s_pending_next + 1u) % (sizeof(s_pending) / sizeof(s_pending[0])));
     ESP_LOGW(TAG, "ALARM t_us=%" PRIu64 " p=%u/1000 event=%" PRIu32, t_us, (unsigned)permille, sequence);

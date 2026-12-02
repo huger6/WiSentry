@@ -28,7 +28,7 @@ idf_component_register(
         "uplink/uplink_queue.c"
         ${model_sources}
     INCLUDE_DIRS "."
-    REQUIRES csi_receiver fall_inference esp_event esp_netif esp_timer esp_wifi nvs_flash lwip
+    REQUIRES csi_receiver fall_inference lora_comms esp_event esp_netif esp_timer esp_wifi nvs_flash lwip
              esp_app_format esp_partition mbedtls esp_http_client
 )
 

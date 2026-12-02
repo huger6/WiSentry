@@ -67,6 +67,40 @@ config WISENTRY_INFERENCE_BENCHMARK_WINDOWS
 
 endmenu
 
+menu "WiSentry LoRaWAN"
+
+config WISENTRY_LORA_ENABLE
+    bool "Enable ABP LoRaWAN fall-alert uplink"
+    default n
+    help
+        Start the SX1276 LoRaWAN transmitter and enqueue each TinyML fall alert for
+        delivery on EU868. ABP credentials are kept in the ignored local file
+        firmware/components/lora_comms/lora_secrets.h.
+
+config WISENTRY_LORA_ROOM_ID
+    int "One-byte room identifier for LoRaWAN payloads"
+    range 0 255
+    default 1
+
+config WISENTRY_LORA_TASK_PRIORITY
+    int "LoRa transmission task priority"
+    range 1 5
+    default 1
+
+config WISENTRY_LORA_TASK_STACK_SIZE
+    int "LoRa transmission task stack size (bytes)"
+    range 4096 16384
+    default 8192
+
+config TEST_LORA_STANDALONE
+    bool "Standalone LoRaWAN gateway test (no Wi-Fi CSI or TinyML)"
+    default n
+    help
+        Bypass the detector startup and send [01 00 64] at boot, then [01 01 5F]
+        every 30 seconds. Requires valid ABP credentials in lora_secrets.h.
+
+endmenu
+
 menu "WiSentry backend"
 
 config WISENTRY_DEV_BACKEND_URL

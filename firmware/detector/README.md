@@ -112,3 +112,10 @@ at once, then `assessed` with the severity about 20 s later. A heartbeat goes ou
 
 The mock prints every event and heartbeat, plus the push it would send to the app.
 `--fail 503 --fail-count 3 --retry-after 5` exercises the retries.
+
+## LoRaWAN alerts
+
+The detector can additionally forward compact fall alerts over the SX1276 LoRa Bee. The
+component, ABP credential setup and isolated TTN first-transmission test are documented
+in [`docs/lorawan_test.md`](../../docs/lorawan_test.md). The standalone test skips Wi-Fi,
+CSI, TinyML and the backend.

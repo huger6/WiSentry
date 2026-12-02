@@ -1,0 +1,45 @@
+#pragma once
+
+#include <stdint.h>
+
+#define LORA_SX1276_SCK_GPIO 23
+#define LORA_SX1276_MISO_GPIO 25
+#define LORA_SX1276_MOSI_GPIO 24
+#define LORA_SX1276_NSS_GPIO 10
+#define LORA_SX1276_RESET_GPIO 8
+#define LORA_SX1276_DIO0_GPIO 26
+#define LORA_SX1276_DIO1_GPIO (-1)
+
+#define LORA_EU868_CHANNEL_0_HZ 868100000UL
+#define LORA_EU868_CHANNEL_1_HZ 868300000UL
+#define LORA_EU868_CHANNEL_2_HZ 868500000UL
+#define LORA_APP_FPORT 1
+#define LORA_PAYLOAD_LENGTH 3
+#define LORA_FALL_TRANSMISSIONS 3
+#define LORA_FALL_RETRY_INTERVAL_MS 4000
+#define LORA_EVENT_COOLDOWN_MS 20000
+#define LORA_STANDALONE_FALL_INTERVAL_MS 30000
+#define LORA_QUEUE_LENGTH 8
+#define LORA_NVS_NAMESPACE "lora"
+
+#if defined(__has_include)
+#if __has_include("lora_secrets.h")
+#include "lora_secrets.h"
+#endif
+#endif
+
+#ifndef LORA_ABP_CREDENTIALS_CONFIGURED
+#define LORA_ABP_CREDENTIALS_CONFIGURED 0
+#endif
+
+#ifndef LORA_ABP_DEVADDR
+#define LORA_ABP_DEVADDR 0x00000000UL
+#endif
+
+#ifndef LORA_ABP_NWKSKEY
+#define LORA_ABP_NWKSKEY { 0 }
+#endif
+
+#ifndef LORA_ABP_APPSKEY
+#define LORA_ABP_APPSKEY { 0 }
+#endif

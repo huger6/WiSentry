@@ -1,10 +1,10 @@
 {
   "protocol_version": 2,
-  "session_id": 960594192,
+  "session_id": 2328676004,
   "firmware_id": "wisentry_detector/b000845",
   "start_ack": {
-    "host_time": "2026-12-02T15:39:57.522+00:00",
-    "device_timestamp_us": 2533883418,
+    "host_time": "2026-12-02T15:38:41.957+00:00",
+    "device_timestamp_us": 2458323553,
     "status": 0
   },
   "discarded_before_ack": 0,
@@ -13,11 +13,11 @@
   "last_status": {
     "state": 1,
     "wifi_connected": true,
-    "uptime_us": 2562703638,
+    "uptime_us": 2487323255,
     "reason": 0,
-    "session_id": 960594192,
-    "rx_bytes": 9994,
-    "frames_ok": 707,
+    "session_id": 2328676004,
+    "rx_bytes": 9655,
+    "frames_ok": 683,
     "crc_errors": 0,
     "version_errors": 0,
     "cmd_dropped": 0,
@@ -28,8 +28,8 @@
   "session": {
     "room": "cozinha_mateus",
     "esp32_position": "mesa da cozinha em frente \u00e0 porta",
-    "router_position": "em cima do frigorifico",
-    "notes": "mateus flexao"
+    "router_position": "em cima de cadeira ao lado do frigorifico",
+    "notes": "mateus"
   },
   "firmware_config": {
     "path": "C:\\Projetos\\WiSentry\\firmware\\detector\\sdkconfig",
@@ -47,49 +47,49 @@
       "csi_expected_len_bytes": 0
     }
   },
-  "start_time": "2026-12-02T15:39:57.522+00:00",
+  "start_time": "2026-12-02T15:38:41.957+00:00",
   "start_delay_seconds": 5.0,
   "disconnect_gaps": [],
-  "serial_port_opened_at": "2026-12-02T15:39:57+00:00",
-  "end_time": "2026-12-02T15:40:27+00:00",
-  "frames": 3164,
+  "serial_port_opened_at": "2026-12-02T15:38:41+00:00",
+  "end_time": "2026-12-02T15:39:11+00:00",
+  "frames": 3156,
   "crc_errors": 0,
   "resyncs": 0,
   "sequence_gaps": 0,
   "timestamp_jumps": [],
   "segment": {
-    "rows": 3009,
-    "duration_s": 30.080243,
-    "start_timestamp_us": 2533883685
+    "rows": 3004,
+    "duration_s": 30.030024,
+    "start_timestamp_us": 2458323783
   },
   "device_loss_counters": 0,
   "device_loss_explained": 0,
   "unexplained_sequence_gaps": 0,
   "channel_rssi_summary": {
     "start": {
-      "device_timestamp_us": 2533883685,
+      "device_timestamp_us": 2458323783,
       "channel": 36,
-      "rssi_dbm": -59
+      "rssi_dbm": -51
     },
     "end": {
       "last_channel": 36,
-      "last_rssi_dbm": -51,
+      "last_rssi_dbm": -54,
       "channels_seen": {
-        "36": 3009
+        "36": 3004
       },
-      "rssi_min_dbm": -63,
-      "rssi_max_dbm": -50,
-      "rssi_mean_dbm": -54.1847789963443
+      "rssi_min_dbm": -56,
+      "rssi_max_dbm": -49,
+      "rssi_mean_dbm": -52.31091877496671
     }
   },
   "measured": {
-    "effective_sampling_hz": 100.10010009993825,
-    "ping_replies_per_second": 99.96895211028406,
-    "ping_replies": 3007,
-    "stat_elapsed_seconds": 30.079339,
+    "effective_sampling_hz": 100.08006405340716,
+    "ping_replies_per_second": 99.968392649977,
+    "ping_replies": 2906,
+    "stat_elapsed_seconds": 29.069188,
     "dominant_csi_length_bytes": 106,
     "csi_length_counts": {
-      "106": 3009
+      "106": 3004
     }
   },
   "firmware_config_warnings": [],

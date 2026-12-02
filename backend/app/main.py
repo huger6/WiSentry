@@ -7,7 +7,7 @@ from typing import Callable, Iterator
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -20,7 +20,7 @@ from backend.app.artifacts import (
     artifact_file,
     list_artifacts,
 )
-from backend.app.database import Base, create_database_engine
+from backend.app.database import check_schema, create_database_engine
 from backend.app.device_claims import (
     CLAIM_WINDOW,
     ClaimNotAllowedError,
@@ -163,7 +163,12 @@ def authenticate_caregiver(
     if not isinstance(uid, str) or not uid:
         raise HTTPException(status_code=401, detail="Token de cuidador inválido.")
     email = claims.get("email")
-    return CaregiverIdentity(uid=uid, email=email if isinstance(email, str) else None)
+    name = claims.get("name")
+    # Um nome vazio conta como ausente; o corte respeita o tamanho da coluna.
+    name = name.strip()[:128] or None if isinstance(name, str) else None
+    return CaregiverIdentity(
+        uid=uid, email=email if isinstance(email, str) else None, name=name
+    )
 
 
 def get_or_create_caregiver(
@@ -173,7 +178,9 @@ def get_or_create_caregiver(
     """Cria o perfil local após autenticação e tolera dois primeiros acessos simultâneos."""
     caregiver = session.get(Caregiver, identity.uid)
     if caregiver is None:
-        caregiver = Caregiver(uid=identity.uid, email=identity.email)
+        caregiver = Caregiver(
+            uid=identity.uid, email=identity.email, name=identity.name
+        )
         session.add(caregiver)
         try:
             session.flush()
@@ -182,8 +189,12 @@ def get_or_create_caregiver(
             caregiver = session.get(Caregiver, identity.uid)
             if caregiver is None:
                 raise
-    elif caregiver.email != identity.email:
-        caregiver.email = identity.email
+    else:
+        if caregiver.email != identity.email:
+            caregiver.email = identity.email
+        # Um token antigo, emitido antes de o nome existir, não pode apagar o nome guardado.
+        if identity.name is not None and caregiver.name != identity.name:
+            caregiver.name = identity.name
     return caregiver
 
 
@@ -204,10 +215,9 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app_engine = engine or create_database_engine()
-        # Cria o esquema inicial e falha no arranque se a base de dados estiver indisponível.
-        Base.metadata.create_all(app_engine)
-        with app_engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
+        # As tabelas vêm dos scripts SQL. Falha no arranque se a base de dados estiver
+        # indisponível ou se faltar correr algum script.
+        check_schema(app_engine)
         app.state.engine = app_engine
         app.state.session_factory = sessionmaker(
             bind=app_engine, expire_on_commit=False
@@ -241,9 +251,11 @@ def create_app(
     ) -> CaregiverIdentity:
         """Confirma o token, sincroniza o perfil e devolve a identidade do cuidador."""
         identity = authenticate_caregiver(request, credentials)
-        get_or_create_caregiver(session, identity)
+        caregiver = get_or_create_caregiver(session, identity)
         session.commit()
-        return identity
+        return CaregiverIdentity(
+            uid=caregiver.uid, email=caregiver.email, name=caregiver.name
+        )
 
     @app.get(
         "/v1/caregivers/me/devices",
@@ -522,7 +534,7 @@ def create_app(
             # Calcula a hora do evento usando a hora de receção e a idade monotónica do recetor.
             occurred_at=received_at - timedelta(milliseconds=payload.age_ms),
             received_at=received_at,
-            payload=payload.model_dump(mode="json", by_alias=True),
+            payload=payload.to_storage(),
         )
         try:
             session.add(event)
@@ -563,7 +575,7 @@ def create_app(
         check_content_encoding(request)
         device = authenticate_device(payload.device_id, credentials, session)
         device.last_seen = datetime.now(timezone.utc)
-        device.last_heartbeat = payload.model_dump(mode="json", by_alias=True)
+        device.last_heartbeat = payload.to_storage()
         # Um novo sinal de vida invalida qualquer estado offline registado anteriormente.
         device.offline_notified = False
         session.commit()

@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from backend.app import device_claims
 from backend.app.artifacts import ARTIFACT_DIR_ENV, add_artifact, read_firmware, read_model
+from backend.app.database import Base
 from backend.app.device_claims import activate_claim, hash_secret, release_device
 from backend.app.link_caregiver import set_caregiver_device_link
 from backend.app.main import create_app
@@ -81,6 +82,7 @@ def backend():
         who = token.removeprefix("id-token-")
         return {"uid": who, "email": f"{who}@example.test"}
 
+    Base.metadata.create_all(engine)
     with TestClient(create_app(engine=engine, caregiver_token_verifier=verify)) as client:
         yield Backend(client, engine)
 

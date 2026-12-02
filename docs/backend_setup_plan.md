@@ -24,8 +24,8 @@ Other differences:
 
 - The limit of 10 claims per hour also counts the refused ones, in a table of their own.
 - `python -m backend.app.release_device` frees a receiver whose label was lost or changed.
-- The new tables are in `backend/sql/004_device_setup.sql`, for the schema scripts of the
-  `feat/database-schema` branch.
+- The new tables are in `backend/sql/004_device_setup.sql`. Run it after `003`: the API does
+  not create tables, and does not start without them.
 
 ## Decisions
 

@@ -1,6 +1,6 @@
 -- WiSentry: receiver registration from the app, and model and firmware files.
 -- Source of truth: backend/app/models.py.
--- Prerequisite: 003_caregiver_name.sql (branch feat/database-schema).
+-- Prerequisite: 003_caregiver_name.sql.
 -- Run once while the four tables below do not yet exist. Existing tables are not changed.
 
 BEGIN;

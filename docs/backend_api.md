@@ -97,7 +97,7 @@ Each fall is reported in two stages, both with the same `event_id`:
 
 | Field | Type | Notes |
 |---|---|---|
-| `schema` | int | `1`. A backend must ignore fields it does not know. |
+| `schema` | int | `1`. A backend must accept fields it does not know, and keep them in the event log. |
 | `device_id` | string | Must match the device the token belongs to. |
 | `event_id` | string | Idempotency key. |
 | `stage` | string | `detected` or `assessed`. |

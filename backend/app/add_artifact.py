@@ -14,7 +14,7 @@ from backend.app.artifacts import (
     add_artifact,
     artifact_dir,
 )
-from backend.app.database import Base, create_database_engine
+from backend.app.database import check_schema, create_database_engine
 
 
 def main() -> None:
@@ -32,7 +32,7 @@ def main() -> None:
 
     folder = artifact_dir()
     engine = create_database_engine()
-    Base.metadata.create_all(engine)
+    check_schema(engine)
     with Session(engine) as session:
         try:
             artifact = add_artifact(

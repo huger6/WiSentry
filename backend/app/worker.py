@@ -4,7 +4,7 @@ import logging
 
 from sqlalchemy.orm import sessionmaker
 
-from backend.app.database import Base, create_database_engine
+from backend.app.database import check_schema, create_database_engine
 from backend.app.notifications import run_worker_forever
 
 
@@ -15,7 +15,7 @@ def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     engine = create_database_engine()
-    Base.metadata.create_all(engine)
+    check_schema(engine)
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
     try:
         run_worker_forever(session_factory)

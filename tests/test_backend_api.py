@@ -1,4 +1,5 @@
 import hashlib
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -6,10 +7,11 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from backend.app import notifications
+from backend.app.database import Base
 from backend.app.main import create_app
 from backend.app.link_caregiver import set_caregiver_device_link
 from backend.app.models import (
@@ -46,6 +48,7 @@ def backend() -> tuple[TestClient, Engine]:
             raise HTTPException(status_code=401, detail="Invalid test identity token.")
         return {"uid": "firebase-user-123", "email": "caregiver@example.test"}
 
+    Base.metadata.create_all(engine)
     app = create_app(engine=engine, caregiver_token_verifier=verify_test_caregiver)
     with TestClient(app) as client:
         with Session(engine) as session:
@@ -224,6 +227,7 @@ def test_caregiver_identity_endpoint_verifies_firebase_token(
     assert response.json() == {
         "uid": "firebase-user-123",
         "email": "caregiver@example.test",
+        "name": None,
     }
     with Session(engine) as session:
         caregiver = session.get(Caregiver, "firebase-user-123")
@@ -745,3 +749,82 @@ def test_administrative_caregiver_device_link_can_be_added_and_removed(
         )
     with Session(engine) as session:
         assert session.get(CaregiverDevice, ("firebase-user-123", DEVICE_ID)) is None
+
+
+def test_unknown_payload_fields_are_kept(backend: tuple[TestClient, Engine]) -> None:
+    client, engine = backend
+    headers = {
+        "Authorization": f"Bearer {DEVICE_TOKEN}",
+        "Content-Type": "application/json",
+    }
+    event = event_payload() | {"future": {"a": [1, 2]}, "not_a_number": float("nan")}
+
+    # O json da biblioteca padrão escreve NaN, que o PostgreSQL não aceita em JSON.
+    response = client.post("/v1/events", content=json.dumps(event), headers=headers)
+    heartbeat = client.post(
+        "/v1/heartbeat", json=heartbeat_payload() | {"future": "x"}, headers=headers
+    )
+
+    assert response.status_code == heartbeat.status_code == 200
+    with Session(engine) as session:
+        stored = session.scalar(select(DeviceEvent)).payload
+        assert stored == event | {"not_a_number": None}
+        assert session.get(Device, DEVICE_ID).last_heartbeat["future"] == "x"
+
+
+def test_caregiver_name_follows_the_token_but_is_never_erased(
+    backend: tuple[TestClient, Engine],
+) -> None:
+    _, engine = backend
+    claims: dict = {"uid": "named-user", "email": "caregiver@example.test"}
+    app = create_app(engine=engine, caregiver_token_verifier=lambda _token: claims)
+    with TestClient(app) as client:
+
+        def stored_name() -> str | None:
+            response = client.get(
+                "/v1/caregivers/me", headers={"Authorization": "Bearer x"}
+            )
+            assert response.status_code == 200
+            with Session(engine) as session:
+                name = session.get(Caregiver, "named-user").name
+            assert response.json()["name"] == name
+            return name
+
+        assert stored_name() is None
+        claims["name"] = "  Ana Silva "
+        assert stored_name() == "Ana Silva"
+        claims["name"] = "   "
+        assert stored_name() == "Ana Silva"
+        del claims["name"]
+        assert stored_name() == "Ana Silva"
+        claims["name"] = "x" * 300
+        assert stored_name() == "x" * 128
+
+
+@pytest.mark.parametrize("new_account_linked", [False, True])
+def test_pending_alert_after_phone_changes_account(
+    backend: tuple[TestClient, Engine], new_account_linked: bool
+) -> None:
+    client, engine = backend
+    token_id = _associate_caregiver_with_fcm_token(engine)
+    _post_event(client, 1)
+    with Session(engine) as session:
+        session.add(Caregiver(uid="other-user"))
+        session.flush()
+        if new_account_linked:
+            session.add(CaregiverDevice(caregiver_uid="other-user", device_id=DEVICE_ID))
+        session.get(CaregiverFcmToken, token_id).caregiver_uid = "other-user"
+        session.commit()
+
+    delivered: list[str] = []
+    run_worker_once(
+        sessionmaker(bind=engine, expire_on_commit=False),
+        sender=lambda token, _data: delivered.append(token),
+    )
+
+    assert len(delivered) == (1 if new_account_linked else 0)
+    with Session(engine) as session:
+        delivery = session.scalar(select(NotificationDelivery))
+        assert delivery.status == ("sent" if new_account_linked else "failed")
+        assert delivery.last_error == (None if new_account_linked else "not_linked")
+        assert session.scalar(select(NotificationOutbox)).status == "completed"

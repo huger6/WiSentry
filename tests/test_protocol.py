@@ -51,7 +51,7 @@ def test_v2_frame_types_roundtrip_fragmented_and_spec_matches_header():
     header = (ROOT / 'firmware/components/csi_receiver/protocol_codec.h').read_text()
     for name, value in TYPE_IDS.items():
         assert f'PROTOCOL_{name} = {value}' in header
-    assert spec['version'] == 2 and len(TYPES) == 8
+    assert spec['version'] == 2 and len(TYPES) == 10
     assert spec['payloads']['STATUS'][-6:] == ['rx_bytes:u32', 'frames_ok:u32', 'crc_errors:u32',
                                                'version_errors:u32', 'cmd_dropped:u32', 'ack_send_fail:u32']
     assert f'PROTOCOL_STATUS_PAYLOAD_SIZE = {STATUS_PAYLOAD_SIZE}' in header

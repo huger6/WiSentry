@@ -1,193 +1,277 @@
-# Secure BLE provisioning
+# Receiver setup over BLE and USB (version 2)
 
-The Android app configures an ESP32-C5 over Bluetooth Low Energy (BLE). BLE is
-used only for local setup; remote fall notifications continue to use the
-existing backend-to-Firebase Cloud Messaging (FCM) path.
+A receiver needs to know its Wi-Fi network, its room and, optionally, the backend. Setup
+gives it that configuration. It can also install a new **model** or a whole new
+**firmware**, without ESP-IDF.
 
-The app sends Wi-Fi credentials and room metadata. Backend URL, device token,
-heartbeat interval, and model selection are not changed by this flow; they
-continue to come from NVS or the firmware's development Kconfig defaults.
+The firmware is [`firmware/detector_ble`](../firmware/detector_ble/README.md). There are
+two ways to reach it, and both carry the same messages:
 
-## Security and dependencies
-
-The firmware uses Espressif `network_provisioning` 1.4.0 in
-`NETWORK_PROV_MODE_SESSION_ONLY` mode. Its standard BLE provisioning service
-provides Espressif protocomm Security 1. The Flutter app uses
-`esp_provisioning_ble` 1.2.1 for Security 1 and encrypted custom data, with
-`flutter_blue_plus` 1.36.8 as the BLE GATT transport. The provisioning package
-does not scan or connect BLE devices itself, so the app combines the two
-packages rather than treating a generic BLE plugin as the security protocol.
-
-Security 1 authenticates the session with a proof of possession (PoP), uses
-X25519 key agreement, and encrypts the session with AES-CTR. The app requests
-the PoP from the physical device label and checks the ESP32 identity
-(`wisentry-` plus its base-MAC address) only after authentication. A Bluetooth
-name or advertised service UUID is used for discovery, not trusted as identity.
-The PoP is a per-device secret: anyone who can read the label can authenticate
-locally, so keep the label with the device and do not publish its code.
-
-Verbose logging in the provisioning library is not enabled. The application
-does not log the PoP, Wi-Fi password, or received credentials. The firmware
-prints the PoP only on the explicit label-preparation button action described
-below; this output is intentionally sensitive.
-
-## Device activation and label preparation
-
-The FireBeetle 2 ESP32-C5 BOOT button is GPIO28. The default firmware action is:
-
-| Action | Result |
-|---|---|
-| Hold BOOT for 3 seconds | Start BLE setup/advertising. This also opens setup on an already configured receiver. |
-| Hold BOOT for 5 seconds, then release before 10 seconds | Print the PoP once to the USB Serial/JTAG console for preparing the physical label. |
-| Hold BOOT for 10 seconds | Erase stored network/backend settings and reboot. The PoP and model are preserved. |
-
-If there is no valid Wi-Fi configuration and no development Wi-Fi fallback,
-setup starts automatically at boot. The tracked development `sdkconfig` has a
-valid emitter fallback, so a receiver built with those defaults requires the
-3-second BOOT hold to open setup.
-
-### Prepare a device label
-
-1. Build and flash the firmware to that individual ESP32-C5. Stop the data
-   collector first; it owns the USB port. Open a plain serial terminal on the
-   receiver's USB Serial/JTAG console.
-2. Boot the receiver once. Hold BOOT for 5 seconds and release it before the
-   10-second factory-reset threshold.
-3. Copy the 24-character lowercase hexadecimal PoP printed by the explicit
-   action onto that unit's physical label. Do not copy it into source files,
-   issue trackers, normal logs, or shared build artifacts.
-4. Verify the printed code is legible, then close the terminal. The value is
-   generated from 12 bytes of ESP hardware random output after the Wi-Fi RF
-   entropy source is enabled, then stored in NVS. Further boots retain the same
-   value.
-
-If the output is missing, ensure the collector is stopped and the terminal is
-connected to the receiver's USB Serial/JTAG console, then repeat the 5-second
-hold. The collector build redirects ESP log messages into session frames, so
-ordinary log output is not a reliable way to retrieve the label code; this
-explicit action writes directly to the serial console.
-
-### Factory reset and PoP rotation
-
-The 10-second BOOT reset erases Wi-Fi, backend, room, and heartbeat settings,
-but intentionally preserves the PoP and uploaded model. The same label remains
-valid after this reset. Setup then opens automatically only if no usable
-development Wi-Fi fallback is present; otherwise hold BOOT for 3 seconds.
-
-Erasing/replacing the NVS partition (including an NVS erase caused by an
-incompatible or damaged partition) removes the PoP. The next boot creates a
-new random PoP, so the old label no longer works: repeat label preparation and
-replace the physical label. Treat reflashing that preserves NVS differently
-from an operation that erases NVS.
-
-## App setup steps
-
-1. Install and open the Android app. Choose **Adicionar dispositivo** and grant
-   the requested Bluetooth permissions. On Android 11 and older, Android also
-   requires location permission for BLE scans; the app asks only for
-   foreground access. Enable Bluetooth if prompted.
-2. Put the receiver into setup mode: hold BOOT for 3 seconds. On first setup
-   with no Wi-Fi configuration and no development fallback, it starts
-   advertising on its own.
-3. Select the discovered `WiSentry-XXXXXX` device. Enter the PoP from its
-   physical label, Wi-Fi SSID and password, and the room name. The app derives
-   an ASCII room ID from the name; the device-specific fallback is used if the
-   name cannot produce a slug.
-4. The app authenticates the device, displays its verified device ID, and sends
-   the configuration through the encrypted protocomm custom-data endpoint.
-   It then polls Wi-Fi status. On success, the firmware persists the settings,
-   stops BLE provisioning, and restarts. On failure it reports the connection
-   or validation reason; check the inputs and retry.
-
-The app requests an Android BLE MTU of 256 and requires at least 189. The
-largest configuration message is 186 bytes (6-byte header plus maximum SSID,
-password, room ID, and room name); Security 1's AES-CTR encryption does not
-change its length, so it fits in one ATT write at that minimum. The Espressif
-custom-data API splits payloads into 256-byte pieces, but the current bounded
-configuration fits in one piece. A phone that cannot negotiate a sufficient
-MTU is rejected with a visible error.
-
-The current UI only supports Android. It does not test backend reachability:
-success means the ESP32 joined Wi-Fi and saved configuration. The backend
-settings remain those already stored on the device or supplied by development
-defaults.
-
-## BLE protocol
-
-The firmware and app use the Espressif BLE provisioning service UUID
-`021a9004-0382-4aea-bff4-6b3f1c5adfb4`. Security/session endpoints use
-characteristic UUIDs `021aff51-0382-4aea-bff4-6b3f1c5adfb4`
-(`prov-session`) and `021aff53-0382-4aea-bff4-6b3f1c5adfb4` (`proto-ver`).
-The encrypted application endpoint is `custom-data`, UUID
-`021aff54-0382-4aea-bff4-6b3f1c5adfb4`.
-
-The compact custom-data protocol is binary; all string lengths are UTF-8 byte
-counts, and strings have no terminator:
-
-| Request | Payload | Response |
+| Way | Used by | What protects it |
 |---|---|---|
-| `GET_INFO` `01` | None | `81, version, configured, id_length, device_id` |
-| `SET_CONFIG` `02` | `version, ssid_len, password_len, room_id_len, room_name_len, ssid, password, room_id, room_name` | `82, status` |
-| `GET_STATUS` `03` | None | `83, state, failure_reason` |
+| **BLE** | The Android app | The 24-character code on the device label, and encryption |
+| **USB cable** | The PC (`tools/provision.py`) and the Android app (USB-C OTG) | Physical access to the board |
 
-Protocol version is `1`. `configured` is `0` or `1`. A `SET_CONFIG` status of
-`0` means accepted for connection testing; `1` malformed/unsupported request;
-`2` another test is in progress; `3` invalid fields; and `4` the test task
-could not start. Status states are `0` idle, `1` connecting, `2` success, and
-`3` failed. Failure reasons are `1` network not found, `2` Wi-Fi
-authentication failed, `3` association/other connection failure, and `4`
-NVS persistence failure.
+The numbers of all messages are in `provisioning_spec.json`. The firmware (C), the PC tool
+(Python) and the app (Dart) are tested against it and against
+`docs/provisioning_golden_vectors.json`.
 
-The SSID must be 1–32 bytes, Wi-Fi password 8–64 bytes, room ID 1–36 ASCII
-characters from `[A-Za-z0-9._-]`, and room name 1–48 UTF-8 bytes. The Wi-Fi
-password and PoP are never returned by the endpoint.
+## Detecting and setup never run together
 
-## Operational effects and recovery
+The receiver either detects falls or is in setup. It **restarts** to change from one to the
+other:
 
-BLE advertising and Security 1 use additional RAM while setup is active. The
-firmware uses the provisioning component's BLE deinitialization handler and
-reboots after successful persistence, so BLE is not kept active during normal
-operation. The exact RAM/heap cost has not been measured on hardware.
+- BLE needs most of the free memory, so it could not share it with the detector.
+- A new model or firmware is loaded cleanly at the next start.
+- BLE never competes with CSI capture for the radio.
 
-Opening BLE on a configured receiver temporarily reconfigures its Wi-Fi
-connection. CSI capture/inference and the existing alert/FCM pipeline are not
-replaced, but the Wi-Fi transition can create a capture gap. If the new
-network test fails, firmware attempts to restore the previous Wi-Fi credentials
-and remains available for another attempt. If the app or BLE link disconnects,
-reopen setup with BOOT and repeat the authenticated flow.
+### When setup opens
 
-Troubleshooting:
+| Trigger | How it ends |
+|---|---|
+| There is no Wi-Fi network to join (new board, or after a factory reset) | Only when a network is stored |
+| BOOT is held for 3 to 5 seconds, then released | `FINISH`, or 10 minutes without requests |
+| The PC or the app asks over USB (`ENTER_SETUP`) | Same |
+| The stored network has failed for 10 minutes | Same; it also ends when that network works again, tried once a minute |
 
-- **No device found:** check receiver power, enable Bluetooth, grant permissions,
-  and hold BOOT for 3 seconds. Confirm another app/collector is not holding the
-  serial port only when preparing the label.
-- **PoP mismatch:** verify the label belongs to the selected receiver. After an
-  NVS erase or replacement, generate and attach a new label.
-- **Wi-Fi not found/authentication failed:** check the SSID and password and
-  confirm the access point supports the model's required band (the current
-  model may require 5 GHz).
-- **BLE disconnect during setup:** reactivate setup and retry. A successful
-  configuration is persisted before BLE is shut down; if the phone lost the
-  final status, check whether the device rebooted and reconnect to verify.
-- **Permission denied:** grant nearby-device/Bluetooth access in Android
-  settings; older Android versions also need foreground location for scanning.
+A crash during setup never brings setup back: the next start detects.
 
-## Validation and hardware test
+### Button and LED
 
-From `mobile\`, install packages, run formatting, analysis, tests, and build the
-Android debug APK:
+The FireBeetle 2 ESP32-C5 has its BOOT button on GPIO28 and its LED on GPIO15.
 
-```powershell
-flutter pub get
-dart format lib test
-flutter analyze
-flutter test
-flutter build apk --debug
+| Hold BOOT for | LED while holding | What happens |
+|---|---|---|
+| 3 to 5 s, then release | Steady | Opens setup |
+| 5 to 10 s, then release | Blinks very fast | Prints the label code on the USB console |
+| 10 s | Off again | **Factory reset**: erases Wi-Fi, room and backend, then restarts |
+
+A factory reset keeps the label code and the uploaded model.
+
+| LED | Meaning |
+|---|---|
+| Off | Detecting |
+| Blinks once per second | Setup is open |
+| Blinks five times per second | Connecting to Wi-Fi |
+
+## The label code
+
+Each receiver creates its own code once: 24 hexadecimal characters (96 random bits), stored
+in NVS. Whoever has it can configure the receiver over BLE **and install any
+`wisentry_detector_ble` firmware on it**. Keep it on the device and out of Git, logs and
+messages.
+
+To prepare a label:
+
+1. Stop `serial_collector.py` and the ESP-IDF monitor.
+2. Run `python tools\provision.py --port COM19 label`. Holding BOOT for 5 to 10 s prints it
+   too.
+3. Write the code on that board's label.
+
+Erasing the NVS partition (for example `idf.py erase-flash`) creates a new code, and the old
+label stops working.
+
+## BLE
+
+The app scans for `WiSentry-XXXXXX` (the last three bytes of the MAC). The service comes
+from ESP-IDF's `protocomm`, with its **Security 1**: an X25519 key exchange combined with
+the label code, then AES-CTR encryption of every message.
+
+| Characteristic | UUID |
+|---|---|
+| Service | `021a9004-0382-4aea-bff4-6b3f1c5adfb4` |
+| `prov-session` (key exchange) | `021aff51-0382-4aea-bff4-6b3f1c5adfb4` |
+| `proto-ver` | `021aff53-0382-4aea-bff4-6b3f1c5adfb4` |
+| `custom-data` (the messages below) | `021aff54-0382-4aea-bff4-6b3f1c5adfb4` |
+
+- A request is **written** to `custom-data`, and its response is **read** from it.
+- A request has at most 512 bytes, and at most the negotiated MTU minus 3. The app needs an
+  MTU of 185 or more.
+- A lost message leaves the encryption out of step, so a request is never repeated on the
+  same connection. The client connects again and continues.
+- Wi-Fi uses modem sleep during setup, which ESP-IDF requires while BLE is on.
+
+## USB
+
+Messages travel in two frame types of the [USB protocol](protocol.md): `PROVISION` (9, to
+the receiver) and `PROVISION_RESULT` (10, back). A request has at most 1024 bytes.
+
+While detecting, only `GET_INFO`, `GET_STATUS`, `GET_LABEL` and `ENTER_SETUP` work. Clients
+send `ENTER_SETUP`, wait for the restart and continue. The PC tool and the app do this on
+their own.
+
+## Messages
+
+```
+Request    u8 op | u8 request_id | payload
+Response   u8 op + 0x80 | u8 request_id | u8 status | payload
 ```
 
-The firmware build/flash must use the ESP-IDF 6.1 environment and the
-`esp32c5` target. After building and flashing, test the label action, BLE scan,
-correct and incorrect PoP, successful Wi-Fi setup, invalid credentials,
-reconfiguration, persistence after reboot, 10-second reset behavior, and the
-existing CSI/inference/backend behavior. Do not treat compilation or host
-tests as physical-device validation.
+- The client sends one request at a time and waits for its response.
+- Fields are `u8 type | u8 length | value`. Integers are little-endian. Strings are UTF-8
+  with no terminator.
+
+| Op | Name | Request payload | Response payload |
+|---:|---|---|---|
+| 1 | `GET_INFO` | — | [Info fields](#info-fields) |
+| 2 | `GET_STATUS` | — | [Status fields](#status-fields) |
+| 3 | `SET_CONFIG` | [Config fields](#config-fields) | — |
+| 4 | `COMMIT_CONFIG` | Optional `u8 flags` (1 = save without testing) | — |
+| 5 | `UPLOAD_BEGIN` | `u8 kind`, `u32 size`, `u8[32] sha256` | `u16 max_chunk`, `u32 next_offset` |
+| 6 | `UPLOAD_CHUNK` | `u32 offset`, data | `u32 next_offset` |
+| 7 | `UPLOAD_COMMIT` | — | `u8 length`, model ID or firmware version |
+| 8 | `UPLOAD_ABORT` | — | — |
+| 9 | `USE_DEFAULT_MODEL` | — | — |
+| 10 | `FINISH` | — | —; restarts 1.5 s later and detects |
+| 11 | `FACTORY_RESET` | The 4 bytes `RSET`, against accidents | —; restarts |
+| 12 | `ENTER_SETUP` (USB only) | — | —; restarts into setup |
+| 13 | `GET_LABEL` (USB only) | — | 24 ASCII characters |
+
+### Configuration
+
+1. `SET_CONFIG` stores fields in RAM. If one field is wrong, none of that message is kept.
+2. `COMMIT_CONFIG` combines them with the configuration in use, then tests the Wi-Fi.
+3. **Nothing is saved unless the Wi-Fi works.** A wrong password never replaces a good one.
+4. After saving, the receiver sends one heartbeat to the backend, if there is one. A backend
+   failure does not undo the save.
+5. `GET_STATUS` shows the progress.
+
+After an accepted commit the pending fields are forgotten, so a client that retries sends
+all of them again.
+
+### Config fields
+
+| Type | Field | Value |
+|---:|---|---|
+| 1 | `wifi_ssid` | 1–32 bytes |
+| 2 | `wifi_password` | 8–64 bytes (WPA2/WPA3-Personal) |
+| 3 | `backend_url` | 8–128 bytes: `https://host[:port][/base]`, no final `/`; empty removes it |
+| 4 | `device_token` | 16–128 printable ASCII characters, no space or `"`; empty removes it |
+| 5 | `room_id` | 1–36 of `[A-Za-z0-9._-]` |
+| 6 | `room_name` | 1–48 bytes; a new `room_id` without a name uses the ID |
+| 7 | `heartbeat_interval_s` | u16, 60–3600 |
+
+- The backend needs both its URL and its token, or neither. With neither, alarms stay on
+  the receiver.
+- `http://` works only with the laboratory option `WISENTRY_ALLOW_HTTP`.
+- No message ever returns the password or the token.
+
+### Uploads (model and firmware)
+
+`kind` is 1 for a [model package](model_package.md) and 2 for a firmware image (`.bin`).
+
+1. `UPLOAD_BEGIN` announces the size and the SHA-256. Beginning the **same file** again
+   continues where it stopped, for example after a lost connection.
+2. `UPLOAD_CHUNK` sends the bytes in order. A repeated last chunk is acknowledged again; any
+   other wrong offset returns `BAD_OFFSET` with the expected one.
+3. `UPLOAD_COMMIT` checks everything and selects the file for the next start.
+4. `FINISH` restarts.
+
+| | Model | Firmware |
+|---|---|---|
+| Written to | `model` partition (256 KB) | The application slot not running (1792 KB) |
+| Checked | SHA-256, every [package rule](model_package.md#validation-rules), memory needed | SHA-256, chip, image checksum, project name `wisentry_detector_ble` |
+| If the upload fails | The built-in model runs | The current firmware stays |
+| If the new one is bad | Refused at `UPLOAD_COMMIT` | The bootloader goes back to the previous firmware if the new one resets within 30 s |
+
+The firmware image is **not signed**: the label code (BLE) or the cable (USB) is the only
+protection. This is enough for a research project. A product would add signed images.
+
+### Info fields
+
+| Type | Field | Value |
+|---:|---|---|
+| 1 | `protocol_version` | u8, `2` |
+| 2 | `device_id` | `wisentry-` + 12 hex digits |
+| 3 | `firmware_version` | string |
+| 4 | `configured` | u8: a Wi-Fi network is stored |
+| 5 | `model_id` | string, empty without a model |
+| 6 | `model_source` | u8: 0 none, 1 built in, 2 uploaded |
+| 7 | `model_hash` | First 8 bytes of the package's SHA-256 |
+| 8 | `max_message` | u16 |
+| 9 | `max_model_size` | u32 |
+| 10, 16, 11, 12 | `room_id`, `room_name`, `wifi_ssid`, `backend_url` | Only when configured |
+| 13 | `project_name` | string |
+| 14 | `max_firmware_size` | u32 |
+| 15 | `setup_mode` | u8: 1 in setup, 0 while detecting |
+
+### Status fields
+
+| Type | Field | Value |
+|---:|---|---|
+| 1 | `state` | u8, see below |
+| 2 | `wifi_error` | u8: 0 none, 1 not found, 2 wrong password or security, 3 refused, 4 no IP address, 5 other |
+| 3, 4, 5 | `ipv4`, `rssi`, `wifi_channel` | Only when connected |
+| 6 | `backend_http_status` | u16, 0 without a response |
+| 7 | `backend_error` | u8: 0 none, 1 DNS, 2 connect, 3 TLS, 4 timeout, 5 HTTP status, 6 other |
+| 8, 9, 10 | `upload_kind`, `upload_offset`, `upload_size` | Only during an upload |
+
+| `state` | Name | Meaning |
+|---:|---|---|
+| 0 | `UNCONFIGURED` | Nothing stored |
+| 1 | `CONFIGURED` | Stored, nothing in progress |
+| 2 | `WIFI_CONNECTING` | Testing |
+| 3 | `WIFI_FAILED` | Nothing was saved; see `wifi_error` |
+| 4 | `WIFI_CONNECTED` | Saving |
+| 5 | `BACKEND_CHECKING` | Saved; sending the check heartbeat |
+| 6 | `BACKEND_FAILED` | Saved; see `backend_error` |
+| 7 | `ONLINE` | Saved; Wi-Fi and backend work |
+| 8 | `DETECTING` | Normal operation (USB only) |
+| 9 | `SAVE_FAILED` | Wi-Fi worked, the flash write did not |
+| 10 | `LOCAL_ONLY` | Saved; Wi-Fi works, no backend configured |
+
+### Status codes
+
+| Code | Name | Meaning |
+|---:|---|---|
+| 0 | `OK` | |
+| 1 | `UNKNOWN_OP` | This firmware does not know the request |
+| 2 | `BAD_REQUEST` | Malformed |
+| 3 | `INVALID_FIELD` | Payload: the field's type |
+| 4 | `BUSY` | Testing a network; ask again |
+| 5 | `NOT_ALLOWED` | Wrong order, or wrong transport |
+| 6 | `STORAGE_ERROR` | A flash write failed |
+| 7 | `BAD_OFFSET` | Payload: `u32` expected offset |
+| 8 | `BAD_HASH` | The bytes do not match the announced SHA-256 |
+| 9 | `BAD_PACKAGE` | Not a valid model or firmware |
+| 10 | `INCOMPATIBLE` | Valid, but not for this receiver |
+| 11 | `TOO_LARGE` | |
+| 12 | `SETUP_REQUIRED` | Send `ENTER_SETUP` first |
+
+## Using it
+
+**App.** Open **Configurar recetor**, choose Bluetooth or cable, fill in the form and press
+**Guardar e testar**. Models and firmwares come from files on the phone. The app's user
+interface supports Android only.
+
+**PC.**
+
+```powershell
+python tools\provision.py --port COM19 info
+python tools\provision.py --port COM19 config --ssid Casa --room-id sala-01 --room-name "Sala de estar"
+python tools\provision.py --port COM19 config --backend-url https://api.example.com
+python tools\provision.py --port COM19 model sala.wsm
+python tools\provision.py --port COM19 model --default
+python tools\provision.py --port COM19 firmware firmware\detector_ble\build\wisentry_detector_ble.bin
+python tools\provision.py --port COM19 factory-reset --yes
+```
+
+Passwords and tokens are asked for, so they stay out of the shell history. `--stay` keeps
+setup open afterwards.
+
+**Backend.** There is no endpoint to register a receiver yet. An administrator registers it
+and links it to the caregiver with the two commands in
+[`backend/README.md`](../backend/README.md), and the token goes into the form. The plan for
+doing this from the app is in [backend_setup_plan.md](backend_setup_plan.md).
+
+## Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| The app finds no receiver | The LED must blink once per second. Hold BOOT for 3 s. |
+| The code is refused | It belongs to that board? After an NVS erase, the label is out of date. |
+| Wi-Fi not found | Current models need a 5 GHz network. |
+| The app never opens the cable | Use a data cable and a phone with USB OTG, and accept Android's permission. |
+| The PC tool gets no answer | Close `serial_collector.py` and the monitor. Is it the `detector_ble` firmware? |
+| An upload stops | Choose the same file again: it continues. |
+| The old firmware is back after an update | The new one reset within 30 s. Read its boot log with the monitor. |

@@ -237,10 +237,14 @@ class _AlertListPageState extends State<AlertListPage> {
     );
   }
 
-  void _addDevice() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const ProvisioningPage()));
+  Future<void> _addDevice() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProvisioningPage(backendApi: _backendApi),
+      ),
+    );
+    // O recetor pode ter acabado de contactar a API.
+    if (mounted) await _refreshBackend();
   }
 
   @override
@@ -274,14 +278,24 @@ class _AlertListPageState extends State<AlertListPage> {
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.bluetooth_searching),
-                    title: const Text('Adicionar dispositivo'),
+                    title: const Text('Configurar recetor'),
                     subtitle: const Text(
-                      'Configurar um ESP32-C5 por Bluetooth BLE.',
+                      'Wi-Fi, sala, modelo e firmware, por Bluetooth ou cabo.',
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _addDevice,
                   ),
                 ),
+                if (_backendApi != null) ...[
+                  const SizedBox(height: 12),
+                  _BackendDevicesCard(
+                    email: _caregiverEmail,
+                    devices: _devices,
+                    error: _backendError,
+                    loading: _backendLoading,
+                    onRefresh: _refreshBackend,
+                  ),
+                ],
                 if (kDebugMode) ...[
                   const SizedBox(height: 12),
                   _FcmDiagnosticsCard(service: _notifications),

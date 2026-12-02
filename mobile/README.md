@@ -22,18 +22,26 @@ flutter test
 flutter build apk --debug
 ```
 
-## Configurar um ESP32-C5 por BLE
+## Configurar um recetor
 
-Na lista principal, escolha **Adicionar dispositivo**. Conceda as permissões
-Bluetooth pedidas, coloque o receiver em modo de configuração e siga o fluxo da
-app: selecionar o WiSentry anunciado, introduzir o PoP da etiqueta, SSID,
-palavra-passe Wi-Fi e nome da sala. A app valida a identidade com Espressif
-Security 1 antes de enviar os dados cifrados. A configuração BLE é local e não
-altera a integração Firebase/FCM.
+Na lista principal, escolha **Configurar recetor**. A app fala com o firmware
+`detector_ble` de duas formas:
 
-O fluxo requer Android e um BLE MTU de pelo menos 189. Os detalhes do protocolo,
-permissões por versão do Android, preparação manual da etiqueta PoP, ações do
-botão BOOT e recuperação estão em [provisioning.md](../docs/provisioning.md).
+- **Bluetooth**: escolha o recetor e escreva o código de 24 caracteres da etiqueta.
+- **Cabo USB-C**: ligue o recetor ao telemóvel (precisa de USB OTG). Não pede código.
+
+Depois pode mudar o Wi-Fi, a sala e a API, instalar um modelo (`.wsm`) ou um firmware
+(`.bin`) guardados no telemóvel, e **Concluir** para o recetor voltar a detetar quedas.
+Só funciona em Android. Os detalhes estão em [provisioning.md](../docs/provisioning.md).
+
+A API ainda não regista recetores. O token vem do administrador (ver
+[backend/README.md](../backend/README.md)); o plano para o fazer na app está em
+[backend_setup_plan.md](../docs/backend_setup_plan.md). Para preencher o endereço da API
+por omissão:
+
+```powershell
+flutter run --dart-define=WISENTRY_DEVICE_API_URL=https://api.example.com
+```
 
 ## Modo de demonstração
 

@@ -20,7 +20,9 @@ typedef enum {
     PROTOCOL_STOP = 5,
     PROTOCOL_HEARTBEAT = 6,
     PROTOCOL_START_ACK = 7,
-    PROTOCOL_STATUS = 8
+    PROTOCOL_STATUS = 8,
+    PROTOCOL_PROVISION = 9,                         // Setup request (docs/provisioning.md).
+    PROTOCOL_PROVISION_RESULT = 10                  // Its response.
 } protocol_type_t;
 
 typedef enum { PROTOCOL_START_OK = 0, PROTOCOL_START_NOT_READY = 1,

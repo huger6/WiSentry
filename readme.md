@@ -32,6 +32,8 @@ Setup, options and outputs are in the
     (CSI over USB, no model);
   - [detector](./firmware/detector/README.md): receiver with the on-device fall
     detector and alerts to the backend;
+  - [detector_ble](./firmware/detector_ble/README.md): the detector, plus setup and
+    model or firmware installation from a phone or a PC, over Bluetooth or USB;
   - [emitter](./firmware/emitter/README.md): SoftAP that answers the receiver's
     pings, for two-board captures.
 - [Machine learning pipeline](./ml_pipeline/README.md): labeled capture and

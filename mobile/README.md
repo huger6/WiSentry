@@ -37,7 +37,12 @@ botão BOOT e recuperação estão em [provisioning.md](../docs/provisioning.md)
 
 ## Modo de demonstração
 
-Sem configuração Firebase funcional, a aplicação arranca em **Modo de demonstração**.
+No ecrã de início de sessão, introduza `root` no email e `root` na palavra-passe
+para entrar sem Firebase. É uma autenticação fictícia, apenas para
+demonstrações: não dá acesso à API nem regista o token FCM, e a sessão mantém-se
+até **Terminar sessão**. Sem configuração Firebase funcional, é a única forma de
+entrar.
+
 Use **Simular queda** para criar uma ocorrência fictícia. Estes eventos são
 identificados como `DEMONSTRAÇÃO` e ficam guardados localmente, incluindo o
 reconhecimento, entre reinícios. O reconhecimento é apenas local nesta versão;

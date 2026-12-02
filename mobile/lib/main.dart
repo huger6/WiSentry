@@ -37,16 +37,17 @@ class WiSentryApp extends StatelessWidget {
       useMaterial3: true,
     ),
     home: CaregiverAuthGate(
-      child: const AlertListPage(),
+      dummyPageBuilder: (signOut) => AlertListPage(onDummySignOut: signOut),
       authenticatedPageBuilder: (auth) => AlertListPage(auth: auth),
     ),
   );
 }
 
 class AlertListPage extends StatefulWidget {
-  const AlertListPage({super.key, this.auth});
+  const AlertListPage({super.key, this.auth, this.onDummySignOut});
 
   final FirebaseAuth? auth;
+  final Future<void> Function()? onDummySignOut;
 
   @override
   State<AlertListPage> createState() => _AlertListPageState();
@@ -183,6 +184,7 @@ class _AlertListPageState extends State<AlertListPage> {
       }
     }
     await widget.auth?.signOut();
+    await widget.onDummySignOut?.call();
   }
 
   @override
@@ -246,7 +248,7 @@ class _AlertListPageState extends State<AlertListPage> {
     appBar: AppBar(
       title: const Text('WiSentry'),
       actions: [
-        if (widget.auth != null)
+        if (widget.auth != null || widget.onDummySignOut != null)
           IconButton(
             tooltip: 'Terminar sessão',
             onPressed: _signOut,
@@ -264,7 +266,10 @@ class _AlertListPageState extends State<AlertListPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                _ConfigurationBanner(firebaseReady: _firebaseReady),
+                _ConfigurationBanner(
+                  firebaseReady: _firebaseReady,
+                  dummySession: widget.onDummySignOut != null,
+                ),
                 const SizedBox(height: 12),
                 Card(
                   child: ListTile(
@@ -343,8 +348,12 @@ String _permissionLabel(AuthorizationStatus? status) => switch (status) {
 };
 
 class _ConfigurationBanner extends StatelessWidget {
-  const _ConfigurationBanner({required this.firebaseReady});
+  const _ConfigurationBanner({
+    required this.firebaseReady,
+    required this.dummySession,
+  });
   final bool firebaseReady;
+  final bool dummySession;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -356,10 +365,16 @@ class _ConfigurationBanner extends StatelessWidget {
             : Theme.of(context).colorScheme.tertiary,
       ),
       title: Text(
-        firebaseReady ? 'Notificações configuradas' : 'Modo de demonstração',
+        dummySession
+            ? 'Sessão de demonstração (root)'
+            : firebaseReady
+            ? 'Notificações configuradas'
+            : 'Modo de demonstração',
       ),
       subtitle: Text(
-        firebaseReady
+        dummySession
+            ? 'Sem ligação à API. Inicie sessão com uma conta para a usar.'
+            : firebaseReady
             ? 'FCM ativo. A ligação à API e os dispositivos aparecem abaixo.'
             : 'Firebase não configurado. Os alertas apresentados são fictícios.',
       ),

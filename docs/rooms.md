@@ -41,7 +41,7 @@ All values are in **metres**, and `null` means "not measured yet". [room_coordin
 | `recorded_as` | Only for old captures: the texts they have in `esp32_position` and `router_position` |
 | `note` | Optional free text |
 
-`on` is what the board stands on: `floor`, `chair`, `table`, `shelf`, `cabinet`, `tv_stand`, `fridge`, `window_sill`, `wall`, `ceiling`, `other`.
+`on` is what the board stands on: `floor`, `chair`, `table`, `shelf`, `cabinet`, `tv_stand`, `fridge`, `appliance`, `window_sill`, `wall`, `ceiling`, `other`.
 
 ## Example
 
@@ -99,10 +99,10 @@ The collector warns when the setup is not described, and records anyway.
 
 ## Choosing a model (planned)
 
-1. The app asks for the same things, with fewer fields: size, the two boards on a plan, their heights, and where the person usually is.
-2. Each model says in which setups it was trained. Today a model package only has the names of the rooms.
-3. The profile of the new room is compared with the profiles of the setups, and the app suggests the model of the closest one.
-4. When nothing is close enough, the app suggests the general model, trained in every room.
+1. **Done:** the app asks for the same things, with fewer fields, and the API keeps them ([backend_api.md](backend_api.md#room-description)). Rooms are always rectangles there.
+2. **Not done:** each model says in which setups it was trained. Today a model package only has the names of the rooms.
+3. **Not done:** the profile of the new room is compared with the profiles of the setups, and the app suggests the model of the closest one.
+4. **Not done:** when nothing is close enough, the app suggests the general model, trained in every room.
 
 Before step 3 is written, it has to be shown that similar profiles really mean a better model:
 

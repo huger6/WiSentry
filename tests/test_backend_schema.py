@@ -76,7 +76,11 @@ def test_outdated_schema_is_reported() -> None:
     with pytest.raises(RuntimeError) as error:
         check_schema(engine)
     missing = str(error.value).split("Missing: ")[1].split(". ")[0].split(", ")
-    assert sorted(missing) == ["artifacts", "device_claim_attempts", "device_claims", "device_labels"]
+    assert sorted(missing) == ["artifacts", "device_claim_attempts", "device_claims", "device_labels", "device_rooms"]
+
+    run_scripts(engine, SCRIPTS[3:4])
+    with pytest.raises(RuntimeError, match=r"Missing: device_rooms\."):
+        check_schema(engine)
 
 
 def test_api_refuses_to_start_without_the_tables() -> None:

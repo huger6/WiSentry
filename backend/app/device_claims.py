@@ -13,6 +13,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.app.device_rooms import delete_room_without_caregivers
 from backend.app.models import (
     Caregiver,
     CaregiverDevice,
@@ -203,6 +204,7 @@ def unlink_device(session: Session, caregiver_uid: str, device_id: str) -> bool:
     link = session.get(CaregiverDevice, (caregiver_uid, device_id))
     if link is not None:
         session.delete(link)
+        delete_room_without_caregivers(session, device_id)
     session.commit()
     return link is not None
 
@@ -217,6 +219,7 @@ def release_device(session: Session, device_id: str) -> None:
     session.execute(
         delete(CaregiverDevice).where(CaregiverDevice.device_id == device_id)
     )
+    delete_room_without_caregivers(session, device_id)
     session.execute(delete(DeviceClaim).where(DeviceClaim.device_id == device_id))
     label = session.get(DeviceLabel, device_id)
     if label is None:

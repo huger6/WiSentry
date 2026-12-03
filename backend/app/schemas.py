@@ -154,6 +154,13 @@ class DeviceUpdate(BaseModel):
     _room_name = field_validator("room_name")(check_room_name)
 
 
+class RoomDescription(BaseModel):
+    """Sala descrita na app; description é nulo enquanto ninguém a descreveu."""
+
+    description: dict | None
+    updated_at: datetime | None
+
+
 class ModelSummary(BaseModel):
     """Modelo que o cuidador pode instalar."""
 

@@ -2,13 +2,18 @@
 import copy
 import json
 import math
+from pathlib import Path
+import re
 
 import pytest
 
 from ml_pipeline import rooms as rooms_command
 from ml_pipeline.data_collection.serial_collector import SESSION_FIELDS, room_warning
+from ml_pipeline.shared import rooms as room_format
 from ml_pipeline.shared.rooms import (ROOMS_FILE, RoomError, blocking_furniture, find_setup, load_rooms,
-                                      missing_measurements, parse_rooms, setup_profile)
+                                      missing_measurements, parse_description, parse_rooms, setup_profile)
+
+ROOT = Path(__file__).resolve().parents[1]
 
 FILE = {"schema": 2, "rooms": {"lab": {
     "kind": "living_room", "size": [5, 4], "ceiling": 2.6, "walls": "brick",
@@ -212,3 +217,27 @@ def test_every_setup_can_be_drawn_even_without_measurements(tmp_path):
     empty = rooms_command.draw(load_rooms(ROOMS_FILE), tmp_path)
     assert len(described) == 2 and len(empty) == sum(len(room.setups) for room in load_rooms().values())
     assert all(path.stat().st_size > 1000 for path in described + empty)
+
+
+# ------------------------------------------------------------------------------------------
+# The app
+# ------------------------------------------------------------------------------------------
+
+def test_the_description_made_in_the_app_has_the_same_numbers_as_a_recording_room():
+    # mobile/test/room_description_test.dart writes exactly this file.
+    data = json.loads((ROOT / "docs/room_description_example.json").read_text("utf-8"))
+    boards = {role: data[role] for role in ("receiver", "emitter")}
+    fields = {key: value for key, value in data.items() if key not in (*boards, "schema")}
+    recorded = parse_rooms({"schema": 2, "rooms": {"example": {**fields, "setups": {"main": boards}}}})["example"]
+    described = parse_description(data)
+    assert setup_profile(*described) == setup_profile(recorded, recorded.setups["main"])
+    assert setup_profile(*described)["line_blocked"] is False
+
+
+@pytest.mark.parametrize("enum, values", [("RoomKind", room_format.ROOM_KINDS), ("BoardSurface", room_format.SURFACES),
+                                          ("FurnitureMaterial", room_format.MATERIALS),
+                                          ("WallMaterial", room_format.WALLS)])
+def test_the_app_knows_the_same_options(enum, values):
+    source = (ROOT / "mobile/lib/models/room_description.dart").read_text(encoding="utf-8")
+    body = re.search(rf"enum {enum} .*?\{{(.*?);", source, re.S).group(1)
+    assert tuple(re.findall(r"\('([a-z_]+)',", body)) == values

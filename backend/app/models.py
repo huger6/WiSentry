@@ -203,6 +203,23 @@ class DeviceLabel(Base):
     )
 
 
+class DeviceRoom(Base):
+    """Descrição da sala onde está um recetor, feita na app (docs/rooms.md)."""
+
+    __tablename__ = "device_rooms"
+
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.device_id", ondelete="CASCADE"), primary_key=True
+    )
+    description: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
 class DeviceClaim(Base):
     """Registo pendente de um recetor, até este usar o token que lhe foi escrito."""
 

@@ -8,6 +8,8 @@ import 'package:permission_handler/permission_handler.dart';
 import '../services/backend_api.dart';
 import '../services/provisioning_protocol.dart';
 import '../services/provisioning_service.dart';
+import '../services/room_store.dart';
+import 'room_page.dart';
 
 /// Endereço da API que o recetor usa. Vazio quando a app não o conhece.
 const _defaultDeviceApiUrl = String.fromEnvironment('WISENTRY_DEVICE_API_URL');
@@ -38,6 +40,9 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
 
   /// Associar o recetor à conta ao guardar. Só existe com sessão iniciada.
   bool _linkAccount = false;
+
+  /// O recetor já está na conta: a API já aceita a descrição da sala.
+  bool _linked = false;
 
   String get _defaultApiUrl => _defaultDeviceApiUrl.isNotEmpty
       ? _defaultDeviceApiUrl
@@ -72,6 +77,7 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
     if (info != null && info.deviceId != _checkedDeviceId) {
       _checkedDeviceId = info.deviceId;
       _linkAccount = false;
+      _linked = false;
       _ssid.text = info.wifiSsid;
       _room.text = info.roomName;
       if (info.backendUrl.isNotEmpty) _apiUrl.text = info.backendUrl;
@@ -87,7 +93,10 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
       final devices = await api.listDevices();
       final linked = devices.any((device) => device.deviceId == deviceId);
       if (mounted && deviceId == _checkedDeviceId) {
-        setState(() => _linkAccount = !linked);
+        setState(() {
+          _linked = linked;
+          _linkAccount = !linked;
+        });
       }
       return linked
           ? 'Este recetor já está associado à sua conta.'
@@ -325,6 +334,21 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
           onChanged: enabled
               ? (value) => setState(() => _linkAccount = value)
               : null,
+        ),
+      if (widget.backendApi case final api? when _linked)
+        OutlinedButton.icon(
+          onPressed: _service.busy
+              ? null
+              : () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => RoomPage(
+                      store: ApiRoomStore(api, info.deviceId),
+                      title: info.roomName.isEmpty ? null : info.roomName,
+                    ),
+                  ),
+                ),
+          icon: const Icon(Icons.meeting_room_outlined),
+          label: const Text('Descrever a sala'),
         ),
       ExpansionTile(
         tilePadding: EdgeInsets.zero,

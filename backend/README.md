@@ -22,6 +22,8 @@ The SQL scripts reproduce `backend/app/models.py` for PostgreSQL and Neon:
 4. [`sql/004_device_setup.sql`](sql/004_device_setup.sql): adds `device_labels`,
    `device_claims`, `device_claim_attempts` and `artifacts`, used to register receivers
    and install files from the app. Existing tables are not changed.
+5. [`sql/005_device_rooms.sql`](sql/005_device_rooms.sql): adds `device_rooms`, the room
+   descriptions made in the app. Existing tables are not changed.
 
 These scripts are the only way to create or change the tables. The API, the worker
 and the administrative commands no longer create them: at startup they check the
@@ -29,13 +31,12 @@ tables and columns, and stop with the list of what is missing.
 
 Run each complete script once, in this order, before starting the API:
 
-- **Fresh database:** execute `001`, `002`, `003` and `004`.
-- **Existing v1 database with only `devices` and `device_events`:** execute `002`,
-  `003` and `004`.
+- **Fresh database:** execute all five, from `001` to `005`.
+- **Existing v1 database with only `devices` and `device_events`:** execute `002` to `005`.
 - **Database that already has the seven tables** (from the scripts, or created by an
-  older API version): execute `003` and `004`.
+  older API version): execute `003` to `005`.
 - **Database that also has the four tables of `004`** (the API of the BLE branch ran on
-  it, and created them at startup): execute only `003`.
+  it, and created them at startup): execute `003` and `005`.
 
 In pgAdmin, select the target database, open its Query Tool, open the SQL file
 and execute it with F5. In Neon, select the target database in the SQL Editor,
@@ -79,6 +80,7 @@ The app's caregiver endpoints are:
 - `GET /v1/caregivers/me/devices`: lists devices linked to that caregiver.
 - `POST /v1/caregivers/me/devices`: registers a receiver and returns its token once.
 - `PATCH` and `DELETE /v1/caregivers/me/devices/{device_id}`: rename its room, or leave it.
+- `GET` and `PUT /v1/caregivers/me/devices/{device_id}/room`: the room description.
 - `GET /v1/models` and `GET /v1/firmware`, and `/{name}/file` in each: files for the app.
 - `POST /v1/caregivers/me/fcm-tokens`: registers or refreshes an FCM token.
 - `DELETE /v1/caregivers/me/fcm-tokens/{token_id}`: removes one of the

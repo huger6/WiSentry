@@ -3,7 +3,10 @@
   "rooms": {
     "sala_hugo": {
       "kind": "living_room",
-      "size": [5, 4.5],
+      "size": [
+        5,
+        4.5
+      ],
       "ceiling": null,
       "walls": null,
       "openings": null,
@@ -11,17 +14,35 @@
       "fall_area": null,
       "setups": {
         "corner_hifi": {
-          "receiver": {"x": null, "y": null, "height": null, "on": null, "note": "canto direita da porta"},
-          "emitter": {"x": null, "y": null, "height": null, "on": null, "note": "canto aparelhagem"},
+          "receiver": {
+            "x": 4.8,
+            "y": 0,
+            "height": 1.85,
+            "on": "wall",
+            "note": "canto direita da porta"
+          },
+          "emitter": {
+            "x": 0.3,
+            "y": 4.3,
+            "height": 1.45,
+            "on": "appliance",
+            "note": "canto aparelhagem"
+          },
           "recorded_as": [
-            {"esp32_position": "canto direita da porta", "router_position": "canto aparelhagem"}
+            {
+              "esp32_position": "canto direita da porta",
+              "router_position": "canto aparelhagem"
+            }
           ]
         }
       }
     },
     "academy_3": {
       "kind": "classroom",
-      "size": [7.5, 4.6],
+      "size": [
+        7.5,
+        4.6
+      ],
       "ceiling": null,
       "walls": null,
       "openings": null,
@@ -29,18 +50,39 @@
       "fall_area": null,
       "setups": {
         "front_right_back_left": {
-          "receiver": {"x": null, "y": null, "height": null, "on": "table", "note": "mesa frente direita"},
-          "emitter": {"x": null, "y": null, "height": null, "on": "table", "note": "mesa tras esquerda"},
+          "receiver": {
+            "x": null,
+            "y": null,
+            "height": null,
+            "on": "table",
+            "note": "mesa frente direita"
+          },
+          "emitter": {
+            "x": null,
+            "y": null,
+            "height": null,
+            "on": "table",
+            "note": "mesa tras esquerda"
+          },
           "recorded_as": [
-            {"esp32_position": "mesa frente direita", "router_position": "mesa tras lado esquerdo"},
-            {"esp32_position": "mesa frente direita", "router_position": "mesa tras esquerda"}
+            {
+              "esp32_position": "mesa frente direita",
+              "router_position": "mesa tras lado esquerdo"
+            },
+            {
+              "esp32_position": "mesa frente direita",
+              "router_position": "mesa tras esquerda"
+            }
           ]
         }
       }
     },
     "cozinha_mateus": {
       "kind": "kitchen",
-      "size": [4.5, 3],
+      "size": [
+        4.5,
+        3
+      ],
       "ceiling": null,
       "walls": null,
       "openings": null,
@@ -48,24 +90,57 @@
       "fall_area": null,
       "setups": {
         "emitter_on_chair": {
-          "receiver": {"x": null, "y": null, "height": null, "on": "table", "note": "mesa da cozinha em frente à porta"},
-          "emitter": {"x": null, "y": null, "height": null, "on": "chair", "note": "em cima de cadeira ao lado do frigorifico"},
+          "receiver": {
+            "x": null,
+            "y": null,
+            "height": null,
+            "on": "table",
+            "note": "mesa da cozinha em frente à porta"
+          },
+          "emitter": {
+            "x": null,
+            "y": null,
+            "height": null,
+            "on": "chair",
+            "note": "em cima de cadeira ao lado do frigorifico"
+          },
           "recorded_as": [
-            {"esp32_position": "mesa da cozinha em frente à porta", "router_position": "em cima de cadeira ao lado do frigorifico"}
+            {
+              "esp32_position": "mesa da cozinha em frente à porta",
+              "router_position": "em cima de cadeira ao lado do frigorifico"
+            }
           ]
         },
         "emitter_on_fridge": {
-          "receiver": {"x": null, "y": null, "height": null, "on": "table", "note": "mesa da cozinha em frente à porta"},
-          "emitter": {"x": null, "y": null, "height": null, "on": "fridge", "note": "em cima do frigorifico"},
+          "receiver": {
+            "x": null,
+            "y": null,
+            "height": null,
+            "on": "table",
+            "note": "mesa da cozinha em frente à porta"
+          },
+          "emitter": {
+            "x": null,
+            "y": null,
+            "height": null,
+            "on": "fridge",
+            "note": "em cima do frigorifico"
+          },
           "recorded_as": [
-            {"esp32_position": "mesa da cozinha em frente à porta", "router_position": "em cima do frigorifico"}
+            {
+              "esp32_position": "mesa da cozinha em frente à porta",
+              "router_position": "em cima do frigorifico"
+            }
           ]
         }
       }
     },
     "sala_rodrigo": {
       "kind": "living_room",
-      "size": [6, 4.2],
+      "size": [
+        6,
+        4.2
+      ],
       "ceiling": null,
       "walls": null,
       "openings": null,
@@ -73,10 +148,25 @@
       "fall_area": null,
       "setups": {
         "corner_chair_scratcher": {
-          "receiver": {"x": null, "y": null, "height": null, "on": null, "note": "canto cadeira"},
-          "emitter": {"x": null, "y": null, "height": null, "on": null, "note": "canto arranhador"},
+          "receiver": {
+            "x": null,
+            "y": null,
+            "height": null,
+            "on": null,
+            "note": "canto cadeira"
+          },
+          "emitter": {
+            "x": null,
+            "y": null,
+            "height": null,
+            "on": null,
+            "note": "canto arranhador"
+          },
           "recorded_as": [
-            {"esp32_position": "canto cadeira", "router_position": "canto arranhador"}
+            {
+              "esp32_position": "canto cadeira",
+              "router_position": "canto arranhador"
+            }
           ]
         }
       }

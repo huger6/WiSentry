@@ -17,14 +17,19 @@ SCHEMA = 2
 ROOMS_FILE = Path(__file__).resolve().parents[2] / "dataset" / "rooms.json"
 
 ROOM_KINDS = ("living_room", "bedroom", "kitchen", "bathroom", "hallway", "office", "classroom", "other")
-SURFACES = ("floor", "chair", "table", "shelf", "cabinet", "tv_stand", "fridge", "window_sill", "wall", "ceiling",
-            "other")
+SURFACES = ("floor", "chair", "table", "shelf", "cabinet", "tv_stand", "fridge", "appliance", "window_sill", "wall",
+            "ceiling", "other")
 MATERIALS = ("wood", "metal", "glass", "fabric", "stone", "plastic", "other")
 WALLS = ("brick", "concrete", "plasterboard", "wood", "other")
 
 MAX_SIZE = 50.0
 MAX_HEIGHT = 10.0
 MARGIN = 0.01  # Rounding tolerance of hand measurements.
+MAX_ITEMS = 40         # Openings, furniture or corners of one room.
+MAX_TEXT = 200
+
+ROOM_FIELDS = ("kind", "size", "ceiling", "walls", "openings", "furniture", "fall_area")
+OPTIONAL_ROOM_FIELDS = ("outline", "note")
 
 Point = tuple[float, float]
 
@@ -137,12 +142,16 @@ class _Reader:
         if not isinstance(data, list):
             self.fail(where, "must be a list")
             return None
+        if len(data) > MAX_ITEMS:
+            self.fail(where, f"must have at most {MAX_ITEMS} items")
+            return None
         return data
 
     def number(self, value, where: str, low: float, high: float) -> float | None:
         if value is None:
             return None
-        if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+        # NaN and infinity fail the comparison too.
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
                 or not low - MARGIN <= value <= high + MARGIN):
             self.fail(where, f"must be a number between {low:g} and {high:g}, got {value!r}")
             return None
@@ -176,8 +185,8 @@ class _Reader:
         return None
 
     def text(self, value, where: str) -> str:
-        if not isinstance(value, str):
-            self.fail(where, "must be a text")
+        if not isinstance(value, str) or len(value) > MAX_TEXT or not value.replace(" ", "").isprintable():
+            self.fail(where, f"must be a text of at most {MAX_TEXT} characters, in one line")
             return ""
         return value.strip()
 
@@ -227,8 +236,7 @@ def _read_setup(reader: _Reader, name: str, data, where: str, size: Point, outli
 
 def _read_room(reader: _Reader, name: str, data) -> Room | None:
     where = name
-    data = reader.object(data, where, ("kind", "size", "ceiling", "walls", "openings", "furniture", "fall_area", "setups"),
-                         ("outline", "note"))
+    data = reader.object(data, where, (*ROOM_FIELDS, "setups"), OPTIONAL_ROOM_FIELDS)
     size = reader.numbers(data.get("size"), f"{where}.size", (MAX_SIZE, MAX_SIZE))
     if size is None or min(size) <= 0:
         reader.fail(f"{where}.size", "is required: [along the wall of the main door, away from that wall]")
@@ -322,6 +330,30 @@ def parse_rooms(data) -> dict[str, Room]:
     if reader.errors:
         raise RoomError("\n".join(reader.errors))
     return rooms
+
+
+def parse_description(data) -> tuple[Room, Setup]:
+    """Check the room that a caregiver describes in the app: a room with a single setup.
+
+    It has the fields of a room, with ``receiver`` and ``emitter`` in the place of ``setups``.
+    Unlike a recording room, its boards must be complete. Raises RoomError.
+    """
+    reader = _Reader()
+    data = reader.object(data, "room", ("schema", "receiver", "emitter", *ROOM_FIELDS), OPTIONAL_ROOM_FIELDS)
+    if data.get("schema") != SCHEMA:
+        reader.fail("room", f"schema must be {SCHEMA}")
+    boards = {role: data.get(role) for role in ("receiver", "emitter")}
+    fields = {key: data.get(key) for key in (*ROOM_FIELDS, *OPTIONAL_ROOM_FIELDS) if key in data}
+    for key in ROOM_FIELDS:
+        fields.setdefault(key)  # Already reported as missing.
+    room = _read_room(reader, "room", {**fields, "setups": {"main": boards}})
+    if room is not None:
+        missing = [name for name in missing_measurements(room) if name.startswith("main.")]
+        if missing and not reader.errors:
+            reader.fail("room", f"not measured: {', '.join(name.removeprefix('main.') for name in missing)}")
+    if reader.errors:
+        raise RoomError("\n".join(reader.errors))
+    return room, room.setups["main"]
 
 
 def load_rooms(path: Path = ROOMS_FILE) -> dict[str, Room]:

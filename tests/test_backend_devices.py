@@ -3,6 +3,7 @@ import hashlib
 import json
 import struct
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -17,7 +18,8 @@ from backend.app.database import Base
 from backend.app.device_claims import activate_claim, hash_secret, release_device
 from backend.app.link_caregiver import set_caregiver_device_link
 from backend.app.main import create_app
-from backend.app.models import Caregiver, CaregiverDevice, Device, DeviceClaim, DeviceClaimAttempt, DeviceLabel
+from backend.app.models import (Caregiver, CaregiverDevice, Device, DeviceClaim, DeviceClaimAttempt, DeviceLabel,
+                                DeviceRoom)
 from backend.app.notifications import run_worker_once
 from backend.app.register_device import register_device
 from tools import provision
@@ -27,6 +29,8 @@ OTHER_DEVICE = "wisentry-0123456789ab"
 LABEL = "0123456789abcdef01234567"
 WRONG_LABEL = "ffffffffffffffffffffffff"
 URL = "/v1/caregivers/me/devices"
+ROOM_URL = f"{URL}/{DEVICE_ID}/room"
+ROOM = json.loads((Path(__file__).resolve().parents[1] / "docs/room_description_example.json").read_text("utf-8"))
 
 
 def label_proof(label: str = LABEL, device_id: str = DEVICE_ID) -> str:
@@ -413,3 +417,101 @@ def test_good_files_are_accepted_by_both(folder):
 def test_a_name_can_never_be_a_path(folder):
     with pytest.raises(ValueError, match="unsupported name"):
         read_model(model_file(model_id="../secret"))
+
+
+# ------------------------------------------------------------------------------------------
+# Room description
+# ------------------------------------------------------------------------------------------
+
+def read_room(backend, who="ana"):
+    return backend.client.get(ROOM_URL, headers=caregiver(who))
+
+
+def write_room(backend, body, who="ana"):
+    return backend.client.put(ROOM_URL, json=body, headers=caregiver(who))
+
+
+def test_a_caregiver_describes_the_room(backend):
+    backend.register()
+    assert read_room(backend).json() == {"description": None, "updated_at": None}
+
+    response = write_room(backend, ROOM)
+    assert response.status_code == 200 and response.json()["description"] == ROOM
+    first = read_room(backend).json()
+    assert first["description"] == ROOM and first["updated_at"]
+
+    smaller = ROOM | {"ceiling": None, "walls": None, "furniture": [], "fall_area": None}
+    assert write_room(backend, smaller).status_code == 200
+    second = read_room(backend).json()
+    assert second["description"] == smaller and second["updated_at"] >= first["updated_at"]
+
+
+def test_only_linked_caregivers_see_or_change_the_room(backend):
+    backend.register()
+    assert write_room(backend, ROOM).status_code == 200
+    assert read_room(backend, "bruno").status_code == write_room(backend, ROOM, "bruno").status_code == 404
+    assert backend.client.get(ROOM_URL).status_code == backend.client.put(ROOM_URL, json=ROOM).status_code == 401
+    assert backend.client.get(ROOM_URL.replace(DEVICE_ID, OTHER_DEVICE), headers=caregiver("ana")).status_code == 404
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"size": [0, 4]}, "room.size"),
+    ({"size": [5]}, "room.size"),
+    ({"schema": 1}, "schema must be 2"),
+    ({"kind": "sala"}, "room.kind"),
+    ({"extra": 1}, "unknown field 'extra'"),
+    ({"receiver": None}, "room.setups.main.receiver"),
+    ({"receiver": {"x": 9, "y": 1, "height": 1, "on": "chair"}}, "receiver.x"),
+    ({"receiver": {"x": None, "y": 1, "height": None, "on": "chair"}}, "not measured: receiver.x, receiver.height"),
+    ({"emitter": {"x": 1, "y": 1, "height": 5, "on": "chair"}}, "emitter.height"),
+    ({"emitter": {"x": 10 ** 400, "y": 1, "height": 1, "on": "chair"}}, "emitter.x"),
+    ({"note": "x" * 201}, "room.note"),
+    ({"note": "a\u0000b"}, "room.note"),
+    ({"furniture": [ROOM["furniture"][0]] * 41}, "at most 40"),
+])
+def test_wrong_descriptions_are_refused_and_nothing_changes(backend, change, message):
+    backend.register()
+    write_room(backend, ROOM)
+    response = write_room(backend, ROOM | change)
+    assert response.status_code == 422 and message in response.json()["detail"]
+    assert read_room(backend).json()["description"] == ROOM
+
+
+@pytest.mark.parametrize("body", ["null", "[]", "3", "{}", '{"size": [NaN, 4]}', '"text"'])
+def test_bodies_that_are_not_a_description_are_refused(backend, body):
+    backend.register()
+    response = backend.client.put(ROOM_URL, content=body,
+                                  headers=caregiver("ana") | {"Content-Type": "application/json"})
+    assert response.status_code == 422
+    assert read_room(backend).json()["description"] is None
+
+
+def test_a_missing_field_is_reported(backend):
+    backend.register()
+    for name in ROOM:
+        response = write_room(backend, {key: value for key, value in ROOM.items() if key != name})
+        assert response.status_code == 422, name
+
+
+def test_the_room_is_deleted_with_the_last_caregiver(backend):
+    backend.register("ana")
+    backend.register("bruno")
+    write_room(backend, ROOM)
+    assert backend.client.delete(f"{URL}/{DEVICE_ID}", headers=caregiver("ana")).status_code == 204
+    assert read_room(backend, "bruno").json()["description"] == ROOM  # Someone still uses it.
+
+    assert backend.client.delete(f"{URL}/{DEVICE_ID}", headers=caregiver("bruno")).status_code == 204
+    backend.register("carla")
+    assert read_room(backend, "carla").json()["description"] is None
+
+
+@pytest.mark.parametrize("how", ["release", "administrator unlink"])
+def test_the_room_is_deleted_by_the_administrator_commands(backend, how):
+    backend.register()
+    write_room(backend, ROOM)
+    with backend.session() as session:
+        if how == "release":
+            release_device(session, DEVICE_ID)
+        else:
+            set_caregiver_device_link(session, "ana", DEVICE_ID, linked=False)
+        assert session.get(DeviceRoom, DEVICE_ID) is None

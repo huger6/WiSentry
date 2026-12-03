@@ -27,6 +27,22 @@ Other differences:
 - The new tables are in `backend/sql/004_device_setup.sql`. Run it after `003`: the API does
   not create tables, and does not start without them.
 
+## Every request of the app
+
+Checked on 2026-12-03: the app's API client (Dart) ran against the real API, on SQLite tables
+made from `backend/sql`. Not checked: PostgreSQL, Firebase, a phone, a receiver.
+
+| What the app does | Request |
+|---|---|
+| Reads the account | `GET /v1/caregivers/me` |
+| Lists, registers, renames and leaves a receiver | `GET`, `POST`, `PATCH`, `DELETE /v1/caregivers/me/devices` |
+| Reads and saves the room | `GET`, `PUT /v1/caregivers/me/devices/{device_id}/room` |
+| Lists and downloads models and firmwares | `GET /v1/models`, `GET /v1/firmware`, and their files |
+| Receives notifications | `POST`, `DELETE /v1/caregivers/me/fcm-tokens` |
+
+The app does not read past alerts from the API, and an acknowledged alert stays on that
+phone: the API has no endpoint for either.
+
 ## Decisions
 
 | Question | Answer |

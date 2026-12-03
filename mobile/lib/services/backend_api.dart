@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
+import '../models/room_description.dart';
+
 typedef IdTokenProvider = Future<String?> Function();
 
 class BackendApiException implements Exception {
@@ -181,20 +183,55 @@ class BackendApi {
         ? response['device_token']
         : null;
     if (token is! String || token.isEmpty) {
-      throw const BackendApiException(
-        'A API não devolveu o token do recetor.',
-      );
+      throw const BackendApiException('A API não devolveu o token do recetor.');
     }
     return token;
   }
 
-  /// Deixa de receber os alertas deste recetor. Os outros cuidadores continuam.
-  Future<void> unlinkDevice(String deviceId) async {
+  /// Muda o nome da sala nos alertas deste recetor.
+  Future<void> renameRoom(String deviceId, String roomName) async {
     await _request(
-      'DELETE',
-      '/v1/caregivers/me/devices/${Uri.encodeComponent(deviceId)}',
+      'PATCH',
+      _devicePath(deviceId),
+      body: {'room_name': roomName},
       expectJson: false,
     );
+  }
+
+  /// Descrição da sala deste recetor. Nula se ainda ninguém a fez.
+  Future<RoomDescription?> getRoom(String deviceId) async {
+    final response = await _request('GET', '${_devicePath(deviceId)}/room');
+    final description = response is Map<String, dynamic>
+        ? response['description']
+        : response;
+    if (response is Map<String, dynamic> && description == null) return null;
+    if (description is Map<String, dynamic>) {
+      try {
+        return RoomDescription.fromJson(description);
+      } on FormatException catch (error) {
+        throw BackendApiException(error.message);
+      }
+    }
+    throw const BackendApiException(
+      'A API devolveu uma sala com formato inválido.',
+    );
+  }
+
+  Future<void> saveRoom(String deviceId, RoomDescription room) async {
+    await _request(
+      'PUT',
+      '${_devicePath(deviceId)}/room',
+      body: room.toJson(),
+      expectJson: false,
+    );
+  }
+
+  static String _devicePath(String deviceId) =>
+      '/v1/caregivers/me/devices/${Uri.encodeComponent(deviceId)}';
+
+  /// Deixa de receber os alertas deste recetor. Os outros cuidadores continuam.
+  Future<void> unlinkDevice(String deviceId) async {
+    await _request('DELETE', _devicePath(deviceId), expectJson: false);
   }
 
   Future<List<ServerFile>> listFiles(ServerFileKind kind) async {
@@ -308,6 +345,18 @@ class BackendApi {
           response = await _client.get(uri, headers: headers);
         case 'POST':
           response = await _client.post(
+            uri,
+            headers: headers,
+            body: jsonEncode(body),
+          );
+        case 'PUT':
+          response = await _client.put(
+            uri,
+            headers: headers,
+            body: jsonEncode(body),
+          );
+        case 'PATCH':
+          response = await _client.patch(
             uri,
             headers: headers,
             body: jsonEncode(body),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
@@ -8,10 +9,12 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 
 import 'models/alert.dart';
 import 'screens/provisioning_page.dart';
+import 'screens/room_page.dart';
 import 'services/alert_repository.dart';
 import 'services/backend_api.dart';
 import 'services/caregiver_auth_gate.dart';
 import 'services/notification_service.dart';
+import 'services/room_store.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -247,6 +250,33 @@ class _AlertListPageState extends State<AlertListPage> {
     if (mounted) await _refreshBackend();
   }
 
+  Future<void> _describeRoom(RoomStore store, String? title) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => RoomPage(store: store, title: title),
+        ),
+      );
+
+  Future<void> _renameRoom(CaregiverDevice device) async {
+    final api = _backendApi;
+    if (api == null) return;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => _RenameRoomDialog(name: device.roomName),
+    );
+    if (name == null || name == device.roomName || !mounted) return;
+    try {
+      await api.renameRoom(device.deviceId, name);
+    } on BackendApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+    if (mounted) await _refreshBackend();
+  }
+
   Future<void> _unlinkDevice(CaregiverDevice device) async {
     final api = _backendApi;
     if (api == null) return;
@@ -323,6 +353,16 @@ class _AlertListPageState extends State<AlertListPage> {
                     onTap: _addDevice,
                   ),
                 ),
+                if (widget.onDummySignOut != null)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.meeting_room_outlined),
+                      title: const Text('Descrever a sala (demonstração)'),
+                      subtitle: const Text('Fica guardada só neste telemóvel.'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _describeRoom(const LocalRoomStore(), null),
+                    ),
+                  ),
                 if (_backendApi != null) ...[
                   const SizedBox(height: 12),
                   _BackendDevicesCard(
@@ -331,6 +371,11 @@ class _AlertListPageState extends State<AlertListPage> {
                     error: _backendError,
                     loading: _backendLoading,
                     onRefresh: _refreshBackend,
+                    onDescribeRoom: (device) => _describeRoom(
+                      ApiRoomStore(_backendApi, device.deviceId),
+                      device.roomName,
+                    ),
+                    onRename: _renameRoom,
                     onUnlink: _unlinkDevice,
                   ),
                 ],
@@ -441,6 +486,8 @@ class _BackendDevicesCard extends StatelessWidget {
     required this.error,
     required this.loading,
     required this.onRefresh,
+    required this.onDescribeRoom,
+    required this.onRename,
     required this.onUnlink,
   });
 
@@ -449,6 +496,8 @@ class _BackendDevicesCard extends StatelessWidget {
   final String? error;
   final bool loading;
   final Future<void> Function() onRefresh;
+  final Future<void> Function(CaregiverDevice device) onDescribeRoom;
+  final Future<void> Function(CaregiverDevice device) onRename;
   final Future<void> Function(CaregiverDevice device) onUnlink;
 
   @override
@@ -500,10 +549,23 @@ class _BackendDevicesCard extends StatelessWidget {
                     'Último sinal: ${_formatLastSeen(context, device.lastSeen)}',
                   ),
                   isThreeLine: true,
-                  trailing: IconButton(
-                    tooltip: 'Remover da minha conta',
-                    onPressed: () => onUnlink(device),
-                    icon: const Icon(Icons.link_off),
+                  trailing: PopupMenuButton<VoidCallback>(
+                    tooltip: 'Opções do recetor',
+                    onSelected: (action) => action(),
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: () => onDescribeRoom(device),
+                        child: const Text('Descrever a sala'),
+                      ),
+                      PopupMenuItem(
+                        value: () => onRename(device),
+                        child: const Text('Mudar o nome da sala'),
+                      ),
+                      PopupMenuItem(
+                        value: () => onUnlink(device),
+                        child: const Text('Remover da minha conta'),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -511,6 +573,57 @@ class _BackendDevicesCard extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+class _RenameRoomDialog extends StatefulWidget {
+  const _RenameRoomDialog({required this.name});
+
+  final String name;
+
+  @override
+  State<_RenameRoomDialog> createState() => _RenameRoomDialogState();
+}
+
+class _RenameRoomDialogState extends State<_RenameRoomDialog> {
+  late final _name = TextEditingController(text: widget.name);
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _name.text.trim();
+    // O mesmo limite do recetor e da API.
+    if (name.isEmpty || utf8.encode(name).length > 48) {
+      setState(() => _error = 'Escreva um nome mais curto, até 48 letras.');
+    } else {
+      Navigator.of(context).pop(name);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Nome da sala'),
+    content: TextField(
+      controller: _name,
+      autofocus: true,
+      onSubmitted: (_) => _submit(),
+      decoration: InputDecoration(
+        helperText: 'Aparece nos alertas.',
+        errorText: _error,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('Guardar')),
+    ],
   );
 }
 

@@ -274,6 +274,24 @@ administrator can free the receiver with `python -m backend.app.release_device`.
 **Limits.** 10 claims per caregiver per hour, refused ones included; then 429 with
 `Retry-After`.
 
+## Room description
+
+A caregiver can describe the room of a receiver in the app: size, furniture, and where the
+receiver and the router are. It will be used to choose a model ([rooms.md](rooms.md)).
+
+| Endpoint | What it does |
+|---|---|
+| `GET /v1/caregivers/me/devices/{device_id}/room` | `description` and `updated_at`, both null when nobody described it |
+| `PUT /v1/caregivers/me/devices/{device_id}/room` | Replaces the description. The body is the description. |
+
+- **Format.** [room_description_example.json](room_description_example.json): the fields of a
+  room, with `receiver` and `emitter` in the place of `setups`. Both boards must be complete;
+  the other fields may be null.
+- **Errors.** 422 with every mistake in `detail`; 404 when the receiver is not linked to the
+  caregiver.
+- **Privacy.** Only linked caregivers see it. It is deleted when the last one leaves, and when
+  an administrator frees the receiver.
+
 ## Model and firmware files
 
 | Endpoint | Answer |
@@ -296,8 +314,8 @@ with `python -m backend.app.add_artifact`.
 2. **Registration for the app.** See
    [Registering a receiver from the app](#registering-a-receiver-from-the-app).
 3. **Caregiver FCM tokens.**
-   - An endpoint where the app registers and refreshes its FCM token. The app already
-     obtains the token and watches for refreshes, but does not send it anywhere yet.
+   - `POST` and `DELETE /v1/caregivers/me/fcm-tokens`: the app registers and refreshes its
+     FCM token, and removes it when the caregiver signs out.
 4. **`POST /v1/events`.**
    - Authenticate, then validate the body and check that `device_id` matches the
      token.

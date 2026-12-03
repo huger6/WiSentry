@@ -3,9 +3,9 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 import hmac
-from typing import Callable, Iterator
+from typing import Any, Callable, Iterator
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
@@ -30,6 +30,7 @@ from backend.app.device_claims import (
     hash_secret,
     unlink_device,
 )
+from backend.app.device_rooms import get_room, save_room
 from backend.app.models import (
     Caregiver,
     CaregiverDevice,
@@ -52,7 +53,9 @@ from backend.app.schemas import (
     FirmwareSummary,
     HeartbeatPayload,
     ModelSummary,
+    RoomDescription,
 )
+from ml_pipeline.shared.rooms import RoomError
 
 CaregiverTokenVerifier = Callable[[str], dict[str, object]]
 
@@ -327,6 +330,13 @@ def create_app(
             device_id=payload.device_id, device_token=token, expires_at=expires_at
         )
 
+    def check_linked(
+        session: Session, identity: CaregiverIdentity, device_id: str
+    ) -> None:
+        """Um recetor de outra pessoa responde como se não existisse."""
+        if session.get(CaregiverDevice, (identity.uid, device_id)) is None:
+            raise HTTPException(status_code=404, detail="Device not found.")
+
     @app.patch("/v1/caregivers/me/devices/{device_id}", status_code=204)
     def update_caregiver_device(
         device_id: str,
@@ -337,13 +347,8 @@ def create_app(
     ) -> None:
         """Muda o nome da sala de um recetor associado ao cuidador."""
         identity = authenticate_caregiver(request, credentials)
-        device = session.get(Device, device_id)
-        if (
-            device is None
-            or session.get(CaregiverDevice, (identity.uid, device_id)) is None
-        ):
-            raise HTTPException(status_code=404, detail="Device not found.")
-        device.room_name = payload.room_name
+        check_linked(session, identity, device_id)
+        session.get(Device, device_id).room_name = payload.room_name
         session.commit()
 
     @app.delete("/v1/caregivers/me/devices/{device_id}", status_code=204)
@@ -357,6 +362,45 @@ def create_app(
         identity = authenticate_caregiver(request, credentials)
         if not unlink_device(session, identity.uid, device_id):
             raise HTTPException(status_code=404, detail="Device not found.")
+
+    @app.get(
+        "/v1/caregivers/me/devices/{device_id}/room", response_model=RoomDescription
+    )
+    def get_device_room(
+        device_id: str,
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> RoomDescription:
+        """Sala descrita na app para este recetor."""
+        identity = authenticate_caregiver(request, credentials)
+        check_linked(session, identity, device_id)
+        room = get_room(session, device_id)
+        return RoomDescription(
+            description=None if room is None else room.description,
+            updated_at=None if room is None else room.updated_at,
+        )
+
+    @app.put(
+        "/v1/caregivers/me/devices/{device_id}/room", response_model=RoomDescription
+    )
+    def save_device_room(
+        device_id: str,
+        request: Request,
+        payload: Any = Body(),
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> RoomDescription:
+        """Guarda a sala descrita na app, substituindo a anterior."""
+        identity = authenticate_caregiver(request, credentials)
+        check_linked(session, identity, device_id)
+        try:
+            room = save_room(session, device_id, payload)
+        except RoomError as error:
+            raise HTTPException(status_code=422, detail=str(error)[:1000])
+        return RoomDescription(
+            description=room.description, updated_at=room.updated_at
+        )
 
     @app.get("/v1/models", response_model=list[ModelSummary])
     def list_models(

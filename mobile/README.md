@@ -42,6 +42,18 @@ nele. Se a app usar a API por HTTPS, o recetor usa o mesmo endereço. Para indic
 flutter run --dart-define=WISENTRY_DEVICE_API_URL=https://api.example.com
 ```
 
+## Descrever a sala
+
+No menu de cada recetor, ou depois de o configurar, escolha **Descrever a sala**:
+
+1. Escreva o tamanho da sala.
+2. Ponha o recetor e o router no desenho, e diga a altura de cada um.
+3. Se quiser, junte móveis, portas, janelas e a zona onde a pessoa passa mais tempo.
+4. Guarde. A descrição fica na API, só para os cuidadores desse recetor.
+
+Ainda não escolhe o modelo: isso está planeado em [rooms.md](../docs/rooms.md). Na sessão
+de demonstração também se pode experimentar, e a sala fica só no telemóvel.
+
 ## Modo de demonstração
 
 No ecrã de início de sessão, introduza `root` no email e `root` na palavra-passe
@@ -103,8 +115,8 @@ utilizador forçar a paragem da aplicação.
 
 ## Limitações e próximos passos
 
-- Ainda não há administração de salas nem sincronização do reconhecimento de alertas
-  com o backend.
+- O reconhecimento de alertas não é sincronizado com o backend.
+- As salas descritas na app são sempre retângulos.
 - A lista mostra o último sinal recebido, mas ainda não sincroniza continuamente
   o estado dos detetores.
 - A app comunica com o backend por HTTPS em produção e recebe os alertas via FCM.

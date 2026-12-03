@@ -13,7 +13,11 @@ PROJECT_DIR = Path(__file__).resolve().parents[1]
 RAW_DIR = PROJECT_DIR / "dataset" / "raw"
 FIGURE_DIR = PROJECT_DIR / "docs" / "generated" / "figures" / "rooms"
 
-RECEIVER_COLOR, EMITTER_COLOR, FALL_COLOR = "#1f5fbf", "#c2571a", "#b03a5b"
+# Receiver, emitter and fall area: told apart with any color vision, and by shape.
+RECEIVER_COLOR, EMITTER_COLOR, FALL_COLOR = "#1f5fbf", "#c2571a", "#00997a"
+FURNITURE_COLOR, BLOCKING_COLOR, FURNITURE_EDGE = "#e4e0d8", "#d9a38a", "#8a8375"
+OPENING_COLORS = {"door": "#6b4a2b", "window": "#5aa5c8"}
+LINE_COLOR, WALL_COLOR, TEXT_COLOR = "#888888", "#333333", "#191919"
 
 
 def capture_setups(rooms: dict[str, Room], raw_dir: Path = RAW_DIR) -> tuple[Counter, Counter]:
@@ -61,24 +65,25 @@ def _draw_plan(axis, room: Room, setup: Setup) -> None:
     """The room from above."""
     from matplotlib.patches import Polygon, Rectangle
 
-    axis.add_patch(Polygon(room.outline, closed=True, fill=False, linewidth=2, edgecolor="#333333"))
+    axis.add_patch(Polygon(room.outline, closed=True, fill=False, linewidth=2, edgecolor=WALL_COLOR))
     for item in room.furniture or ():
         x, y = item.area.x, item.area.y
-        axis.add_patch(Rectangle((x[0], y[0]), x[1] - x[0], y[1] - y[0], facecolor="#e4e0d8", edgecolor="#8a8375",
+        axis.add_patch(Rectangle((x[0], y[0]), x[1] - x[0], y[1] - y[0], facecolor=FURNITURE_COLOR, edgecolor=FURNITURE_EDGE,
                                  hatch="//" if item.material == "metal" else None))
         axis.text(*item.area.center, f"{item.kind}\n{item.height:g} m", ha="center", va="center", fontsize=8)
     if room.fall_area is not None:
         x, y = room.fall_area.x, room.fall_area.y
         axis.add_patch(Rectangle((x[0], y[0]), x[1] - x[0], y[1] - y[0], facecolor=FALL_COLOR, alpha=0.12,
-                                 edgecolor=FALL_COLOR, linestyle="--"))
-        axis.text(x[0] + 0.05, y[1] - 0.05, "falls", color=FALL_COLOR, va="top", fontsize=8)
+                                 edgecolor=FALL_COLOR, linestyle="--", zorder=0.5))
+        axis.text(x[0] + 0.05, y[1] - 0.05, "falls", color=TEXT_COLOR, va="top", fontsize=8)
     for opening in room.openings or ():
-        color = "#6b4a2b" if opening.kind == "door" else "#5aa5c8"
-        axis.plot(*zip(opening.start, opening.end), color=color, linewidth=6, solid_capstyle="butt")
-        axis.annotate(opening.kind, opening.start, textcoords="offset points", xytext=(0, -14), fontsize=8, color=color)
+        axis.plot(*zip(opening.start, opening.end), color=OPENING_COLORS[opening.kind], linewidth=6,
+                  solid_capstyle="butt")
+        axis.annotate(opening.kind, opening.start, textcoords="offset points", xytext=(0, -14), fontsize=8,
+                      color=TEXT_COLOR)
     receiver, emitter = setup.receiver, setup.emitter
     if receiver.measured and emitter.measured:
-        axis.plot([receiver.x, emitter.x], [receiver.y, emitter.y], color="#888888", linestyle=":")
+        axis.plot([receiver.x, emitter.x], [receiver.y, emitter.y], color=LINE_COLOR, linestyle=":")
     for board, name, color, marker in ((receiver, "receiver", RECEIVER_COLOR, "o"),
                                        (emitter, "emitter", EMITTER_COLOR, "^")):
         if board.x is None or board.y is None:
@@ -87,7 +92,7 @@ def _draw_plan(axis, room: Room, setup: Setup) -> None:
         height = "? m" if board.height is None else f"{board.height:g} m"
         # Keep the label inside the plan.
         right, top = board.x > room.size[0] / 2, board.y > room.size[1] / 2
-        axis.annotate(f"{name}\n{height}", (board.x, board.y), textcoords="offset points", color=color, fontsize=9,
+        axis.annotate(f"{name}\n{height}", (board.x, board.y), textcoords="offset points", color=TEXT_COLOR, fontsize=9,
                       xytext=(-10 if right else 10, -10 if top else 10), ha="right" if right else "left",
                       va="top" if top else "bottom",
                       bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.8, "pad": 1})
@@ -115,14 +120,15 @@ def _draw_side(axis, room: Room, setup: Setup) -> None:
         part = crossing(item.area, start, end)
         if part is not None:
             axis.bar((part[0] + part[1]) / 2 * length, item.height, width=(part[1] - part[0]) * length,
-                     color="#d9a38a" if item in blocking else "#e4e0d8", edgecolor="#8a8375")
+                     color=BLOCKING_COLOR if item in blocking else FURNITURE_COLOR, edgecolor=FURNITURE_EDGE)
             axis.text((part[0] + part[1]) / 2 * length, item.height / 2, item.kind, ha="center", va="center", fontsize=8)
     if room.fall_area is not None:
         part = crossing(room.fall_area, start, end)
         if part is not None:
-            axis.axvspan(part[0] * length, part[1] * length, color=FALL_COLOR, alpha=0.12)
-            axis.text((part[0] + part[1]) / 2 * length, 0.03, "falls", color=FALL_COLOR, ha="center", fontsize=8)
-    axis.plot([0, length], [receiver.height, emitter.height], color="#888888", linestyle=":")
+            axis.axvspan(part[0] * length, part[1] * length, color=FALL_COLOR, alpha=0.12, zorder=0.5)
+            axis.text((part[0] + part[1]) / 2 * length, 0.98, "falls", color=TEXT_COLOR, ha="center", va="top",
+                      fontsize=8, transform=axis.get_xaxis_transform())
+    axis.plot([0, length], [receiver.height, emitter.height], color=LINE_COLOR, linestyle=":")
     axis.plot(0, receiver.height, "o", markersize=10, color=RECEIVER_COLOR)
     axis.plot(length, emitter.height, "^", markersize=10, color=EMITTER_COLOR)
     top = room.ceiling or max(2.5, receiver.height, emitter.height)
@@ -130,6 +136,39 @@ def _draw_side(axis, room: Room, setup: Setup) -> None:
     axis.set_xlim(-0.2, length + 0.2)
     axis.set_xlabel("distance from the receiver (m)")
     axis.set_ylabel("height (m)")
+
+
+def legend_entries(room: Room, setup: Setup) -> list[tuple[str, object]]:
+    """Name and sample of everything that appears in a setup's picture."""
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    def marker(shape: str, color: str) -> Line2D:
+        return Line2D([], [], marker=shape, color=color, markersize=9, linestyle="none")
+
+    receiver, emitter = setup.receiver, setup.emitter
+    furniture = room.furniture or ()
+    entries = [("Wall", Line2D([], [], color=WALL_COLOR, linewidth=2))]
+    if None not in (receiver.x, receiver.y):
+        entries.append(("Receiver (ESP32), with its height", marker("o", RECEIVER_COLOR)))
+    if None not in (emitter.x, emitter.y):
+        entries.append(("Emitter (router), with its height", marker("^", EMITTER_COLOR)))
+    if receiver.measured and emitter.measured:
+        entries.append(("Direct line between the boards", Line2D([], [], color=LINE_COLOR, linestyle=":")))
+    if room.fall_area is not None:
+        entries.append(("Area of the falls", Patch(facecolor=FALL_COLOR, alpha=0.25, edgecolor=FALL_COLOR)))
+    if any(item.material != "metal" for item in furniture):
+        entries.append(("Furniture, with its height", Patch(facecolor=FURNITURE_COLOR, edgecolor=FURNITURE_EDGE)))
+    if any(item.material == "metal" for item in furniture):
+        entries.append(("Metal furniture (from above)", Patch(facecolor=FURNITURE_COLOR, edgecolor=FURNITURE_EDGE,
+                                                              hatch="//")))
+    if receiver.measured and emitter.measured and blocking_furniture(room, setup):
+        entries.append(("Furniture that blocks the line (side view)",
+                        Patch(facecolor=BLOCKING_COLOR, edgecolor=FURNITURE_EDGE)))
+    kinds = {opening.kind for opening in room.openings or ()}
+    entries += [(kind.capitalize(), Line2D([], [], color=color, linewidth=6))
+                for kind, color in OPENING_COLORS.items() if kind in kinds]
+    return entries
 
 
 def draw(rooms: dict[str, Room], folder: Path = FIGURE_DIR) -> list[Path]:
@@ -141,12 +180,15 @@ def draw(rooms: dict[str, Room], folder: Path = FIGURE_DIR) -> list[Path]:
     paths = []
     for room in rooms.values():
         for setup in room.setups.values():
-            figure = Figure(figsize=(11, 5), layout="constrained")
+            figure = Figure(figsize=(11, 5.8), layout="constrained")
             FigureCanvasAgg(figure)
             plan, side = figure.subplots(1, 2, width_ratios=(3, 2))
             _draw_plan(plan, room, setup)
             _draw_side(side, room, setup)
             figure.suptitle(f"{room.name} / {setup.name}")
+            names, samples = zip(*legend_entries(room, setup))
+            figure.legend(samples, names, loc="outside lower center", ncols=min(4, len(names)), fontsize=9,
+                          frameon=False, labelcolor=TEXT_COLOR)
             path = folder / f"{room.name}__{setup.name}.png"
             figure.savefig(path, dpi=110)
             paths.append(path)

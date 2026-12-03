@@ -40,8 +40,8 @@
     "academy_3": {
       "kind": "classroom",
       "size": [
-        7.5,
-        4.6
+        4.6,
+        7.5
       ],
       "ceiling": null,
       "walls": null,
@@ -51,16 +51,16 @@
       "setups": {
         "front_right_back_left": {
           "receiver": {
-            "x": null,
-            "y": null,
-            "height": null,
-            "on": "table",
+            "x": 4.6,
+            "y": 6,
+            "height": 2,
+            "on": "wall",
             "note": "mesa frente direita"
           },
           "emitter": {
-            "x": null,
-            "y": null,
-            "height": null,
+            "x": 0.15,
+            "y": 1.9,
+            "height": 0.9,
             "on": "table",
             "note": "mesa tras esquerda"
           },
@@ -80,8 +80,8 @@
     "cozinha_mateus": {
       "kind": "kitchen",
       "size": [
-        4.5,
-        3
+        3,
+        4.5
       ],
       "ceiling": null,
       "walls": null,
@@ -91,18 +91,18 @@
       "setups": {
         "emitter_on_chair": {
           "receiver": {
-            "x": null,
-            "y": null,
-            "height": null,
-            "on": "table",
+            "x": 3,
+            "y": 3.4,
+            "height": 2.1,
+            "on": "wall",
             "note": "mesa da cozinha em frente à porta"
           },
           "emitter": {
-            "x": null,
-            "y": null,
-            "height": null,
+            "x": 1.4,
+            "y": 0.2,
+            "height": 0.9,
             "on": "chair",
-            "note": "em cima de cadeira ao lado do frigorifico"
+            "note": "em cima de cadeira de bar ao lado do frigorifico"
           },
           "recorded_as": [
             {
@@ -113,16 +113,16 @@
         },
         "emitter_on_fridge": {
           "receiver": {
-            "x": null,
-            "y": null,
-            "height": null,
-            "on": "table",
+            "x": 3,
+            "y": 3.4,
+            "height": 2.1,
+            "on": "wall",
             "note": "mesa da cozinha em frente à porta"
           },
           "emitter": {
-            "x": null,
-            "y": null,
-            "height": null,
+            "x": 1.2,
+            "y": 0.3,
+            "height": 2.15,
             "on": "fridge",
             "note": "em cima do frigorifico"
           },
@@ -138,8 +138,8 @@
     "sala_rodrigo": {
       "kind": "living_room",
       "size": [
-        6,
-        4.2
+        4.2,
+        6
       ],
       "ceiling": null,
       "walls": null,
@@ -149,18 +149,18 @@
       "setups": {
         "corner_chair_scratcher": {
           "receiver": {
-            "x": null,
-            "y": null,
-            "height": null,
-            "on": null,
+            "x": 4.15,
+            "y": 1.2,
+            "height": 1.85,
+            "on": "wall",
             "note": "canto cadeira"
           },
           "emitter": {
-            "x": null,
-            "y": null,
-            "height": null,
-            "on": null,
-            "note": "canto arranhador"
+            "x": 0.4,
+            "y": 5.5,
+            "height": 0.35,
+            "on": "other",
+            "note": "canto arranhador, na parte de baixo do arranhador"
           },
           "recorded_as": [
             {

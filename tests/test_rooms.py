@@ -211,6 +211,24 @@ def test_check_lists_captures_and_what_is_missing(tmp_path, capsys):
     assert "1: room 'attic' is not described" in output and "1: room 'None' is not described" in output
 
 
+def test_the_legend_names_only_what_is_drawn():
+    pytest.importorskip("matplotlib")
+
+    def names(data, setup):
+        room = lab(data)
+        return [name for name, _ in rooms_command.legend_entries(room, room.setups[setup])]
+
+    assert names(FILE, "low") == ["Wall", "Receiver (ESP32), with its height", "Emitter (router), with its height",
+                                  "Direct line between the boards", "Area of the falls", "Furniture, with its height",
+                                  "Furniture that blocks the line (side view)", "Door"]
+    assert "Furniture that blocks the line (side view)" not in names(FILE, "high")
+    assert "Metal furniture (from above)" in names(changed("furniture", 0, "material", value="metal"), "high")
+    nothing = changed("setups", "low", "emitter", value={"x": None, "y": None, "height": None, "on": None})
+    for field in ("openings", "furniture", "fall_area"):
+        nothing["rooms"]["lab"][field] = None
+    assert names(nothing, "low") == ["Wall", "Receiver (ESP32), with its height"]
+
+
 def test_every_setup_can_be_drawn_even_without_measurements(tmp_path):
     pytest.importorskip("matplotlib")
     described = rooms_command.draw(parse_rooms(FILE), tmp_path)

@@ -19,6 +19,9 @@ FURNITURE_COLOR, BLOCKING_COLOR, FURNITURE_EDGE = "#e4e0d8", "#d9a38a", "#8a8375
 OPENING_COLORS = {"door": "#6b4a2b", "window": "#5aa5c8"}
 LINE_COLOR, WALL_COLOR, TEXT_COLOR = "#888888", "#333333", "#191919"
 
+SIDE_MARGIN = 0.3        # White space left and right of a picture, in inches.
+MAX_PLAN_SHARE = 0.65    # Largest share of the width for the plan, so that a long room leaves space for the side view.
+
 
 def capture_setups(rooms: dict[str, Room], raw_dir: Path = RAW_DIR) -> tuple[Counter, Counter]:
     """Captures per (room, setup), and per reason when no setup is found."""
@@ -171,6 +174,16 @@ def legend_entries(room: Room, setup: Setup) -> list[tuple[str, object]]:
     return entries
 
 
+def _fit_plan(figure, plan, side) -> None:
+    """Share the width so that the plan, which keeps the room's proportions, fills its part of the figure."""
+    for _ in range(3):                          # Each change moves the labels a little, so repeat until it settles.
+        figure.draw_without_rendering()         # Runs the layout, to know the sizes.
+        height = side.get_position(original=True).height * figure.get_figheight()
+        total = sum(axis.get_position(original=True).width for axis in (plan, side)) * figure.get_figwidth()
+        width = min(height / plan.get_data_ratio(), MAX_PLAN_SHARE * total)
+        plan.get_gridspec().set_width_ratios((width, total - width))
+
+
 def draw(rooms: dict[str, Room], folder: Path = FIGURE_DIR) -> list[Path]:
     """One picture per setup, to check the measurements by eye."""
     from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -189,6 +202,10 @@ def draw(rooms: dict[str, Room], folder: Path = FIGURE_DIR) -> list[Path]:
             names, samples = zip(*legend_entries(room, setup))
             figure.legend(samples, names, loc="outside lower center", ncols=min(4, len(names)), fontsize=9,
                           frameon=False, labelcolor=TEXT_COLOR)
+            # The same margin on both sides.
+            margin = SIDE_MARGIN / figure.get_figwidth()
+            figure.get_layout_engine().set(rect=(margin, 0, 1 - 2 * margin, 1), wspace=0.06)
+            _fit_plan(figure, plan, side)
             path = folder / f"{room.name}__{setup.name}.png"
             figure.savefig(path, dpi=110)
             paths.append(path)

@@ -292,7 +292,7 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
     _field(
       _labelCode,
       'Código da etiqueta',
-      helper: '24 caracteres impressos no recetor.',
+      helper: '24 caracteres do recetor. Em testes, pode escrever root.',
     ),
     FilledButton.icon(
       onPressed: _service.busy

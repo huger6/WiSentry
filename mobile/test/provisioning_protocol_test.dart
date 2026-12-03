@@ -40,13 +40,21 @@ void main() {
     });
   }
 
+  test('acrescenta o aviso do código de testes', () {
+    // root_hint de provisioning_spec.json.
+    expect(
+      withRootHint(hex('0102')),
+      hex(
+        '0102'
+        '7a04726f6f74',
+      ),
+    );
+  });
+
   test('codifica os campos da configuração', () {
     expect(
       ProvisioningProtocol.encodeTlvs(
-        ProvisioningProtocol.configFields(
-          ssid: 'Casa',
-          password: 'segredo123',
-        ),
+        ProvisioningProtocol.configFields(ssid: 'Casa', password: 'segredo123'),
       ),
       hex(vector('set_config_wifi')['payload'] as String),
     );
@@ -126,11 +134,8 @@ void main() {
       ),
     );
     expect(
-      () => ProvisioningProtocol.decodeResponse(
-        ProvOp.getInfo,
-        1,
-        hex('810200'),
-      ),
+      () =>
+          ProvisioningProtocol.decodeResponse(ProvOp.getInfo, 1, hex('810200')),
       throwsFormatException,
     );
   });
@@ -222,7 +227,10 @@ void main() {
       final body = Uint8List(96);
       body.setAll(0, utf8.encode('WSMP'));
       ByteData.sublistView(body).setUint32(8, 128, Endian.little);
-      final model = Uint8List.fromList([...body, ...sha256.convert(body).bytes]);
+      final model = Uint8List.fromList([
+        ...body,
+        ...sha256.convert(body).bytes,
+      ]);
       checkModelFile(model);
       for (final bad in [
         Uint8List(0),

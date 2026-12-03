@@ -97,7 +97,7 @@ static void run_detector(void)
         ESP_LOGE(TAG, "Failed to create CSI queue");
         ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
     }
-    ESP_ERROR_CHECK(setup_service_start(false));   // Before USB, which hands it requests.
+    ESP_ERROR_CHECK(setup_service_start(false, false));   // Before USB, which hands it requests.
 #if CONFIG_WISENTRY_USB_COLLECTOR
     // Before telemetry redirects logging into USB frames, so the model check prints as
     // plain text at boot (visible with `idf.py monitor`). Detection stays off without a model.

@@ -19,6 +19,28 @@
 static const char *TAG = "ble_link";          // ESP-IDF log tag for this module.
 static protocomm_t *s_protocomm;              // Transport, session and endpoints.
 static protocomm_security1_params_t s_label;  // Read by protocomm for every new session.
+static protocomm_security_t s_security;       // Security 1, with the choice of code in on_session.
+static bool s_root_code;                      // The test code is accepted too.
+
+// A message of the key exchange. Security 1 mixes the code into the key in its first message,
+// so the phone has to say then that it uses the test code.
+static esp_err_t on_session(protocomm_security_handle_t handle, const void *label, uint32_t session_id,
+                            const uint8_t *message, ssize_t length, uint8_t **response, ssize_t *response_length,
+                            void *context)
+{
+    static const protocomm_security1_params_t root = {
+        .data = (const uint8_t *)PROV_ROOT_CODE,
+        .len = sizeof(PROV_ROOT_CODE) - 1,
+    };
+    const void *code = label;                 // The code this session must prove.
+    if (s_root_code && message != NULL && length > 0 && prov_has_root_hint(message, (size_t)length)) {
+        ESP_LOGW(TAG, "the phone uses the test code");
+        code = &root;
+        length -= (ssize_t)PROV_ROOT_HINT_SIZE;
+    }
+    return protocomm_security1.security_req_handler(handle, code, session_id, message, length, response,
+                                                    response_length, context);
+}
 
 // A decrypted request of an authenticated phone. Runs in the NimBLE host task.
 static esp_err_t on_request(uint32_t session_id, const uint8_t *request, ssize_t length, uint8_t **response,
@@ -36,7 +58,7 @@ static esp_err_t on_request(uint32_t session_id, const uint8_t *request, ssize_t
     return ESP_OK;
 }
 
-esp_err_t ble_link_start(const char *label_code)
+esp_err_t ble_link_start(const char *label_code, bool root_code)
 {
     static protocomm_ble_name_uuid_t endpoints[] = {
         { ENDPOINT_SESSION, 0xFF51 },
@@ -58,6 +80,9 @@ esp_err_t ble_link_start(const char *label_code)
     s_label.len = (uint16_t)strlen(label_code);
     if (s_label.len == 0)
         return ESP_ERR_INVALID_STATE;         // Without its code, anyone nearby could connect.
+    s_root_code = root_code;
+    s_security = protocomm_security1;
+    s_security.security_req_handler = on_session;
     s_protocomm = protocomm_new();
     if (s_protocomm == NULL)
         return ESP_ERR_NO_MEM;
@@ -66,10 +91,12 @@ esp_err_t ble_link_start(const char *label_code)
                                               "{\"prov\":{\"ver\":\"v1.1\",\"sec_ver\":1,\"cap\":[]},"
                                               "\"wisentry\":{\"ver\":2}}"),
                         TAG, "version endpoint failed");
-    ESP_RETURN_ON_ERROR(protocomm_set_security(s_protocomm, ENDPOINT_SESSION, &protocomm_security1, &s_label), TAG,
+    ESP_RETURN_ON_ERROR(protocomm_set_security(s_protocomm, ENDPOINT_SESSION, &s_security, &s_label), TAG,
                         "session endpoint failed");
     ESP_RETURN_ON_ERROR(protocomm_add_endpoint(s_protocomm, ENDPOINT_DATA, on_request, NULL), TAG,
                         "data endpoint failed");
     ESP_LOGW(TAG, "advertising as %s", config.device_name);
+    if (root_code)
+        ESP_LOGW(TAG, "TEST BUILD: the code '%s' is accepted from any phone nearby", PROV_ROOT_CODE);
     return ESP_OK;
 }

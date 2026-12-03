@@ -28,7 +28,8 @@ SOURCES = ("firmware/components/provisioning/prov_protocol.c", "firmware/compone
            "firmware/components/provisioning/button_gesture.c", "tests/c/provisioning_harness.c")
 EXPORTS = ("harness_reset", "harness_handle", "harness_take_action", "harness_set_state", "harness_set_connected",
            "harness_set_results", "harness_counter", "harness_flash", "harness_config",
-           "harness_pending_password_cleared", "harness_button_reset", "harness_button", "harness_button_preview")
+           "harness_pending_password_cleared", "harness_button_reset", "harness_button", "harness_button_preview",
+           "harness_allow_label_over_ble", "harness_root_hint")
 BLE, USB = 0, 1
 BEGINS, ABORTS, FINISHES, COMMITS, RESETS, DEFAULTS, WRITTEN, FIELDS, SKIP_TEST = range(9)
 NONE, RESTART, RESTART_TO_SETUP = range(3)
@@ -50,6 +51,7 @@ def library():
     lib.harness_config.restype = ctypes.c_char_p
     lib.harness_button.argtypes = [ctypes.c_int, ctypes.c_uint32]
     lib.harness_button_preview.argtypes = [ctypes.c_uint32]
+    lib.harness_root_hint.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
     return lib
 
 
@@ -380,6 +382,37 @@ def test_label_and_enter_setup_need_the_cable(library):
     assert device.client.label() == "0123456789abcdef01234567"
     device.client.enter_setup()
     assert device.action() == NONE  # Already in setup.
+
+
+def test_the_test_code_lets_the_phone_read_the_label_and_nothing_else(library):
+    device = Device(library, transport=BLE)
+    library.harness_allow_label_over_ble()
+    assert device.client.label() == "0123456789abcdef01234567"
+    assert device.status_of("ENTER_SETUP") == "NOT_ALLOWED"
+    assert Device(library, transport=BLE).status_of("GET_LABEL") == "NOT_ALLOWED"  # Off by default.
+
+
+def test_the_hint_of_the_test_code(library):
+    hint = bytes.fromhex(SPEC["root_hint"])
+    # An unknown protobuf field (15, bytes) with the code, so Security 1 ignores it.
+    assert hint == bytes([15 << 3 | 2, len(SPEC["root_code"])]) + SPEC["root_code"].encode()
+    for message, expected in ((hint, True), (b"session" + hint, True), (hint + b"x", False), (hint[1:], False),
+                              (b"session", False), (b"", False)):
+        assert bool(library.harness_root_hint(message, len(message))) is expected, message
+
+
+def test_the_test_code_is_the_same_everywhere_and_off_by_default():
+    assert f'#define PROV_ROOT_CODE "{SPEC["root_code"]}"' in HEADER
+    assert r'#define PROV_ROOT_HINT "\x7a\x04root"' in HEADER
+    dart = (ROOT / "mobile/lib/services/provisioning_protocol.dart").read_text(encoding="utf-8")
+    assert f"const rootCode = '{SPEC['root_code']}';" in dart
+    dart_test = (ROOT / "mobile/test/provisioning_protocol_test.dart").read_text(encoding="utf-8")
+    assert f"'{SPEC['root_hint']}'" in dart_test
+    kconfig = (ROOT / "firmware/detector_ble/main/Kconfig.projbuild").read_text(encoding="utf-8")
+    option = kconfig.split("config WISENTRY_SETUP_ROOT_CODE\n")[1].split("\nconfig ")[0]
+    assert "default n" in option
+    defaults = (ROOT / "firmware/detector_ble/sdkconfig.defaults").read_text(encoding="utf-8")
+    assert "WISENTRY_SETUP_ROOT_CODE" not in defaults
 
 
 def test_finish_restarts_and_closes_an_open_upload(device):

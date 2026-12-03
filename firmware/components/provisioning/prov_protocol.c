@@ -450,7 +450,7 @@ static prov_status_t dispatch(prov_session_t *session, prov_transport_t transpor
         char label[PROV_LABEL_CODE_LENGTH + 1] = ""; // Code printed on the device label.
         if (length != 0)
             return PROV_STATUS_BAD_REQUEST;
-        if (transport != PROV_TRANSPORT_USB)
+        if (transport != PROV_TRANSPORT_USB && !session->label_over_ble)
             return PROV_STATUS_NOT_ALLOWED;
         if (!hooks->get_label(session->context, label))
             return PROV_STATUS_STORAGE_ERROR;
@@ -468,6 +468,12 @@ void prov_session_init(prov_session_t *session, const prov_hooks_t *hooks, void 
     session->context = context;
     session->setup_mode = setup_mode;
     session->allow_http = allow_http;
+}
+
+bool prov_has_root_hint(const uint8_t *message, size_t length)
+{
+    return length >= PROV_ROOT_HINT_SIZE &&
+           memcmp(message + length - PROV_ROOT_HINT_SIZE, PROV_ROOT_HINT, PROV_ROOT_HINT_SIZE) == 0;
 }
 
 size_t prov_handle(prov_session_t *session, prov_transport_t transport, const uint8_t *request, size_t length,

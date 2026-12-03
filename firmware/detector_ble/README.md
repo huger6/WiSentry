@@ -70,6 +70,10 @@ Five settings must stay as they are in `sdkconfig`, and `tests/test_firmware_lay
 checks them: firmware rollback, Bluetooth (NimBLE), its 517-byte MTU, its 8 KB task stack,
 and protocomm Security 1.
 
+`WISENTRY_SETUP_ROOT_CODE` also accepts the code `root` over Bluetooth, for tests
+([what it opens](../../docs/provisioning.md#the-test-code-root)). It is on in the tracked
+`sdkconfig`.
+
 ## Not measured yet
 
 Nothing in this project has run on a board yet. The checks to do are in

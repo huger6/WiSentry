@@ -62,9 +62,15 @@ void setup_mode_run(const device_config_t *config, setup_reason_t reason)
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     ESP_ERROR_CHECK(setup_wifi_start(model_needs_5ghz()));
     ESP_ERROR_CHECK(label_code_init());       // After Wi-Fi: its radio feeds the random generator.
-    ESP_ERROR_CHECK(setup_service_start(true));
+#ifdef CONFIG_WISENTRY_SETUP_ROOT_CODE
+    // Without Wi-Fi, setup opens by itself: the test code then needs someone at the receiver.
+    const bool root_code = reason != SETUP_REASON_WIFI_FAILED;
+#else
+    const bool root_code = false;
+#endif
+    ESP_ERROR_CHECK(setup_service_start(true, root_code));
     ESP_ERROR_CHECK(usb_link_start());
-    esp_err_t err = ble_link_start(label_code_get());
+    esp_err_t err = ble_link_start(label_code_get(), root_code);
     if (err != ESP_OK)
         ESP_LOGE(TAG, "BLE is off (%s); USB still works", esp_err_to_name(err));
     ESP_LOGW(TAG, "free heap %lu bytes, minimum %lu", (unsigned long)esp_get_free_heap_size(),

@@ -124,7 +124,7 @@ python -m ml_pipeline.training.export inspect models\runs\<run_id>\model.wsm
 |---|---|
 | `dataset/cache/parsed/` | Raw amplitudes for all subcarriers, parsed once per CSV and reused across configurations (gitignored). |
 | `dataset/cache/<config>-<mask>/` | Processed float16 signals plus `index.json` (gitignored). |
-| `models/runs/<run_id>/` | `model.pt` (network) or `model.pkl` (baseline), plus `model_card.json` (gitignored). |
+| `models/runs/<run_id>/` | `model.pt` (network) or `model.pkl` (baseline), plus `model_card.json`. Committed since 2026-12-03, except `comparison_logs/` and each run's `replay_cache/`. |
 | `models/registry/<name>/` | Promoted runs. These are committed; selecting a model per room will later read from here. |
 | `docs/generated/training/` | One `<run_id>.md` and `.json` report per run, plus `summary.md` and `replays/`. |
 

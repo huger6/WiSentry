@@ -57,7 +57,8 @@ As duas portas são diferentes e mudam de vez em quando. Emparelhar só é preci
 Na lista principal, escolha **Configurar recetor**. A app fala com o firmware
 `detector_ble` de duas formas:
 
-- **Bluetooth**: escolha o recetor e escreva o código de 24 caracteres da etiqueta.
+- **Bluetooth**: escolha o recetor e escreva o código de 24 caracteres da etiqueta. Em testes,
+  também pode escrever `root`, se o firmware o aceitar.
 - **Cabo USB-C**: ligue o recetor ao telemóvel (precisa de USB OTG). Não pede código.
 
 Depois pode mudar o Wi-Fi e a sala, associar o recetor à sua conta, instalar um modelo

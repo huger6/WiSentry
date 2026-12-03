@@ -43,6 +43,15 @@ config WISENTRY_WIFI_TEST_TIMEOUT_S
     range 10 120
     default 30
 
+config WISENTRY_SETUP_ROOT_CODE
+    bool "Also accept the code 'root' over Bluetooth (tests only)"
+    default n
+    help
+        For tests without a label. While setup is open, anyone within Bluetooth range can
+        then configure the receiver, read its label code and install a firmware on it.
+        Not accepted when setup opened by itself because Wi-Fi failed. Turn it off on a
+        receiver that someone depends on.
+
 config WISENTRY_CONFIRM_FIRMWARE_S
     int "A new firmware is kept after running this long (s)"
     range 5 300

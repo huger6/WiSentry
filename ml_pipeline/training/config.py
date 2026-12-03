@@ -23,7 +23,7 @@ PROJECT_DIR = Path(__file__).resolve().parents[2]
 RAW_DIR = PROJECT_DIR / "dataset" / "raw"
 CACHE_DIR = PROJECT_DIR / "dataset" / "cache"
 LABELS_FILE = PROJECT_DIR / "dataset" / "labels.md"
-RUNS_DIR = PROJECT_DIR / "models" / "runs"            # Every training run (gitignored).
+RUNS_DIR = PROJECT_DIR / "models" / "runs"            # Every training run (committed).
 REGISTRY_DIR = PROJECT_DIR / "models" / "registry"    # Promoted runs (committed).
 REPORT_DIR = PROJECT_DIR / "docs" / "generated" / "training"
 

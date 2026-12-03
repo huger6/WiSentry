@@ -4,6 +4,16 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+/// Código para testes, aceite só por firmware compilado para isso.
+const rootCode = 'root';
+
+/// Acrescenta a uma mensagem da sessão o aviso de que se usa [rootCode]. É um campo que um
+/// firmware normal ignora.
+Uint8List withRootHint(Uint8List message) {
+  final code = ascii.encode(rootCode);
+  return Uint8List.fromList([...message, 0x7a, code.length, ...code]);
+}
+
 enum ProvOp {
   getInfo(1),
   getStatus(2),
@@ -118,7 +128,9 @@ enum ProvState {
 
   /// O recetor ainda está a testar a ligação.
   bool get inProgress =>
-      this == wifiConnecting || this == wifiConnected || this == backendChecking;
+      this == wifiConnecting ||
+      this == wifiConnected ||
+      this == backendChecking;
 }
 
 enum ProvWifiError {

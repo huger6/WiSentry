@@ -383,7 +383,7 @@ bool setup_service_configured(void) { return s_configured; }
 bool setup_service_connecting(void) { return s_busy; }
 uint32_t setup_service_idle_ms(void) { return now_ms() - s_last_request_ms; }
 
-esp_err_t setup_service_start(bool setup_mode)
+esp_err_t setup_service_start(bool setup_mode, bool root_code)
 {
     if (psa_crypto_init() != PSA_SUCCESS)
         return ESP_FAIL;
@@ -399,6 +399,7 @@ esp_err_t setup_service_start(bool setup_mode)
     s_configured = config_valid_ssid(config.wifi_ssid);
     set_state(config.provisioned ? PROV_STATE_CONFIGURED : PROV_STATE_UNCONFIGURED, PROV_WIFI_ERROR_NONE, 0, 0);
     prov_session_init(&s_session, &HOOKS, NULL, setup_mode, config_store_allows_http());
+    s_session.label_over_ble = root_code;
     if (!setup_mode)
         return ESP_OK;
     refresh_model();

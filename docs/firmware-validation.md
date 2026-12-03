@@ -148,6 +148,16 @@ check; note the result next to it.
 | Free heap in setup | The log prints it. With BLE and Wi-Fi on, above about 70 KB, because the HTTPS check needs about 45 KB |
 | Free heap while detecting | `heap` and `min` in the detector statistics, against 115 KB and 103 KB in the detector |
 
+**Test code**
+
+| Check | Expected |
+|---|---|
+| Start setup with BOOT | The log prints `TEST BUILD: the code 'root' is accepted` |
+| Connect from the app with `root`, then with the label code | Both work |
+| Link the account after connecting with `root` | The API accepts it, and a second link with the label code works |
+| Setup opened by a Wi-Fi failure | `root` is refused and the label code works |
+| `CONFIG_WISENTRY_SETUP_ROOT_CODE` off | `root` is refused and the label code works |
+
 **USB from the PC**
 
 | Check | Expected |

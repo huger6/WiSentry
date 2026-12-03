@@ -119,6 +119,8 @@ size_t harness_handle(int transport, const uint8_t *request, size_t length, uint
     return prov_handle(&s_session, (prov_transport_t)transport, request, length, response, capacity);
 }
 
+void harness_allow_label_over_ble(void) { s_session.label_over_ble = true; }
+int harness_root_hint(const uint8_t *message, size_t length) { return prov_has_root_hint(message, length); }
 int harness_take_action(void) { return (int)prov_take_action(&s_session); }
 void harness_set_state(int state) { s_device.status.state = (uint8_t)state; }
 

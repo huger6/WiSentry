@@ -11,7 +11,8 @@
 #include "prov_protocol.h"
 
 // Outside setup (setup_mode false) only a few USB requests work; see prov_protocol.c.
-esp_err_t setup_service_start(bool setup_mode);
+// `root_code`: the test code is accepted, so BLE may also read the label code.
+esp_err_t setup_service_start(bool setup_mode, bool root_code);
 
 // Answer one request. Returns the response length. Runs in the caller's task and can take
 // about 2 s when an upload finishes.

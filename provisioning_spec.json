@@ -4,6 +4,8 @@
   "max_response": 512,
   "chunk_overhead": 6,
   "label_code_length": 24,
+  "root_code": "root",
+  "root_hint": "7a04726f6f74",
   "factory_reset_guard": "RSET",
   "ops": {
     "GET_INFO": 1,

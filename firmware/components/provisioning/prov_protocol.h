@@ -20,6 +20,13 @@
 #define PROV_LABEL_CODE_LENGTH 24              // Lowercase hexadecimal characters.
 #define PROV_SHA256_SIZE 32
 
+// Test code, accepted over BLE only in builds with CONFIG_WISENTRY_SETUP_ROOT_CODE. The phone
+// adds the hint to the end of its session messages to say that it uses this code: an unknown
+// protobuf field, which a build without the option ignores.
+#define PROV_ROOT_CODE "root"
+#define PROV_ROOT_HINT "\x7a\x04root"
+#define PROV_ROOT_HINT_SIZE (sizeof(PROV_ROOT_HINT) - 1)
+
 typedef enum {
     PROV_OP_GET_INFO = 1,
     PROV_OP_GET_STATUS = 2,
@@ -208,6 +215,7 @@ typedef struct {
     void *context;                             // Passed to every hook.
     bool setup_mode;                           // Setup is open; otherwise only a few requests work.
     bool allow_http;                           // Laboratory builds accept http:// backends.
+    bool label_over_ble;                       // The test code is accepted: BLE may read the label code.
     device_config_t pending;                   // Fields received with SET_CONFIG.
     uint32_t pending_fields;                   // CONFIG_FIELD_* bits present in `pending`.
     prov_upload_t upload;
@@ -216,6 +224,9 @@ typedef struct {
 
 void prov_session_init(prov_session_t *session, const prov_hooks_t *hooks, void *context, bool setup_mode,
                        bool allow_http);
+
+// Whether a session message says that the phone uses the test code.
+bool prov_has_root_hint(const uint8_t *message, size_t length);
 
 // Handle one request and write its response (at least PROV_MAX_RESPONSE bytes of room).
 // Returns the response length; every request gets one. Not reentrant: serialize the callers.

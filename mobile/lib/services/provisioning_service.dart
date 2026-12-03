@@ -98,21 +98,26 @@ class ProvisioningService extends ChangeNotifier {
       ? result.advertisementData.advName
       : result.device.platformName;
 
-  Future<void> connectBle(BluetoothDevice device, String labelCode) =>
-      _run(() async {
-        final code = labelCode.trim().toLowerCase();
-        if (!RegExp(
+  Future<void> connectBle(
+    BluetoothDevice device,
+    String labelCode,
+  ) => _run(() async {
+    final code = labelCode.trim().toLowerCase();
+    if (code != rootCode &&
+        !RegExp(
           '^[0-9a-f]{${ProvisioningProtocol.labelCodeLength}}\$',
         ).hasMatch(code)) {
-          throw const FormatException(
-            'O código da etiqueta tem 24 caracteres: números e letras de a a f.',
-          );
-        }
-        await _close();
-        _say('A ligar e a confirmar o código da etiqueta…');
-        await _open(() => BleProvisioningLink.open(device, code));
-        _labelCode = code; // Aceite pelo recetor: é mesmo o dele.
-      });
+      throw const FormatException(
+        'O código da etiqueta tem 24 caracteres: números e letras de a a f.',
+      );
+    }
+    await _close();
+    _say('A ligar e a confirmar o código da etiqueta…');
+    await _open(() => BleProvisioningLink.open(device, code));
+    // Aceite pelo recetor: é mesmo o dele. Com o de testes, o verdadeiro é pedido ao
+    // recetor quando for preciso.
+    _labelCode = code == rootCode ? null : code;
+  });
 
   Future<void> connectUsb() => _run(() async {
     await _close();
@@ -200,7 +205,7 @@ class ProvisioningService extends ChangeNotifier {
           );
         }
         _say('A registar o recetor na sua conta…');
-        // Pelo cabo, o código da etiqueta vem do próprio recetor.
+        // Pelo cabo, ou com o código de testes, o da etiqueta vem do próprio recetor.
         final code = _labelCode ??= await client.labelCode();
         secrets.add(code);
         token = await claim(

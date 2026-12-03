@@ -170,7 +170,7 @@ class ProvisioningClient {
 
   Future<void> enterSetup() => request(ProvOp.enterSetup);
 
-  /// Código da etiqueta. O recetor só o dá pelo cabo.
+  /// Código da etiqueta. O recetor só o dá pelo cabo, ou com o código de testes.
   Future<String> labelCode() async =>
       ascii.decode(await request(ProvOp.getLabel));
 

@@ -72,6 +72,20 @@ To prepare a label:
 Erasing the NVS partition (for example `idf.py erase-flash`) creates a new code, and the old
 label stops working.
 
+### The test code `root`
+
+With `CONFIG_WISENTRY_SETUP_ROOT_CODE` (on in the tracked `sdkconfig`, off by default), the
+receiver also accepts the code `root` over BLE. **While setup is open, anyone within Bluetooth
+range can then configure it, read its label code and install a firmware on it.** Turn the
+option off, and build again, on a receiver that someone depends on.
+
+- It works only when setup was opened at the receiver: BOOT, USB, or a new board. It is refused
+  when setup opened by itself because Wi-Fi failed.
+- `GET_LABEL` then works over BLE too, so that the app can register the receiver with the real
+  label code. The API never accepts `root`.
+- The phone appends the bytes of `root_hint` (`provisioning_spec.json`) to its session messages,
+  because Security 1 mixes the code into the key in the first message.
+
 ## BLE
 
 The app scans for `WiSentry-XXXXXX` (the last three bytes of the MAC). The service comes
@@ -126,7 +140,7 @@ Response   u8 op + 0x80 | u8 request_id | u8 status | payload
 | 10 | `FINISH` | — | —; restarts 1.5 s later and detects |
 | 11 | `FACTORY_RESET` | The 4 bytes `RSET`, against accidents | —; restarts |
 | 12 | `ENTER_SETUP` (USB only) | — | —; restarts into setup |
-| 13 | `GET_LABEL` (USB only) | — | 24 ASCII characters |
+| 13 | `GET_LABEL` (USB, or BLE with the test code) | — | 24 ASCII characters |
 
 ### Configuration
 

@@ -9,6 +9,7 @@ import 'package:esp_provisioning_ble/esp_provisioning_ble.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import 'provisioning_client.dart';
+import 'provisioning_protocol.dart';
 
 /// O código da etiqueta não corresponde a este recetor.
 class WrongLabelCodeException implements Exception {
@@ -35,7 +36,7 @@ class BleProvisioningLink implements ProvisioningLink {
     BluetoothDevice device,
     String labelCode,
   ) async {
-    final transport = _BleTransport(device);
+    final transport = _BleTransport(device, root: labelCode == rootCode);
     try {
       if (!await transport.connect()) {
         throw StateError('O telemóvel não conseguiu ligar ao recetor.');
@@ -77,7 +78,7 @@ class BleProvisioningLink implements ProvisioningLink {
 }
 
 class _BleTransport implements ProvTransport {
-  _BleTransport(this.device);
+  _BleTransport(this.device, {required this.root});
 
   /// Com menos do que isto, a maior mensagem de configuração não cabe.
   static const _minMtu = 185;
@@ -89,6 +90,9 @@ class _BleTransport implements ProvTransport {
   };
 
   final BluetoothDevice device;
+
+  /// Usa o código para testes em vez do da etiqueta.
+  final bool root;
   Map<String, BluetoothCharacteristic> _characteristics = const {};
 
   String _uuid(String endpoint) =>
@@ -153,7 +157,10 @@ class _BleTransport implements ProvTransport {
       throw StateError('Serviço BLE indisponível: $endpoint.');
     }
     if (data.isNotEmpty) {
-      await characteristic.write(data, timeout: _timeoutS);
+      final message = root && endpoint == 'prov-session'
+          ? withRootHint(data)
+          : data;
+      await characteristic.write(message, timeout: _timeoutS);
     }
     return Uint8List.fromList(await characteristic.read(timeout: _timeoutS));
   }

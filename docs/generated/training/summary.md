@@ -32,3 +32,15 @@ Threshold: how each run chose it (target validation recall, or fixed), and the f
 | `20261201_222711_baseline_capture_dec724` | baseline | capture | academy_3 | movement | 4.0 | - | - | - | 1.5 | fixed 0.7 (0.7) | 0.574 | 18.1 | 0.413 | - | 2.62 | - | - |
 | `20261201_222941_baseline_capture_65c5a6` | baseline | capture | cozinha_mateus | movement | 4.0 | - | - | - | 1.5 | fixed 0.7 (0.7) | 0.63 | 36.3 | 0.449 | - | 1.55 | - | - |
 | `20261201_223108_baseline_capture_833fde` | baseline | capture | sala_rodrigo | movement | 4.0 | - | - | - | 1.5 | fixed 0.7 (0.7) | 0.5 | 8.92 | 0.297 | - | 3.58 | - | - |
+| `20261203_194011_cnn_gru_capture_f0ad3c` | cnn_gru | capture | sala_hugo, academy_3, cozinha_mateus, sala_rodrigo | movement | 4.0 | 0.2 | 2 (no falls) | 2 | 1.5 | fixed 0.8 (0.8) | 0.659 | 7.22 | 0.613 | 0.044 / 1.9 | 1.38 | 21601 | 2733552 |
+| `20261203_211423_cnn_gru_capture_f0ad3c` | cnn_gru | capture | sala_hugo, academy_3, cozinha_mateus, sala_rodrigo | movement | 4.0 | 0.2 | 2 (no falls) | 2 | 1.5 | fixed 0.8 (0.8) | 0.677 | 7.51 | 0.615 | 0.048 / 1.6 | 1.45 | 21601 | 2733552 |
+| `20261203_211423_cnn_gru_capture_f0ad3c` | cnn_gru (distilled) | capture | sala_hugo, academy_3, cozinha_mateus, sala_rodrigo | movement | 4.0 | 0.2 | 2 (no falls) | 2 | 1.5 | fixed 0.8 (0.8) | 0.559 | 4.11 | 0.659 | 0.051 / 2 | 1.43 | 21601 | 2733552 |
+| `20261203_212500_baseline_capture_f0ad3c` | baseline | capture | sala_hugo, academy_3, cozinha_mateus, sala_rodrigo | movement | 4.0 | - | - | - | 1.5 | fixed 0.7 (0.7) | 0.772 | 39 | 0.397 | - | 1.5 | - | - |
+| `20261203_213258_cnn_gru_capture_40e7c0` | cnn_gru | capture | sala_hugo | movement | 4.0 | 0.2 | 2 (no falls) | 2 | 1.5 | fixed 0.8 (0.8) | 0.639 | 12.1 | 0.43 | 0.12 / 4.1 | 1.95 | 21601 | 2733552 |
+| `20261203_214233_cnn_gru_capture_dec724` | cnn_gru | capture | academy_3 | movement | 4.0 | 0.2 | 2 (no falls) | 2 | 1.5 | fixed 0.8 (0.8) | 0.703 | 9.37 | 0.761 | 0.072 / 3.4 | 1.32 | 21601 | 2733552 |
+| `20261203_215155_cnn_gru_capture_65c5a6` | cnn_gru | capture | cozinha_mateus | movement | 4.0 | 0.2 | 2 (no falls) | 2 | 1.5 | fixed 0.8 (0.8) | 0.429 | 16.9 | 0.328 | 0.12 / 4.7 | 1.5 | 21601 | 2733552 |
+| `20261203_215745_cnn_gru_capture_833fde` | cnn_gru | capture | sala_rodrigo | movement | 4.0 | 0.2 | 2 (no falls) | 2 | 1.5 | fixed 0.8 (0.8) | 0.755 | 5.24 | 0.852 | 0.089 / 2.5 | 1 | 21601 | 2733552 |
+| `20261203_220110_baseline_capture_40e7c0` | baseline | capture | sala_hugo | movement | 4.0 | - | - | - | 1.5 | fixed 0.7 (0.7) | 0.612 | 23.1 | 0.28 | - | 1.95 | - | - |
+| `20261203_220432_baseline_capture_dec724` | baseline | capture | academy_3 | movement | 4.0 | - | - | - | 1.5 | fixed 0.7 (0.7) | 0.646 | 16.4 | 0.522 | - | 2.4 | - | - |
+| `20261203_220756_baseline_capture_65c5a6` | baseline | capture | cozinha_mateus | movement | 4.0 | - | - | - | 1.5 | fixed 0.7 (0.7) | 0.731 | 25 | 0.41 | - | 1.42 | - | - |
+| `20261203_221041_baseline_capture_833fde` | baseline | capture | sala_rodrigo | movement | 4.0 | - | - | - | 1.5 | fixed 0.7 (0.7) | 0.792 | 24.9 | 0.586 | - | 1.3 | - | - |

@@ -22,6 +22,36 @@ flutter test
 flutter build apk --debug
 ```
 
+## Executar com Docker, sem instalar o Flutter
+
+Com o Docker Desktop ligado, na pasta `mobile`:
+
+```powershell
+docker compose build                                      # só da primeira vez; demora
+docker compose run --rm app flutter test
+docker compose run --rm app flutter build apk --debug
+```
+
+O ficheiro fica em `build/app/outputs/flutter-apk/app-debug.apk`. Copie-o para o telemóvel e
+abra-o. Para usar a API na internet, junte ao comando
+`--dart-define=WISENTRY_API_URL=https://api.example.com`.
+
+Para usar o `flutter run`, o telemóvel (Android 11 ou mais recente) liga-se por Wi-Fi, porque o
+Docker no Windows não vê o cabo USB. Ative **Depuração sem fios** nas opções de programador,
+toque em **Emparelhar com código**, e abra uma linha de comandos:
+
+```powershell
+docker compose run --rm app
+```
+
+```bash
+adb pair IP:PORTA_DE_EMPARELHAR
+adb connect IP:PORTA_DE_LIGACAO
+flutter run
+```
+
+As duas portas são diferentes e mudam de vez em quando. Emparelhar só é preciso uma vez.
+
 ## Configurar um recetor
 
 Na lista principal, escolha **Configurar recetor**. A app fala com o firmware

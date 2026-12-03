@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
@@ -8,6 +9,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../services/backend_api.dart';
 import '../services/provisioning_protocol.dart';
 import '../services/provisioning_service.dart';
+import '../services/receiver_repository.dart';
 import '../services/room_store.dart';
 import 'room_page.dart';
 
@@ -36,6 +38,9 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
   BluetoothDevice? _selected;
   bool _hidePassword = true;
   String? _checkedDeviceId;
+
+  /// Último recetor guardado no telemóvel, para não o gravar a cada atualização.
+  (String, String)? _remembered;
   Future<String>? _apiStatus;
 
   /// Associar o recetor à conta ao guardar. Só existe com sessão iniciada.
@@ -82,6 +87,18 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
       _room.text = info.roomName;
       if (info.backendUrl.isNotEmpty) _apiUrl.text = info.backendUrl;
       _apiStatus = _loadApiStatus(info.deviceId);
+    }
+    // Só depois de o recetor ter a configuração guardada nele.
+    if (info != null && info.configured) {
+      final receiver = (info.deviceId, info.roomName);
+      if (receiver != _remembered) {
+        _remembered = receiver;
+        unawaited(
+          const ReceiverRepository().remember(
+            KnownReceiver(deviceId: info.deviceId, roomName: info.roomName),
+          ),
+        );
+      }
     }
     setState(() {});
   }
@@ -133,7 +150,8 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
     if (api != null) {
       final choice = await showModalBottomSheet<_FileChoice>(
         context: context,
-        builder: (context) => _ServerFilesSheet(load: () => api.listFiles(kind)),
+        builder: (context) =>
+            _ServerFilesSheet(load: () => api.listFiles(kind)),
       );
       if (choice == null || !mounted) return null;
       if (choice.file case final file?) {
@@ -304,7 +322,11 @@ class _ProvisioningPageState extends State<ProvisioningPage> {
         ),
       ),
       _section('Wi-Fi e sala'),
-      _field(_ssid, 'Nome da rede Wi-Fi', helper: 'Tem de ser uma rede de 5 GHz.'),
+      _field(
+        _ssid,
+        'Nome da rede Wi-Fi',
+        helper: 'Tem de ser uma rede de 5 GHz.',
+      ),
       _field(
         _password,
         'Palavra-passe Wi-Fi',

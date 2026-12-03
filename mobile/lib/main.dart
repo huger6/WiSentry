@@ -8,12 +8,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
 import 'models/alert.dart';
+import 'screens/known_receivers_card.dart';
 import 'screens/provisioning_page.dart';
 import 'screens/room_page.dart';
 import 'services/alert_repository.dart';
 import 'services/backend_api.dart';
 import 'services/caregiver_auth_gate.dart';
 import 'services/notification_service.dart';
+import 'services/receiver_repository.dart';
 import 'services/room_store.dart';
 
 void main() {
@@ -58,17 +60,21 @@ class AlertListPage extends StatefulWidget {
 
 class _AlertListPageState extends State<AlertListPage> {
   final _repository = AlertRepository();
+  final _receiverRepository = const ReceiverRepository();
   late final NotificationService _notifications;
   late final BackendApi? _backendApi;
   late final AppLifecycleListener _lifecycle;
   List<Alert> _alerts = [];
   List<CaregiverDevice> _devices = [];
+  List<KnownReceiver> _receivers = [];
   String? _caregiverEmail;
   String? _backendError;
   String? _registeredFcmTokenId;
   bool _loading = true;
   bool _backendLoading = true;
-  bool _firebaseReady = false;
+
+  /// Nulo enquanto ainda não se sabe.
+  bool? _firebaseReady;
 
   @override
   void initState() {
@@ -99,16 +105,27 @@ class _AlertListPageState extends State<AlertListPage> {
     if (mounted) setState(() => _alerts = alerts);
   }
 
+  Future<void> _reloadReceivers() async {
+    final receivers = await _receiverRepository.load();
+    if (mounted) setState(() => _receivers = receivers);
+  }
+
+  Future<void> _forgetReceiver(String deviceId) async {
+    await _receiverRepository.forget(deviceId);
+    await _reloadReceivers();
+  }
+
   Future<void> _load() async {
+    // Mostra já o que está no telemóvel: o Firebase e a API podem demorar ou falhar.
+    await _reloadReceivers();
+    await _reloadAlerts();
+    if (!mounted) return;
+    setState(() => _loading = false);
     await _notifications.initialize(onTokenUpdated: _registerFcmToken);
     // Carregar depois inclui o alerta que eventualmente tenha aberto a app.
-    final alerts = await _repository.load();
+    await _reloadAlerts();
     if (!mounted) return;
-    setState(() {
-      _alerts = alerts;
-      _firebaseReady = _notifications.firebaseReady;
-      _loading = false;
-    });
+    setState(() => _firebaseReady = _notifications.firebaseReady);
     await _refreshBackend();
   }
 
@@ -246,6 +263,7 @@ class _AlertListPageState extends State<AlertListPage> {
         builder: (_) => ProvisioningPage(backendApi: _backendApi),
       ),
     );
+    await _reloadReceivers();
     // O recetor pode ter acabado de contactar a API.
     if (mounted) await _refreshBackend();
   }
@@ -267,6 +285,12 @@ class _AlertListPageState extends State<AlertListPage> {
     if (name == null || name == device.roomName || !mounted) return;
     try {
       await api.renameRoom(device.deviceId, name);
+      if (_receivers.any((item) => item.deviceId == device.deviceId)) {
+        await _receiverRepository.remember(
+          KnownReceiver(deviceId: device.deviceId, roomName: name),
+        );
+        await _reloadReceivers();
+      }
     } on BackendApiException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -304,6 +328,7 @@ class _AlertListPageState extends State<AlertListPage> {
     if (confirmed != true || !mounted) return;
     try {
       await api.unlinkDevice(device.deviceId);
+      await _forgetReceiver(device.deviceId);
     } on BackendApiException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -313,6 +338,12 @@ class _AlertListPageState extends State<AlertListPage> {
     }
     if (mounted) await _refreshBackend();
   }
+
+  /// Os recetores que a API já mostra não precisam de aparecer duas vezes.
+  List<KnownReceiver> get _receiversOutsideApi => [
+    for (final item in _receivers)
+      if (!_devices.any((device) => device.deviceId == item.deviceId)) item,
+  ];
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -337,11 +368,13 @@ class _AlertListPageState extends State<AlertListPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                _ConfigurationBanner(
-                  firebaseReady: _firebaseReady,
-                  dummySession: widget.onDummySignOut != null,
-                ),
-                const SizedBox(height: 12),
+                if (_firebaseReady case final ready?) ...[
+                  _ConfigurationBanner(
+                    firebaseReady: ready,
+                    dummySession: widget.onDummySignOut != null,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.bluetooth_searching),
@@ -377,6 +410,13 @@ class _AlertListPageState extends State<AlertListPage> {
                     ),
                     onRename: _renameRoom,
                     onUnlink: _unlinkDevice,
+                  ),
+                ],
+                if (_receiversOutsideApi.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  KnownReceiversCard(
+                    receivers: _receiversOutsideApi,
+                    onForget: (item) => _forgetReceiver(item.deviceId),
                   ),
                 ],
                 if (kDebugMode) ...[

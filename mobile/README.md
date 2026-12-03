@@ -35,6 +35,9 @@ Depois pode mudar o Wi-Fi e a sala, associar o recetor à sua conta, instalar um
 a detetar quedas.
 Só funciona em Android. Os detalhes estão em [provisioning.md](../docs/provisioning.md).
 
+Depois de configurado, o recetor fica na lista **Recetores neste telemóvel**, mesmo sem API. O
+código da etiqueta não fica guardado. Quando a API mostra o recetor, ele sai dessa lista.
+
 Com **Associar à minha conta** ligado, a app regista o recetor na API e escreve o token
 nele. Se a app usar a API por HTTPS, o recetor usa o mesmo endereço. Para indicar outro:
 

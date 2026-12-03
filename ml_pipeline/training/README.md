@@ -86,6 +86,7 @@ python -m ml_pipeline.training.train --init-from <run_id> --freeze-front --rooms
 python -m ml_pipeline.training.evaluate replay <run_id> dataset\raw\fall_forward\<capture>.csv
 python -m ml_pipeline.training.evaluate summary
 .\run_training_comparison.ps1 [-Rooms r1,r2] [-RoomSplit] [-DryRun] [-Seeds 0,1,2,3,4]   # the standard comparison runs one after another, then the summary (default rooms: sala_hugo, academy_3, cozinha_mateus, sala_rodrigo)
+.\run_room_split.ps1 [-Rooms r1,r2] [-Seeds 0,1,2] [-Distill] [-DryRun]   # train on all rooms but one, test on that one, for each room
 python -m ml_pipeline.training.registry list
 python -m ml_pipeline.training.registry promote <run_id> --name global_v1
 ```

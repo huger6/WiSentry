@@ -49,7 +49,7 @@ phone: the API has no endpoint for either.
 |---|---|
 | A receiver with caregivers is claimed again: do they stay? | Yes. Each one can leave. Decided on 2026-12-02. |
 | May a caregiver install a firmware? | Yes, if an administrator published it. Decided on 2026-12-02. |
-| Where do the files live? | In a folder of the server (`WISENTRY_ARTIFACT_DIR`). Can still change. |
+| Where do the files live? | In the database, because the free server loses its folders on every restart. Decided on 2026-12-03. |
 
 ## Step 3: updates without a phone
 

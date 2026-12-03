@@ -30,7 +30,8 @@ def run_scripts(engine: Engine, scripts: list[Path]) -> None:
             for statement in map(str.strip, statements):
                 if statement and not statement.startswith(("BEGIN", "SET ", "COMMIT")):
                     statement = statement.replace("IF NOT EXISTS ", "")
-                    connection.exec_driver_sql(statement.replace("TIMESTAMP WITH TIME ZONE", "DATETIME"))
+                    statement = statement.replace("TIMESTAMP WITH TIME ZONE", "DATETIME").replace("BYTEA", "BLOB")
+                    connection.exec_driver_sql(statement)
 
 
 def describe(engine: Engine) -> dict:
@@ -76,10 +77,15 @@ def test_outdated_schema_is_reported() -> None:
     with pytest.raises(RuntimeError) as error:
         check_schema(engine)
     missing = str(error.value).split("Missing: ")[1].split(". ")[0].split(", ")
-    assert sorted(missing) == ["artifacts", "device_claim_attempts", "device_claims", "device_labels", "device_rooms"]
+    assert sorted(missing) == ["artifact_contents", "artifacts", "device_claim_attempts", "device_claims",
+                               "device_labels", "device_rooms"]
 
     run_scripts(engine, SCRIPTS[3:4])
-    with pytest.raises(RuntimeError, match=r"Missing: device_rooms\."):
+    with pytest.raises(RuntimeError, match="device_rooms"):
+        check_schema(engine)
+
+    run_scripts(engine, SCRIPTS[4:5])
+    with pytest.raises(RuntimeError, match=r"Missing: artifact_contents\."):
         check_schema(engine)
 
 

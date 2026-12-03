@@ -7,8 +7,10 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     JSON,
+    LargeBinary,
     String,
     UniqueConstraint,
 )
@@ -267,7 +269,7 @@ class DeviceClaimAttempt(Base):
 
 
 class Artifact(Base):
-    """Modelo ou firmware publicado por um administrador. O ficheiro fica no disco."""
+    """Modelo ou firmware publicado por um administrador."""
 
     __tablename__ = "artifacts"
 
@@ -276,8 +278,6 @@ class Artifact(Base):
     name: Mapped[str] = mapped_column(String(64), primary_key=True)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     size: Mapped[int] = mapped_column(Integer, nullable=False)
-    # Nome do ficheiro dentro da pasta de artefactos, nunca um caminho completo.
-    path: Mapped[str] = mapped_column(String(128), nullable=False)
     rooms: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     notes: Mapped[str] = mapped_column(String(512), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(
@@ -285,3 +285,18 @@ class Artifact(Base):
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
     )
+
+
+class ArtifactContent(Base):
+    """Ficheiro de um artefacto. Fica à parte para as listas não carregarem os ficheiros."""
+
+    __tablename__ = "artifact_contents"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["kind", "name"], ["artifacts.kind", "artifacts.name"], ondelete="CASCADE"
+        ),
+    )
+
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)

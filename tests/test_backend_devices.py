@@ -13,13 +13,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from backend.app import device_claims
-from backend.app.artifacts import ARTIFACT_DIR_ENV, add_artifact, read_firmware, read_model
+from backend.app.artifacts import add_artifact, list_artifacts, read_firmware, read_model
 from backend.app.database import Base
 from backend.app.device_claims import activate_claim, hash_secret, release_device
 from backend.app.link_caregiver import set_caregiver_device_link
 from backend.app.main import create_app
-from backend.app.models import (Caregiver, CaregiverDevice, Device, DeviceClaim, DeviceClaimAttempt, DeviceLabel,
-                                DeviceRoom)
+from backend.app.models import (Artifact, ArtifactContent, Caregiver, CaregiverDevice, Device, DeviceClaim,
+                                DeviceClaimAttempt, DeviceLabel, DeviceRoom)
 from backend.app.notifications import run_worker_once
 from backend.app.register_device import register_device
 from tools import provision
@@ -343,49 +343,73 @@ def firmware_file(version="v1.4.0", project="wisentry_detector_ble", chip=0x17):
     return bytes(data)
 
 
-@pytest.fixture
-def folder(tmp_path, monkeypatch):
-    monkeypatch.setenv(ARTIFACT_DIR_ENV, str(tmp_path / "artifacts"))
-    return tmp_path / "artifacts"
-
-
-def test_models_are_listed_and_downloaded(backend, folder):
+def test_models_are_listed_and_downloaded(backend):
     data = model_file()
     with backend.session() as session:
-        add_artifact(session, "model", data, folder, notes="Melhor na sala")
+        add_artifact(session, "model", data, notes="Melhor na sala")
     [item] = backend.client.get("/v1/models", headers=caregiver("ana")).json()
     digest = hashlib.sha256(data).hexdigest()
     assert (item["model_id"], item["sha256"], item["size"], item["rooms"], item["notes"]) == (
         "sala-01_v3", digest, len(data), ["sala-01"], "Melhor na sala")
     response = backend.client.get("/v1/models/sala-01_v3/file", headers=caregiver("ana"))
     assert response.content == data and response.headers["X-Content-SHA256"] == digest
+    assert response.headers["Content-Disposition"] == 'attachment; filename="sala-01_v3.wsm"'
 
 
-def test_firmwares_are_listed_and_downloaded(backend, folder):
+def test_firmwares_are_listed_and_downloaded(backend):
     data = firmware_file()
     with backend.session() as session:
-        add_artifact(session, "firmware", data, folder)
+        add_artifact(session, "firmware", data)
     [item] = backend.client.get("/v1/firmware", headers=caregiver("ana")).json()
     assert (item["version"], item["size"]) == ("v1.4.0", len(data))
     assert backend.client.get("/v1/firmware/v1.4.0/file", headers=caregiver("ana")).content == data
 
 
-def test_missing_files_and_other_kinds_are_404(backend, folder):
+def test_missing_files_and_other_kinds_are_404(backend):
     with backend.session() as session:
-        stored = folder / add_artifact(session, "model", model_file(), folder).path
+        add_artifact(session, "model", model_file())
     for url in ("/v1/models/unknown/file", "/v1/firmware/sala-01_v3/file", "/v1/models/..%2F..%2Fsecret/file"):
         assert backend.client.get(url, headers=caregiver("ana")).status_code == 404
-    stored.unlink()
-    assert backend.client.get("/v1/models/sala-01_v3/file", headers=caregiver("ana")).status_code == 404
 
 
-def test_replacing_a_file_must_be_explicit(backend, folder):
+def test_a_file_published_before_script_006_is_hidden_until_it_is_published_again(backend):
     with backend.session() as session:
-        add_artifact(session, "model", model_file(), folder)
-        add_artifact(session, "model", model_file(), folder)  # The same content again is fine.
+        add_artifact(session, "model", model_file())
+        session.delete(session.get(ArtifactContent, ("model", "sala-01_v3")))
+        session.commit()
+        assert session.get(Artifact, ("model", "sala-01_v3")) is not None
+    assert backend.client.get("/v1/models", headers=caregiver("ana")).json() == []
+    assert backend.client.get("/v1/models/sala-01_v3/file", headers=caregiver("ana")).status_code == 404
+    with backend.session() as session:
+        add_artifact(session, "model", model_file())
+    assert backend.client.get("/v1/models/sala-01_v3/file", headers=caregiver("ana")).content == model_file()
+
+
+def test_a_refused_file_leaves_nothing_behind(backend):
+    with backend.session() as session:
+        with pytest.raises(ValueError):
+            add_artifact(session, "model", model_file() + b"extra")
+        assert list_artifacts(session, "model") == []
+        assert session.scalar(select(func.count()).select_from(ArtifactContent)) == 0
+
+
+def test_the_largest_firmware_the_receiver_accepts_is_kept_whole(backend):
+    data = firmware_file() + bytes(range(256)) * ((0x1C0000 - 1024) // 256)
+    assert len(data) == 0x1C0000
+    with backend.session() as session:
+        add_artifact(session, "firmware", data)
+        with pytest.raises(ValueError, match="larger"):
+            add_artifact(session, "firmware", data + b"x")
+    assert backend.client.get("/v1/firmware/v1.4.0/file", headers=caregiver("ana")).content == data
+
+
+def test_replacing_a_file_must_be_explicit(backend):
+    with backend.session() as session:
+        add_artifact(session, "model", model_file())
+        add_artifact(session, "model", model_file())  # The same content again is fine.
         with pytest.raises(ValueError, match="--replace"):
-            add_artifact(session, "model", model_file(payload=b"other"), folder)
-        add_artifact(session, "model", model_file(payload=b"other"), folder, replace=True)
+            add_artifact(session, "model", model_file(payload=b"other"))
+        add_artifact(session, "model", model_file(payload=b"other"), replace=True)
     assert len(backend.client.get("/v1/models", headers=caregiver("ana")).json()) == 1
     downloaded = backend.client.get("/v1/models/sala-01_v3/file", headers=caregiver("ana")).content
     assert downloaded == model_file(payload=b"other")
@@ -405,7 +429,7 @@ def test_bad_files_are_refused_like_the_pc_tool_does(check, pc_check, data):
         pc_check(data)
 
 
-def test_good_files_are_accepted_by_both(folder):
+def test_good_files_are_accepted_by_both():
     model, firmware = model_file(), firmware_file()
     provision.check_model(model)
     assert read_model(model).name == "sala-01_v3"
@@ -414,7 +438,7 @@ def test_good_files_are_accepted_by_both(folder):
     assert read_model(shipped.read_bytes()).rooms == ["academy_3", "sala_hugo"]
 
 
-def test_a_name_can_never_be_a_path(folder):
+def test_a_name_can_never_be_a_path():
     with pytest.raises(ValueError, match="unsupported name"):
         read_model(model_file(model_id="../secret"))
 

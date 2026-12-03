@@ -24,6 +24,9 @@ The SQL scripts reproduce `backend/app/models.py` for PostgreSQL and Neon:
    and install files from the app. Existing tables are not changed.
 5. [`sql/005_device_rooms.sql`](sql/005_device_rooms.sql): adds `device_rooms`, the room
    descriptions made in the app. Existing tables are not changed.
+6. [`sql/006_artifact_contents.sql`](sql/006_artifact_contents.sql): adds
+   `artifact_contents`, the model and firmware files, and removes the column of `artifacts`
+   that named a file in a server folder.
 
 These scripts are the only way to create or change the tables. The API, the worker
 and the administrative commands no longer create them: at startup they check the
@@ -31,18 +34,18 @@ tables and columns, and stop with the list of what is missing.
 
 Run each complete script once, in this order, before starting the API:
 
-- **Fresh database:** execute all five, from `001` to `005`.
-- **Existing v1 database with only `devices` and `device_events`:** execute `002` to `005`.
+- **Fresh database:** execute all six, from `001` to `006`.
+- **Existing v1 database with only `devices` and `device_events`:** execute `002` to `006`.
 - **Database that already has the seven tables** (from the scripts, or created by an
-  older API version): execute `003` to `005`.
+  older API version): execute `003` to `006`.
 - **Database that also has the four tables of `004`** (the API of the BLE branch ran on
-  it, and created them at startup): execute `003` and `005`.
+  it, and created them at startup): execute `003`, `005` and `006`.
 
 In pgAdmin, select the target database, open its Query Tool, open the SQL file
 and execute it with F5. In Neon, select the target database in the SQL Editor,
 paste the whole SQL file and click Run. Each script uses one transaction.
 
-The scripts contain no DROP commands, credentials, test data or
+The scripts never drop a table, and contain no credentials, test data or
 database/role creation, and do not transfer data between databases. They are
 the versioned SQL sequence for the current schema; no Alembic migration
 environment is installed yet. Coordinate later schema changes with the API
@@ -143,17 +146,17 @@ python -m backend.app.release_device --device-id wisentry-a0b1c2d3e4f5
 
 ## Models and firmwares for the app
 
-Choose a folder that only the server can write to, and publish the files. The command checks
-each one, and takes its name from its content:
+The files are kept in the database, so they survive a restart of the server. Publish them from
+any PC with the database address. The command checks each file, and takes its name from its
+content:
 
 ```powershell
-$env:WISENTRY_ARTIFACT_DIR = "C:\secure-path\wisentry-files"
+$env:WISENTRY_DATABASE_URL = "postgresql+psycopg://<user>:<password>@<host>/<database>?sslmode=require"
 python -m backend.app.add_artifact model sala.wsm --notes "Sala, dezembro"
 python -m backend.app.add_artifact firmware firmware\detector_ble\build\wisentry_detector_ble.bin
 ```
 
-The API needs the same `WISENTRY_ARTIFACT_DIR`. The firmware images are not signed, so
-publish only images you built.
+The firmware images are not signed, so publish only images you built.
 
 ## Transport security
 

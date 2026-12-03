@@ -12,11 +12,12 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.middleware import Middleware
-from starlette.responses import FileResponse, JSONResponse
+from starlette.responses import JSONResponse, Response
 
 from backend.app.artifacts import (
     KIND_FIRMWARE,
     KIND_MODEL,
+    SUFFIX,
     artifact_file,
     list_artifacts,
 )
@@ -441,16 +442,20 @@ def create_app(
             for item in list_artifacts(session, KIND_FIRMWARE)
         ]
 
-    def send_artifact(session: Session, kind: str, name: str) -> FileResponse:
+    def send_artifact(session: Session, kind: str, name: str) -> Response:
         found = artifact_file(session, kind, name)
         if found is None:
             raise HTTPException(status_code=404, detail="File not found.")
-        artifact, path = found
-        return FileResponse(
-            path,
+        artifact, content = found
+        # O nome só tem letras, números e ._+- (NAME_PATTERN).
+        filename = f"{artifact.name}{SUFFIX[kind]}"
+        return Response(
+            content,
             media_type="application/octet-stream",
-            filename=f"{artifact.name}{path.suffix}",
-            headers={"X-Content-SHA256": artifact.sha256},
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "X-Content-SHA256": artifact.sha256,
+            },
         )
 
     @app.get("/v1/models/{model_id}/file")
@@ -459,7 +464,7 @@ def create_app(
         request: Request,
         credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
         session: Session = Depends(get_session),
-    ) -> FileResponse:
+    ) -> Response:
         """Conteúdo de um modelo (.wsm)."""
         authenticate_caregiver(request, credentials)
         return send_artifact(session, KIND_MODEL, model_id)
@@ -470,7 +475,7 @@ def create_app(
         request: Request,
         credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
         session: Session = Depends(get_session),
-    ) -> FileResponse:
+    ) -> Response:
         """Conteúdo de um firmware (.bin)."""
         authenticate_caregiver(request, credentials)
         return send_artifact(session, KIND_FIRMWARE, version)

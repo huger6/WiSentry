@@ -8,17 +8,12 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from backend.app.artifacts import (
-    KIND_FIRMWARE,
-    KIND_MODEL,
-    add_artifact,
-    artifact_dir,
-)
+from backend.app.artifacts import KIND_FIRMWARE, KIND_MODEL, add_artifact
 from backend.app.database import check_schema, create_database_engine
 
 
 def main() -> None:
-    """Valida o ficheiro e disponibiliza-o na app."""
+    """Valida o ficheiro e guarda-o na base de dados, para a app o instalar."""
     parser = argparse.ArgumentParser(
         description="Publish a model (.wsm) or a detector_ble firmware (.bin) for the app."
     )
@@ -30,13 +25,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    folder = artifact_dir()
     engine = create_database_engine()
     check_schema(engine)
     with Session(engine) as session:
         try:
             artifact = add_artifact(
-                session, args.kind, args.file.read_bytes(), folder, args.notes, args.replace
+                session, args.kind, args.file.read_bytes(), args.notes, args.replace
             )
         except (OSError, ValueError) as error:
             parser.error(str(error))

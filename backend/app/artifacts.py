@@ -1,20 +1,17 @@
-"""Modelos e firmwares que a app pode instalar. Os ficheiros ficam numa pasta do servidor."""
+"""Modelos e firmwares que a app pode instalar. Os ficheiros ficam na base de dados."""
 
 from dataclasses import dataclass
 import hashlib
 import json
-import os
-from pathlib import Path
 import re
 import struct
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app.models import Artifact
+from backend.app.models import Artifact, ArtifactContent
 
 
-ARTIFACT_DIR_ENV = "WISENTRY_ARTIFACT_DIR"
 KIND_MODEL = "model"
 KIND_FIRMWARE = "firmware"
 FIRMWARE_PROJECT = "wisentry_detector_ble"
@@ -38,14 +35,6 @@ class ArtifactInfo:
 
     name: str
     rooms: list[str]
-
-
-def artifact_dir() -> Path:
-    """Pasta dos ficheiros, definida no ambiente do servidor."""
-    value = os.environ.get(ARTIFACT_DIR_ENV)
-    if not value:
-        raise RuntimeError(f"Set {ARTIFACT_DIR_ENV} to the folder of models and firmwares.")
-    return Path(value)
 
 
 def _check_name(name: str) -> str:
@@ -111,11 +100,10 @@ def add_artifact(
     session: Session,
     kind: str,
     data: bytes,
-    folder: Path,
     notes: str = "",
     replace: bool = False,
 ) -> Artifact:
-    """Valida o ficheiro, copia-o para a pasta e regista-o."""
+    """Valida o ficheiro e guarda-o na base de dados."""
     if kind not in MAX_SIZE:
         raise ValueError(f"unknown kind: {kind}")
     if len(data) > MAX_SIZE[kind]:
@@ -129,40 +117,43 @@ def add_artifact(
     if artifact is not None and artifact.sha256 != digest and not replace:
         raise ValueError(f"{kind} {info.name} already exists with other content (use --replace)")
 
-    # O nome vem do conteúdo, por isso nunca é um caminho escolhido por alguém.
-    path = f"{digest}{SUFFIX[kind]}"
-    folder.mkdir(parents=True, exist_ok=True)
-    partial = folder / f"{path}.part"
-    partial.write_bytes(data)
-    partial.replace(folder / path)  # A API nunca vê um ficheiro incompleto.
-
     if artifact is None:
         artifact = Artifact(kind=kind, name=info.name)
         session.add(artifact)
     artifact.sha256 = digest
     artifact.size = len(data)
-    artifact.path = path
     artifact.rooms = info.rooms
     artifact.notes = notes
-    session.commit()
+    session.flush()  # O ficheiro refere-se a este registo.
+    content = session.get(ArtifactContent, (kind, info.name))
+    if content is None:
+        session.add(ArtifactContent(kind=kind, name=info.name, content=data))
+    else:
+        content.content = data
+    session.commit()  # Registo e ficheiro juntos: a API nunca vê um sem o outro.
     return artifact
 
 
 def list_artifacts(session: Session, kind: str) -> list[Artifact]:
-    """Artefactos de um tipo, do mais recente para o mais antigo."""
+    """Artefactos de um tipo que se podem transferir, do mais recente para o mais antigo."""
     return list(
         session.scalars(
             select(Artifact)
+            .join(
+                ArtifactContent,
+                (ArtifactContent.kind == Artifact.kind)
+                & (ArtifactContent.name == Artifact.name),
+            )
             .where(Artifact.kind == kind)
             .order_by(Artifact.created_at.desc(), Artifact.name)
         )
     )
 
 
-def artifact_file(session: Session, kind: str, name: str) -> tuple[Artifact, Path] | None:
-    """Registo e caminho de um ficheiro, ou None quando não existe."""
+def artifact_file(session: Session, kind: str, name: str) -> tuple[Artifact, bytes] | None:
+    """Registo e conteúdo de um ficheiro, ou None quando não existe."""
     artifact = session.get(Artifact, (kind, name))
-    if artifact is None:
+    content = session.get(ArtifactContent, (kind, name))
+    if artifact is None or content is None:
         return None
-    path = artifact_dir() / artifact.path
-    return (artifact, path) if path.is_file() else None
+    return artifact, content.content

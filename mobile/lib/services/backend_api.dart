@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io' show HandshakeException, SocketException;
+import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 typedef IdTokenProvider = Future<String?> Function();
@@ -49,6 +51,52 @@ class CaregiverDevice {
   }
 }
 
+/// Ficheiros que a API disponibiliza para instalar num recetor.
+enum ServerFileKind {
+  model('models', 'model_id'),
+  firmware('firmware', 'version');
+
+  const ServerFileKind(this.path, this.nameField);
+
+  final String path;
+  final String nameField;
+}
+
+class ServerFile {
+  const ServerFile({
+    required this.kind,
+    required this.name,
+    required this.sha256,
+    required this.size,
+    required this.notes,
+  });
+
+  final ServerFileKind kind;
+  final String name;
+  final String sha256;
+  final int size;
+  final String notes;
+
+  factory ServerFile.fromJson(ServerFileKind kind, Map<String, dynamic> json) {
+    final name = json[kind.nameField];
+    final digest = json['sha256'];
+    final size = json['size'];
+    final notes = json['notes'];
+    if (name is! String || digest is! String || size is! int) {
+      throw const BackendApiException(
+        'A API devolveu um ficheiro com formato inválido.',
+      );
+    }
+    return ServerFile(
+      kind: kind,
+      name: name,
+      sha256: digest,
+      size: size,
+      notes: notes is String ? notes : '',
+    );
+  }
+}
+
 class BackendApi {
   BackendApi({
     required IdTokenProvider idTokenProvider,
@@ -70,6 +118,12 @@ class BackendApi {
   final Uri _baseUri;
 
   void close() => _client.close();
+
+  /// Endereço que o recetor também pode usar: ele só aceita HTTPS. Nulo se a app usar HTTP.
+  String? get deviceUrl {
+    if (_baseUri.scheme != 'https') return null;
+    return _baseUri.toString().replaceFirst(RegExp(r'/+$'), '');
+  }
 
   Future<String?> getCaregiverEmail() async {
     final response = await _request('GET', '/v1/caregivers/me');
@@ -105,6 +159,79 @@ class BackendApi {
         .toList(growable: false);
   }
 
+  /// Regista um recetor e devolve o token a escrever nele. O registo só fica ativo quando o
+  /// recetor usar esse token.
+  Future<String> claimDevice({
+    required String deviceId,
+    required String roomId,
+    required String roomName,
+    required String labelProof,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/v1/caregivers/me/devices',
+      body: {
+        'device_id': deviceId,
+        'room_id': roomId,
+        'room_name': roomName,
+        'label_proof': labelProof,
+      },
+    );
+    final token = response is Map<String, dynamic>
+        ? response['device_token']
+        : null;
+    if (token is! String || token.isEmpty) {
+      throw const BackendApiException(
+        'A API não devolveu o token do recetor.',
+      );
+    }
+    return token;
+  }
+
+  /// Deixa de receber os alertas deste recetor. Os outros cuidadores continuam.
+  Future<void> unlinkDevice(String deviceId) async {
+    await _request(
+      'DELETE',
+      '/v1/caregivers/me/devices/${Uri.encodeComponent(deviceId)}',
+      expectJson: false,
+    );
+  }
+
+  Future<List<ServerFile>> listFiles(ServerFileKind kind) async {
+    final response = await _request('GET', '/v1/${kind.path}');
+    if (response is! List) {
+      throw const BackendApiException(
+        'A API devolveu uma lista de ficheiros com formato inválido.',
+      );
+    }
+    return response
+        .map((item) {
+          if (item is! Map<String, dynamic>) {
+            throw const BackendApiException(
+              'A API devolveu um ficheiro com formato inválido.',
+            );
+          }
+          return ServerFile.fromJson(kind, item);
+        })
+        .toList(growable: false);
+  }
+
+  /// Transfere um ficheiro e confirma que chegou inteiro.
+  Future<Uint8List> downloadFile(ServerFile file) async {
+    final response = await _send(
+      'GET',
+      '/v1/${file.kind.path}/${Uri.encodeComponent(file.name)}/file',
+    );
+    final data = response.bodyBytes;
+    if (data.length != file.size ||
+        sha256.convert(data).toString() != file.sha256) {
+      throw const BackendApiException(
+        'O ficheiro chegou danificado. Tente de novo.',
+      );
+    }
+    return data;
+  }
+
   Future<String> registerFcmToken(String token) async {
     final response = await _request(
       'POST',
@@ -138,6 +265,23 @@ class BackendApi {
     String path, {
     Map<String, dynamic>? body,
     bool expectJson = true,
+  }) async {
+    final response = await _send(method, path, body: body);
+    if (!expectJson || response.statusCode == 204) return null;
+
+    try {
+      return jsonDecode(response.body);
+    } on FormatException {
+      throw const BackendApiException(
+        'A API devolveu uma resposta que não é JSON válido.',
+      );
+    }
+  }
+
+  Future<http.Response> _send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
   }) async {
     final idToken = await _idTokenProvider();
     if (idToken == null || idToken.isEmpty) {
@@ -193,15 +337,7 @@ class BackendApi {
         statusCode: response.statusCode,
       );
     }
-    if (!expectJson || response.statusCode == 204) return null;
-
-    try {
-      return jsonDecode(response.body);
-    } on FormatException {
-      throw const BackendApiException(
-        'A API devolveu uma resposta que não é JSON válido.',
-      );
-    }
+    return response;
   }
 
   String _errorMessage(http.Response response) {

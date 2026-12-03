@@ -1,6 +1,7 @@
 # Detector firmware
 
-This is the receiver with the on-device fall detector, and the basis of the final product.
+This is the receiver with the on-device fall detector. [`detector_ble`](../detector_ble/README.md)
+adds setup over Bluetooth and USB to it.
 It captures CSI like the [collector](../collector/README.md), runs the detector on every
 frame and sends alerts to the backend.
 
@@ -8,7 +9,8 @@ frame and sends alerts to the backend.
 |---|---|
 | Wi-Fi, pings, CSI capture, STAT diagnostics, USB collector protocol | [`components/csi_receiver`](../README.md) (shared with the collector) |
 | The pure-C detector: package parser, signal path, int8/int16 network, alarm rule | `components/fall_inference` |
-| Start-up, detector task, model store, configuration, alerts | `main/` |
+| Detector task, model store, configuration, alerts | `components/detector_app` (shared with `detector_ble`) |
+| Start-up | `main/` |
 
 ## Build and flash
 
@@ -28,8 +30,8 @@ The detector uses the custom table in [`partitions.csv`](partitions.csv) on 4 MB
 | Partition | Size | Use |
 |---|---:|---|
 | `nvs` | 24 KB | Wi-Fi driver data, the provisioned configuration and the boot counter |
-| `otadata`, `ota_0`, `ota_1` | 8 KB, 2 × 1792 KB | `idf.py flash` writes the application to `ota_0`. `ota_1` is reserved for future updates over the air. |
-| `model` | 256 KB | The model package uploaded through [provisioning](../../docs/provisioning.md), if any. Otherwise the default package embedded in the application runs. |
+| `otadata`, `ota_0`, `ota_1` | 8 KB, 2 × 1792 KB | `idf.py flash` writes the application to `ota_0`. `ota_1` is used only by `detector_ble`, to install a new firmware. |
+| `model` | 256 KB | The model package uploaded with `detector_ble`, if any. Otherwise the default package embedded in the application runs. |
 | `coredump` | 64 KB | Reserved for `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH` |
 
 ## Fall detection
@@ -38,7 +40,7 @@ The detector (`components/fall_inference`, pure C) runs on every CSI frame:
 
 - **Model.** A model package ([format](../../docs/model_package.md)) holds the signal
   processing, the int8/int16 network and the alarm rule.
-  - The default package is built in from `main/model/default_model.wsm`.
+  - The default package is built in from `components/detector_app/model/default_model.wsm`.
   - An uploaded package in the `model` partition replaces it when it validates.
 - **Tasks.** The detector task runs at priority 3, below telemetry. CSI capture stays on
   even without a USB session.
@@ -52,7 +54,7 @@ The detector (`components/fall_inference`, pure C) runs on every CSI frame:
 - **Changing the default model:**
 
   ```powershell
-  python -m ml_pipeline.training.export build <run_id> --output firmware\detector\main\model\default_model.wsm
+  python -m ml_pipeline.training.export build <run_id> --output firmware\components\detector_app\model\default_model.wsm
   ```
 
   Add `--float-reference` to let the boot benchmark also time the float engine.
@@ -84,14 +86,14 @@ Each alarm is sent to the backend twice ([contract](../../docs/backend_api.md)):
 at once, then `assessed` with the severity about 20 s later. A heartbeat goes out every
 5 minutes and after every Wi-Fi connection.
 
-- **Delivery** (`main/uplink.c`):
+- **Delivery** (`components/detector_app/uplink.c`):
   - it runs in a task at priority 2, below the detector, so TLS handshakes never delay
     detection;
   - waiting messages sit in a 16-message queue;
   - a message goes to NVS only when its first attempt fails;
   - retries follow the contract: backoff, `Retry-After`, and 15 minutes after 401/403.
-- **Configuration** (`main/config_store.c`). The Wi-Fi credentials, backend URL, device
-  token and room come from NVS once the receiver is provisioned. Until then, each falls
+- **Configuration** (`components/detector_app/config_store.c`). The Wi-Fi credentials, backend URL, device
+  token and room come from NVS once the receiver is configured with `detector_ble`. Until then, each falls
   back to Kconfig:
   - Wi-Fi: **CSI capture configuration**;
   - backend: **WiSentry backend** (`WISENTRY_DEV_BACKEND_URL`, `WISENTRY_DEV_DEVICE_TOKEN`,

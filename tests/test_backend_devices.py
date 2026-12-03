@@ -1,0 +1,415 @@
+"""Registering receivers from the app, and the model and firmware files it installs."""
+import hashlib
+import json
+import struct
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from backend.app import device_claims
+from backend.app.artifacts import ARTIFACT_DIR_ENV, add_artifact, read_firmware, read_model
+from backend.app.database import Base
+from backend.app.device_claims import activate_claim, hash_secret, release_device
+from backend.app.link_caregiver import set_caregiver_device_link
+from backend.app.main import create_app
+from backend.app.models import Caregiver, CaregiverDevice, Device, DeviceClaim, DeviceClaimAttempt, DeviceLabel
+from backend.app.notifications import run_worker_once
+from backend.app.register_device import register_device
+from tools import provision
+
+DEVICE_ID = "wisentry-a0b1c2d3e4f5"
+OTHER_DEVICE = "wisentry-0123456789ab"
+LABEL = "0123456789abcdef01234567"
+WRONG_LABEL = "ffffffffffffffffffffffff"
+URL = "/v1/caregivers/me/devices"
+
+
+def label_proof(label: str = LABEL, device_id: str = DEVICE_ID) -> str:
+    return hashlib.sha256(f"wisentry-label-v1:{device_id}:{label}".encode()).hexdigest()
+
+
+class Backend:
+    def __init__(self, client, engine):
+        self.client, self.engine = client, engine
+
+    def claim(self, who="ana", label=LABEL, device_id=DEVICE_ID, **fields):
+        body = {"device_id": device_id, "room_id": "sala-01", "room_name": "Sala",
+                "label_proof": label_proof(label, device_id), **fields}
+        return self.client.post(URL, json=body, headers=caregiver(who))
+
+    def token(self, who="ana", **arguments):
+        response = self.claim(who, **arguments)
+        assert response.status_code == 201, response.text
+        return response.json()["device_token"]
+
+    def heartbeat(self, token, device_id=DEVICE_ID):
+        body = {"schema": 1, "device_id": device_id, "firmware": "0.4.0", "boot_count": 1, "uptime_s": 5,
+                "reset_reason": "software", "state": "provisioning", "room_id": "sala-01", "rssi": -48,
+                "wifi_channel": 36, "csi_rate_hz": 0, "model_id": "", "model_hash": "", "model_source": "none",
+                "model_status": "none", "warnings": [], "pending_events": 0, "last_error": "", "free_heap": 90000}
+        return self.client.post("/v1/heartbeat", json=body, headers={"Authorization": f"Bearer {token}"}).status_code
+
+    def register(self, who="ana", **arguments):
+        """Claim a receiver and let it use its token, as the app does."""
+        token = self.token(who, **arguments)
+        assert self.heartbeat(token) == 200
+        return token
+
+    def devices(self, who="ana"):
+        return [item["device_id"] for item in self.client.get(URL, headers=caregiver(who)).json()]
+
+    def session(self):
+        return Session(self.engine)
+
+
+def caregiver(who):
+    return {"Authorization": f"Bearer id-token-{who}"}
+
+
+@pytest.fixture
+def backend():
+    engine = create_engine("sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False},
+                           poolclass=StaticPool)
+
+    def verify(token):
+        if not token.startswith("id-token-"):
+            raise HTTPException(status_code=401, detail="Invalid test identity token.")
+        who = token.removeprefix("id-token-")
+        return {"uid": who, "email": f"{who}@example.test"}
+
+    Base.metadata.create_all(engine)
+    with TestClient(create_app(engine=engine, caregiver_token_verifier=verify)) as client:
+        yield Backend(client, engine)
+
+
+# ------------------------------------------------------------------------------------------
+# Claiming and activating
+# ------------------------------------------------------------------------------------------
+
+def test_claim_is_pending_until_the_receiver_uses_the_token(backend):
+    token = backend.token()
+    assert len(token) == 43 and backend.devices() == []
+    with backend.session() as session:
+        assert session.get(Device, DEVICE_ID) is None
+        claim = session.scalar(select(DeviceClaim))
+        assert claim.token_hash == hash_secret(token) and token not in str(vars(claim))
+
+    assert backend.heartbeat(token) == 200
+    assert backend.devices() == [DEVICE_ID]
+    with backend.session() as session:
+        device = session.get(Device, DEVICE_ID)
+        assert (device.room_id, device.room_name, device.heartbeat_interval_s) == ("sala-01", "Sala", 300)
+        assert session.scalar(select(func.count()).select_from(DeviceClaim)) == 0
+    assert backend.heartbeat(token) == 200  # It stays the receiver's token.
+
+
+def test_an_event_also_activates_a_claim(backend):
+    token = backend.token()
+    event = {"schema": 1, "device_id": DEVICE_ID, "event_id": f"{DEVICE_ID}-1-1", "stage": "detected",
+             "type": "possible_fall", "severity": "pending", "age_ms": 10, "room_id": "x", "room_name": "x",
+             "probability": 0.9, "model_id": "m", "model_hash": "h", "firmware": "f"}
+    response = backend.client.post("/v1/events", json=event, headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200 and backend.devices() == [DEVICE_ID]
+
+
+def test_old_token_works_until_the_new_one_is_used(backend):
+    old = backend.register()
+    new = backend.token(room_name="Quarto")
+    assert backend.heartbeat(old) == 200
+    assert backend.heartbeat(new) == 200
+    assert backend.heartbeat(old) == 401
+    with backend.session() as session:
+        assert session.get(Device, DEVICE_ID).room_name == "Quarto"
+
+
+def test_expired_unknown_and_foreign_tokens_get_401(backend):
+    token = backend.token()
+    assert backend.heartbeat(token, OTHER_DEVICE) == 401
+    assert backend.heartbeat("not-a-token") == 401
+    with backend.session() as session:
+        session.scalar(select(DeviceClaim)).expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        session.commit()
+    assert backend.heartbeat(token) == 401 and backend.devices() == []
+
+
+def test_a_new_claim_replaces_the_previous_one(backend):
+    first, second = backend.token(), backend.token()
+    assert backend.heartbeat(first) == 401
+    assert backend.heartbeat(second) == 200
+
+
+def test_only_the_caregiver_whose_token_is_used_is_linked(backend):
+    ana, rui = backend.token("ana"), backend.token("rui")
+    assert backend.heartbeat(rui) == 200
+    assert (backend.devices("ana"), backend.devices("rui")) == ([], [DEVICE_ID])
+    assert ana != rui
+
+
+def test_a_second_caregiver_with_the_label_keeps_the_first(backend):
+    backend.register("ana")
+    backend.register("rui")
+    assert backend.devices("ana") == backend.devices("rui") == [DEVICE_ID]
+
+
+def test_parallel_requests_with_a_new_token_are_both_accepted(backend, monkeypatch):
+    # The other request wins the race: this one finds no claim, but the token is now valid.
+    token = backend.token()
+    original = device_claims.activate_claim
+
+    def lost_race(session, device_id, token_hash):
+        with backend.session() as other:
+            assert original(other, device_id, token_hash) is not None
+        return None
+
+    monkeypatch.setattr("backend.app.main.activate_claim", lost_race)
+    assert backend.heartbeat(token) == 200
+
+
+# ------------------------------------------------------------------------------------------
+# Nobody can take over a receiver by knowing its device_id
+# ------------------------------------------------------------------------------------------
+
+def test_a_stranger_without_the_label_cannot_claim_a_registered_receiver(backend):
+    token = backend.register("ana")
+    assert backend.claim("eva", label=WRONG_LABEL).status_code == 403
+    assert backend.heartbeat(token) == 200 and backend.devices("eva") == []
+
+
+def test_a_claim_made_before_the_owner_registered_cannot_be_used_later(backend):
+    stolen = backend.token("eva", label=WRONG_LABEL)  # The receiver was still free.
+    token = backend.register("ana")
+    assert backend.heartbeat(stolen) == 401
+    assert backend.heartbeat(token) == 200 and backend.devices("eva") == []
+
+
+def test_an_administrators_receiver_is_not_free(backend):
+    with backend.session() as session:
+        token = register_device(session, DEVICE_ID, "sala-01", "Sala")
+    assert backend.claim("eva").status_code == 403
+    assert backend.heartbeat(token) == 200
+
+
+def test_the_only_caregiver_can_register_again_after_the_label_changed(backend):
+    backend.register("ana")
+    backend.register("ana", label=WRONG_LABEL)  # idf.py erase-flash makes a new label code.
+    assert backend.claim("rui", label=LABEL).status_code == 403
+    backend.register("rui", label=WRONG_LABEL)
+
+
+def test_one_of_several_caregivers_needs_the_label(backend):
+    token = backend.register("ana")
+    with backend.session() as session:
+        session.add(Caregiver(uid="rui"))
+        session.commit()
+        set_caregiver_device_link(session, "rui", DEVICE_ID)
+    assert backend.claim("rui", label=WRONG_LABEL).status_code == 403
+    assert backend.heartbeat(token) == 200
+
+
+def test_released_receiver_can_be_claimed_by_anyone_once(backend):
+    old = backend.register("ana")
+    with backend.session() as session:
+        release_device(session, DEVICE_ID)
+    assert backend.heartbeat(old) == 401 and backend.devices("ana") == []
+    backend.register("rui", label=WRONG_LABEL)
+    assert backend.claim("ana", label=LABEL).status_code == 403
+    with backend.session() as session, pytest.raises(ValueError):
+        release_device(session, OTHER_DEVICE)
+
+
+def test_the_app_computes_the_same_proof():
+    # mobile/test/provisioning_client_test.dart expects this value.
+    assert label_proof() == "5b634e932045a20789442f417969ed9423bc3fdb915bf6302c1039d80e04ab73"
+
+
+def test_only_a_hash_of_the_proof_is_stored(backend):
+    backend.register()
+    with backend.session() as session:
+        assert session.get(DeviceLabel, DEVICE_ID).proof_hash == hash_secret(label_proof())
+
+
+def test_rate_limit_counts_refused_claims(backend):
+    backend.register("ana")
+    for _ in range(device_claims.MAX_CLAIMS_PER_HOUR):
+        assert backend.claim("eva", label=WRONG_LABEL).status_code == 403
+    limited = backend.claim("eva")
+    assert limited.status_code == 429 and limited.headers["Retry-After"] == "3600"
+    assert backend.claim("ana").status_code == 201  # Other caregivers are not affected.
+
+
+@pytest.mark.parametrize("fields", [
+    {"device_id": "wisentry-XYZ"}, {"room_id": "sala 1"}, {"room_id": "a" * 37}, {"room_name": ""},
+    {"room_name": "á" * 25}, {"room_name": "a\nb"}, {"label_proof": "0" * 63}, {"label_proof": LABEL}])
+def test_claims_follow_the_receivers_own_rules(backend, fields):
+    assert backend.claim(**fields).status_code == 422
+
+
+@pytest.mark.parametrize("method, url", [
+    ("POST", URL), ("DELETE", f"{URL}/{DEVICE_ID}"), ("PATCH", f"{URL}/{DEVICE_ID}"), ("GET", "/v1/models"),
+    ("GET", "/v1/firmware"), ("GET", "/v1/models/a/file"), ("GET", "/v1/firmware/a/file")])
+def test_every_endpoint_needs_a_signed_in_caregiver(backend, method, url):
+    body = {"device_id": DEVICE_ID, "room_id": "a", "room_name": "a", "label_proof": label_proof()}
+    arguments = {} if method in ("GET", "DELETE") else {"json": body}
+    assert backend.client.request(method, url, **arguments).status_code == 401
+    wrong = {"Authorization": "Bearer wrong"}
+    assert backend.client.request(method, url, headers=wrong, **arguments).status_code == 401
+
+
+# ------------------------------------------------------------------------------------------
+# Unlinking, renaming, cleaning up
+# ------------------------------------------------------------------------------------------
+
+def test_unlinking_one_caregiver_keeps_the_others_and_the_receiver(backend):
+    backend.register("ana")
+    token = backend.register("rui")
+    assert backend.client.delete(f"{URL}/{DEVICE_ID}", headers=caregiver("ana")).status_code == 204
+    assert (backend.devices("ana"), backend.devices("rui")) == ([], [DEVICE_ID])
+    assert backend.client.delete(f"{URL}/{DEVICE_ID}", headers=caregiver("ana")).status_code == 404
+    assert backend.heartbeat(token) == 200
+
+
+def test_unlinking_also_cancels_a_pending_claim(backend):
+    token = backend.token("ana")
+    assert backend.client.delete(f"{URL}/{DEVICE_ID}", headers=caregiver("ana")).status_code == 404
+    assert backend.heartbeat(token) == 401
+
+
+def test_renaming_needs_a_link(backend):
+    backend.register("ana")
+    change = {"room_name": "Cozinha"}
+    assert backend.client.patch(f"{URL}/{DEVICE_ID}", json=change, headers=caregiver("eva")).status_code == 404
+    assert backend.client.patch(f"{URL}/{DEVICE_ID}", json=change, headers=caregiver("ana")).status_code == 204
+    assert backend.client.get(URL, headers=caregiver("ana")).json()[0]["room_name"] == "Cozinha"
+    empty = backend.client.patch(f"{URL}/{DEVICE_ID}", json={"room_name": ""}, headers=caregiver("ana"))
+    assert empty.status_code == 422
+
+
+def test_worker_deletes_expired_claims_and_old_attempts(backend):
+    backend.token("ana")
+    factory = lambda: Session(backend.engine, expire_on_commit=False)  # noqa: E731
+    now = datetime.now(timezone.utc)
+
+    def count(table):
+        with backend.session() as session:
+            return session.scalar(select(func.count()).select_from(table))
+
+    run_worker_once(factory, now=now + timedelta(minutes=5))
+    assert (count(DeviceClaim), count(DeviceClaimAttempt)) == (1, 1)
+    run_worker_once(factory, now=now + timedelta(minutes=31))
+    assert (count(DeviceClaim), count(DeviceClaimAttempt)) == (0, 1)
+    run_worker_once(factory, now=now + timedelta(minutes=61))
+    assert count(DeviceClaimAttempt) == 0
+
+
+def test_activation_rechecks_the_expiry_at_that_moment(backend):
+    token = backend.token()
+    with backend.session() as session:
+        later = datetime.now(timezone.utc) + device_claims.CLAIM_VALIDITY + timedelta(seconds=1)
+        assert activate_claim(session, DEVICE_ID, hash_secret(token), now=later) is None
+        assert session.scalar(select(func.count()).select_from(CaregiverDevice)) == 0
+
+
+# ------------------------------------------------------------------------------------------
+# Model and firmware files
+# ------------------------------------------------------------------------------------------
+
+def model_file(model_id="sala-01_v3", rooms=("sala-01",), payload=b"weights"):
+    def section(kind, body):
+        return struct.pack("<HHI", kind, 0, len(body)) + body + bytes(-len(body) % 4)
+
+    identity = bytes([len(model_id)]) + model_id.encode()
+    sections = [section(1, identity), section(2, json.dumps({"rooms": list(rooms)}).encode()), section(3, payload)]
+    size = 32 + sum(map(len, sections)) + 32
+    body = struct.pack("<4sHHIHH16x", b"WSMP", 1, 32, size, len(sections), 0) + b"".join(sections)
+    return body + hashlib.sha256(body).digest()
+
+
+def firmware_file(version="v1.4.0", project="wisentry_detector_ble", chip=0x17):
+    data = bytearray(1024)
+    data[0] = 0xE9
+    struct.pack_into("<H", data, 12, chip)
+    struct.pack_into("<I", data, 32, 0xABCD5432)
+    data[32 + 16:32 + 16 + len(version)] = version.encode()
+    data[32 + 48:32 + 48 + len(project)] = project.encode()
+    return bytes(data)
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    monkeypatch.setenv(ARTIFACT_DIR_ENV, str(tmp_path / "artifacts"))
+    return tmp_path / "artifacts"
+
+
+def test_models_are_listed_and_downloaded(backend, folder):
+    data = model_file()
+    with backend.session() as session:
+        add_artifact(session, "model", data, folder, notes="Melhor na sala")
+    [item] = backend.client.get("/v1/models", headers=caregiver("ana")).json()
+    digest = hashlib.sha256(data).hexdigest()
+    assert (item["model_id"], item["sha256"], item["size"], item["rooms"], item["notes"]) == (
+        "sala-01_v3", digest, len(data), ["sala-01"], "Melhor na sala")
+    response = backend.client.get("/v1/models/sala-01_v3/file", headers=caregiver("ana"))
+    assert response.content == data and response.headers["X-Content-SHA256"] == digest
+
+
+def test_firmwares_are_listed_and_downloaded(backend, folder):
+    data = firmware_file()
+    with backend.session() as session:
+        add_artifact(session, "firmware", data, folder)
+    [item] = backend.client.get("/v1/firmware", headers=caregiver("ana")).json()
+    assert (item["version"], item["size"]) == ("v1.4.0", len(data))
+    assert backend.client.get("/v1/firmware/v1.4.0/file", headers=caregiver("ana")).content == data
+
+
+def test_missing_files_and_other_kinds_are_404(backend, folder):
+    with backend.session() as session:
+        stored = folder / add_artifact(session, "model", model_file(), folder).path
+    for url in ("/v1/models/unknown/file", "/v1/firmware/sala-01_v3/file", "/v1/models/..%2F..%2Fsecret/file"):
+        assert backend.client.get(url, headers=caregiver("ana")).status_code == 404
+    stored.unlink()
+    assert backend.client.get("/v1/models/sala-01_v3/file", headers=caregiver("ana")).status_code == 404
+
+
+def test_replacing_a_file_must_be_explicit(backend, folder):
+    with backend.session() as session:
+        add_artifact(session, "model", model_file(), folder)
+        add_artifact(session, "model", model_file(), folder)  # The same content again is fine.
+        with pytest.raises(ValueError, match="--replace"):
+            add_artifact(session, "model", model_file(payload=b"other"), folder)
+        add_artifact(session, "model", model_file(payload=b"other"), folder, replace=True)
+    assert len(backend.client.get("/v1/models", headers=caregiver("ana")).json()) == 1
+    downloaded = backend.client.get("/v1/models/sala-01_v3/file", headers=caregiver("ana")).content
+    assert downloaded == model_file(payload=b"other")
+
+
+@pytest.mark.parametrize("check, pc_check, data", [
+    (read_model, provision.check_model, b"too short"),
+    (read_model, provision.check_model, model_file()[:-1] + b"x"),
+    (read_model, provision.check_model, model_file() + b"extra"),
+    (read_firmware, provision.check_firmware, b"\xe9" * 40),
+    (read_firmware, provision.check_firmware, firmware_file(project="wisentry_collector")),
+    (read_firmware, provision.check_firmware, firmware_file(chip=0x0D))])
+def test_bad_files_are_refused_like_the_pc_tool_does(check, pc_check, data):
+    with pytest.raises(ValueError):
+        check(data)
+    with pytest.raises(ValueError):
+        pc_check(data)
+
+
+def test_good_files_are_accepted_by_both(folder):
+    model, firmware = model_file(), firmware_file()
+    provision.check_model(model)
+    assert read_model(model).name == "sala-01_v3"
+    assert read_firmware(firmware).name == provision.check_firmware(firmware) == "v1.4.0"
+    shipped = provision.ROOT / "firmware/components/detector_app/model/default_model.wsm"
+    assert read_model(shipped.read_bytes()).rooms == ["academy_3", "sala_hugo"]
+
+
+def test_a_name_can_never_be_a_path(folder):
+    with pytest.raises(ValueError, match="unsupported name"):
+        read_model(model_file(model_id="../secret"))

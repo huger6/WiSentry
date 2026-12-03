@@ -26,7 +26,7 @@ version error; version 1 requires reflashing the receiver with v2 firmware.
 ## Types and payloads
 
 IDs are CSI=1, STAT=2, LOG=3, START=4, STOP=5, HEARTBEAT=6, START_ACK=7,
-STATUS=8. CSI, STAT and LOG payload layouts remain unchanged from v1. CSI has
+STATUS=8, PROVISION=9, PROVISION_RESULT=10. CSI, STAT and LOG payload layouts remain unchanged from v1. CSI has
 sequence `u32`, monotonic device timestamp `u64` in microseconds, channel `u8`,
 RSSI `i8`, data length `u16`, then signed I/Q bytes. STAT is the existing 14
 `u32` counters; LOG is UTF-8 log bytes and can be split across frames.
@@ -38,6 +38,11 @@ RSSI `i8`, data length `u16`, then signed I/Q bytes. STAT is the existing 14
 | HEARTBEAT | Host → ESP | `session_id:u32` |
 | START_ACK | ESP → Host | `session_id:u32`, status `u8`, protocol version `u8`, firmware ID length `u8`, device timestamp `u64`, firmware ID UTF-8 bytes, echoed config length `u8` |
 | STATUS | ESP → Host | state `u8`, Wi-Fi connected `u8`, uptime `u64` microseconds, reason `u8`, active `session_id:u32` (0 in IDLE), then `rx_bytes:u32`, `frames_ok:u32`, `crc_errors:u32`, `version_errors:u32`, `cmd_dropped:u32`, `ack_send_fail:u32` |
+| PROVISION | Host → ESP | One setup request ([provisioning.md](provisioning.md)) |
+| PROVISION_RESULT | ESP → Host | Its response |
+
+PROVISION works in IDLE and RUNNING, and never renews the session watchdog. Firmware
+without setup (`collector`, `detector`) ignores it, so the version stays 2.
 
 START status values: OK=0, NOT_READY=1 (Wi-Fi disconnected), BUSY=2,
 BAD_CONFIG=3. A successful START_ACK timestamp marks the session's device time

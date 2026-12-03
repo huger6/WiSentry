@@ -37,16 +37,17 @@ class WiSentryApp extends StatelessWidget {
       useMaterial3: true,
     ),
     home: CaregiverAuthGate(
-      child: const AlertListPage(),
+      dummyPageBuilder: (signOut) => AlertListPage(onDummySignOut: signOut),
       authenticatedPageBuilder: (auth) => AlertListPage(auth: auth),
     ),
   );
 }
 
 class AlertListPage extends StatefulWidget {
-  const AlertListPage({super.key, this.auth});
+  const AlertListPage({super.key, this.auth, this.onDummySignOut});
 
   final FirebaseAuth? auth;
+  final Future<void> Function()? onDummySignOut;
 
   @override
   State<AlertListPage> createState() => _AlertListPageState();
@@ -183,6 +184,7 @@ class _AlertListPageState extends State<AlertListPage> {
       }
     }
     await widget.auth?.signOut();
+    await widget.onDummySignOut?.call();
   }
 
   @override
@@ -235,10 +237,51 @@ class _AlertListPageState extends State<AlertListPage> {
     );
   }
 
-  void _addDevice() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const ProvisioningPage()));
+  Future<void> _addDevice() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProvisioningPage(backendApi: _backendApi),
+      ),
+    );
+    // O recetor pode ter acabado de contactar a API.
+    if (mounted) await _refreshBackend();
+  }
+
+  Future<void> _unlinkDevice(CaregiverDevice device) async {
+    final api = _backendApi;
+    if (api == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remover da sua conta?'),
+        content: Text(
+          'Deixa de receber os alertas de "${device.roomName}" neste telemóvel. '
+          'O recetor continua a detetar quedas e os outros cuidadores continuam '
+          'a ser avisados.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await api.unlinkDevice(device.deviceId);
+    } on BackendApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+    if (mounted) await _refreshBackend();
   }
 
   @override
@@ -246,7 +289,7 @@ class _AlertListPageState extends State<AlertListPage> {
     appBar: AppBar(
       title: const Text('WiSentry'),
       actions: [
-        if (widget.auth != null)
+        if (widget.auth != null || widget.onDummySignOut != null)
           IconButton(
             tooltip: 'Terminar sessão',
             onPressed: _signOut,
@@ -264,19 +307,33 @@ class _AlertListPageState extends State<AlertListPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                _ConfigurationBanner(firebaseReady: _firebaseReady),
+                _ConfigurationBanner(
+                  firebaseReady: _firebaseReady,
+                  dummySession: widget.onDummySignOut != null,
+                ),
                 const SizedBox(height: 12),
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.bluetooth_searching),
-                    title: const Text('Adicionar dispositivo'),
+                    title: const Text('Configurar recetor'),
                     subtitle: const Text(
-                      'Configurar um ESP32-C5 por Bluetooth BLE.',
+                      'Wi-Fi, sala, modelo e firmware, por Bluetooth ou cabo.',
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _addDevice,
                   ),
                 ),
+                if (_backendApi != null) ...[
+                  const SizedBox(height: 12),
+                  _BackendDevicesCard(
+                    email: _caregiverEmail,
+                    devices: _devices,
+                    error: _backendError,
+                    loading: _backendLoading,
+                    onRefresh: _refreshBackend,
+                    onUnlink: _unlinkDevice,
+                  ),
+                ],
                 if (kDebugMode) ...[
                   const SizedBox(height: 12),
                   _FcmDiagnosticsCard(service: _notifications),
@@ -343,8 +400,12 @@ String _permissionLabel(AuthorizationStatus? status) => switch (status) {
 };
 
 class _ConfigurationBanner extends StatelessWidget {
-  const _ConfigurationBanner({required this.firebaseReady});
+  const _ConfigurationBanner({
+    required this.firebaseReady,
+    required this.dummySession,
+  });
   final bool firebaseReady;
+  final bool dummySession;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -356,10 +417,16 @@ class _ConfigurationBanner extends StatelessWidget {
             : Theme.of(context).colorScheme.tertiary,
       ),
       title: Text(
-        firebaseReady ? 'Notificações configuradas' : 'Modo de demonstração',
+        dummySession
+            ? 'Sessão de demonstração (root)'
+            : firebaseReady
+            ? 'Notificações configuradas'
+            : 'Modo de demonstração',
       ),
       subtitle: Text(
-        firebaseReady
+        dummySession
+            ? 'Sem ligação à API. Inicie sessão com uma conta para a usar.'
+            : firebaseReady
             ? 'FCM ativo. A ligação à API e os dispositivos aparecem abaixo.'
             : 'Firebase não configurado. Os alertas apresentados são fictícios.',
       ),
@@ -374,6 +441,7 @@ class _BackendDevicesCard extends StatelessWidget {
     required this.error,
     required this.loading,
     required this.onRefresh,
+    required this.onUnlink,
   });
 
   final String? email;
@@ -381,6 +449,7 @@ class _BackendDevicesCard extends StatelessWidget {
   final String? error;
   final bool loading;
   final Future<void> Function() onRefresh;
+  final Future<void> Function(CaregiverDevice device) onUnlink;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -431,6 +500,11 @@ class _BackendDevicesCard extends StatelessWidget {
                     'Último sinal: ${_formatLastSeen(context, device.lastSeen)}',
                   ),
                   isThreeLine: true,
+                  trailing: IconButton(
+                    tooltip: 'Remover da minha conta',
+                    onPressed: () => onUnlink(device),
+                    icon: const Icon(Icons.link_off),
+                  ),
                 ),
               ),
           ],

@@ -22,22 +22,34 @@ flutter test
 flutter build apk --debug
 ```
 
-## Configurar um ESP32-C5 por BLE
+## Configurar um recetor
 
-Na lista principal, escolha **Adicionar dispositivo**. Conceda as permissões
-Bluetooth pedidas, coloque o receiver em modo de configuração e siga o fluxo da
-app: selecionar o WiSentry anunciado, introduzir o PoP da etiqueta, SSID,
-palavra-passe Wi-Fi e nome da sala. A app valida a identidade com Espressif
-Security 1 antes de enviar os dados cifrados. A configuração BLE é local e não
-altera a integração Firebase/FCM.
+Na lista principal, escolha **Configurar recetor**. A app fala com o firmware
+`detector_ble` de duas formas:
 
-O fluxo requer Android e um BLE MTU de pelo menos 189. Os detalhes do protocolo,
-permissões por versão do Android, preparação manual da etiqueta PoP, ações do
-botão BOOT e recuperação estão em [provisioning.md](../docs/provisioning.md).
+- **Bluetooth**: escolha o recetor e escreva o código de 24 caracteres da etiqueta.
+- **Cabo USB-C**: ligue o recetor ao telemóvel (precisa de USB OTG). Não pede código.
+
+Depois pode mudar o Wi-Fi e a sala, associar o recetor à sua conta, instalar um modelo
+(`.wsm`) ou um firmware (`.bin`), da API ou do telemóvel, e **Concluir** para o recetor voltar
+a detetar quedas.
+Só funciona em Android. Os detalhes estão em [provisioning.md](../docs/provisioning.md).
+
+Com **Associar à minha conta** ligado, a app regista o recetor na API e escreve o token
+nele. Se a app usar a API por HTTPS, o recetor usa o mesmo endereço. Para indicar outro:
+
+```powershell
+flutter run --dart-define=WISENTRY_DEVICE_API_URL=https://api.example.com
+```
 
 ## Modo de demonstração
 
-Sem configuração Firebase funcional, a aplicação arranca em **Modo de demonstração**.
+No ecrã de início de sessão, introduza `root` no email e `root` na palavra-passe
+para entrar sem Firebase. É uma autenticação fictícia, apenas para
+demonstrações: não dá acesso à API nem regista o token FCM, e a sessão mantém-se
+até **Terminar sessão**. Sem configuração Firebase funcional, é a única forma de
+entrar.
+
 Use **Simular queda** para criar uma ocorrência fictícia. Estes eventos são
 identificados como `DEMONSTRAÇÃO` e ficam guardados localmente, incluindo o
 reconhecimento, entre reinícios. O reconhecimento é apenas local nesta versão;
@@ -91,11 +103,8 @@ utilizador forçar a paragem da aplicação.
 
 ## Limitações e próximos passos
 
-- Ainda não há um fluxo de associação disponível na app nem administração de
-  salas ou sincronização do reconhecimento de alertas com o backend. A
-  associação atual é feita apenas por um comando administrativo no backend.
+- Ainda não há administração de salas nem sincronização do reconhecimento de alertas
+  com o backend.
 - A lista mostra o último sinal recebido, mas ainda não sincroniza continuamente
   o estado dos detetores.
-- A app comunica com o backend por HTTPS em produção e recebe os alertas via
-  FCM; o emparelhamento seguro entre cuidador e dispositivo ainda tem de ser
-  definido.
+- A app comunica com o backend por HTTPS em produção e recebe os alertas via FCM.

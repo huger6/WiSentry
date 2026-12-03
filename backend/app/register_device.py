@@ -7,7 +7,7 @@ import secrets
 
 from sqlalchemy.orm import Session
 
-from backend.app.database import Base, create_database_engine
+from backend.app.database import check_schema, create_database_engine
 from backend.app.models import Device
 
 
@@ -70,7 +70,7 @@ def main() -> None:
     args = parser.parse_args()
 
     engine = create_database_engine()
-    Base.metadata.create_all(engine)
+    check_schema(engine)
     with Session(engine) as session:
         token = register_device(
             session,

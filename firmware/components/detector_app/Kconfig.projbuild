@@ -1,0 +1,126 @@
+# Settings of the receivers that run the detector (fall detection, backend). The settings
+# every receiver shares are in firmware/components/csi_receiver/Kconfig.projbuild.
+menu "WiSentry fall detection"
+
+config WISENTRY_INFERENCE_ENABLE
+    bool "Run the fall detector on the receiver"
+    default y
+    help
+        Load a model package (the uploaded one when valid, otherwise the default
+        built in from detector_app/model/default_model.wsm) and run it on every CSI frame.
+        CSI capture then stays on even without a USB collector session.
+
+config WISENTRY_USB_COLLECTOR
+    bool "USB collector protocol (watch the detector from serial_collector.py)" if WISENTRY_INFERENCE_ENABLE
+    default y
+    help
+        Stream CSI, STAT and LOG frames to serial_collector.py over USB Serial/JTAG
+        during host sessions (docs/protocol.md), with the detector running. Record
+        datasets with firmware/collector instead: serial_collector.py warns when the
+        receiver runs another project. Disable it for a production receiver:
+        the telemetry and host-session tasks and their buffers are left out, CSI goes
+        straight from capture to the fall detector, and logs go to the plain console.
+        Only the fall detector can then consume CSI, so this option can only be
+        disabled while WISENTRY_INFERENCE_ENABLE is on.
+
+config WISENTRY_INFERENCE_QUEUE_LENGTH
+    int "CSI frames buffered between telemetry and the detector"
+    range 8 128
+    default 32
+
+config WISENTRY_INFERENCE_MAX_CSI_LEN
+    int "Largest CSI frame handed to the detector (bytes)"
+    range 64 1008
+    default 128
+    help
+        Size of each queued frame. Must be at least the model package's csi_len
+        (106 bytes for the current models).
+
+config WISENTRY_MODEL_MAX_ARENA
+    int "Largest working memory an uploaded model may need (bytes)"
+    range 16384 131072
+    default 49152
+    help
+        A model package uploaded over BLE or USB is refused when the detector would need
+        more RAM than this to run it. The current models need about 30 KB.
+
+config WISENTRY_INFERENCE_TASK_PRIORITY
+    int "Detector task priority (below telemetry)"
+    range 1 10
+    default 3
+
+config WISENTRY_INFERENCE_TASK_STACK_SIZE
+    int "Detector task stack size (bytes)"
+    range 3072 16384
+    default 6144
+
+config WISENTRY_INFERENCE_STATS_PERIOD_S
+    int "Detector statistics log period (s)"
+    range 1 600
+    default 10
+
+config WISENTRY_INFERENCE_BENCHMARK
+    bool "Time integer and float inference at boot"
+    default y
+    help
+        Before detection starts, time the network's windows in the integer engine
+        and, when the package carries float reference weights (export with
+        --float-reference), in the float engine. The results are repeated in every
+        statistics line, because boot logs are not kept for a later USB session.
+
+config WISENTRY_INFERENCE_BENCHMARK_WINDOWS
+    int "Windows timed per engine"
+    range 1 50
+    default 5
+
+endmenu
+
+menu "WiSentry backend"
+
+config WISENTRY_DEV_BACKEND_URL
+    string "Development backend URL (used until the receiver is provisioned)"
+    default ""
+    help
+        Base URL of the backend (docs/backend_api.md), for example
+        https://api.example.com or, with WISENTRY_ALLOW_HTTP, http://192.168.1.20:8080
+        for tools/mock_backend.py. A provisioned URL in NVS takes precedence. Leave it
+        empty to keep alarms local.
+
+config WISENTRY_DEV_DEVICE_TOKEN
+    string "Development device token"
+    default ""
+    help
+        Bearer token for the development backend (16-128 printable characters). A
+        provisioned token in NVS takes precedence.
+
+config WISENTRY_DEV_ROOM_ID
+    string "Development room identifier"
+    default "lab"
+
+config WISENTRY_DEV_ROOM_NAME
+    string "Development room name"
+    default "Lab"
+
+config WISENTRY_ALLOW_HTTP
+    bool "Allow plain http:// backend URLs (laboratory only)"
+    default n
+    help
+        Needed for the local mock backend. Without TLS, the token and the alerts travel
+        in clear text: never enable it in a deployed receiver.
+
+config WISENTRY_HEARTBEAT_INTERVAL_S
+    int "Heartbeat interval (s)"
+    range 60 3600
+    default 300
+
+config WISENTRY_UPLINK_TASK_PRIORITY
+    int "Uplink task priority (below the detector)"
+    range 1 10
+    default 2
+
+config WISENTRY_UPLINK_TASK_STACK_SIZE
+    int "Uplink task stack size (bytes)"
+    range 6144 16384
+    default 8192
+
+endmenu

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -69,6 +70,89 @@ void main() {
 
     await expectLater(
       api.getCaregiverEmail(),
+      throwsA(isA<BackendApiException>()),
+    );
+  });
+
+  test('regista um recetor e devolve o token', () async {
+    late http.Request captured;
+    final api = BackendApi(
+      idTokenProvider: () async => 'firebase-id-token',
+      baseUri: Uri.parse('https://api.example.test/base/'),
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({'device_token': 'token-novo'}), 201);
+      }),
+    );
+    addTearDown(api.close);
+
+    final token = await api.claimDevice(
+      deviceId: 'wisentry-a0b1c2d3e4f5',
+      roomId: 'sala',
+      roomName: 'Sala',
+      labelProof: 'prova',
+    );
+
+    expect(token, 'token-novo');
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/base/v1/caregivers/me/devices');
+    expect(jsonDecode(captured.body), {
+      'device_id': 'wisentry-a0b1c2d3e4f5',
+      'room_id': 'sala',
+      'room_name': 'Sala',
+      'label_proof': 'prova',
+    });
+    expect(api.deviceUrl, 'https://api.example.test/base');
+  });
+
+  test('um recetor não pode usar uma API sem HTTPS', () {
+    final api = BackendApi(
+      idTokenProvider: () async => 'firebase-id-token',
+      baseUri: Uri.parse('http://10.0.2.2:8000'),
+      client: MockClient((_) async => http.Response('{}', 200)),
+    );
+    addTearDown(api.close);
+
+    expect(api.deviceUrl, isNull);
+  });
+
+  test('transfere um modelo e confirma o SHA-256', () async {
+    final data = utf8.encode('conteúdo do modelo');
+    var damaged = false;
+    final api = BackendApi(
+      idTokenProvider: () async => 'firebase-id-token',
+      baseUri: Uri.parse('https://api.example.test'),
+      client: MockClient((request) async {
+        if (request.url.path == '/v1/models') {
+          return http.Response(
+            jsonEncode([
+              {
+                'model_id': 'sala_v3',
+                'sha256': sha256.convert(data).toString(),
+                'size': data.length,
+                'rooms': <String>[],
+                'notes': 'Novo',
+                'created_at': '2026-12-02T18:00:00Z',
+              },
+            ]),
+            200,
+          );
+        }
+        expect(request.url.path, '/v1/models/sala_v3/file');
+        return http.Response.bytes(
+          damaged ? [...data.sublist(1), 0] : data,
+          200,
+        );
+      }),
+    );
+    addTearDown(api.close);
+
+    final file = (await api.listFiles(ServerFileKind.model)).single;
+    expect((file.name, file.notes), ('sala_v3', 'Novo'));
+    expect(await api.downloadFile(file), data);
+    damaged = true;
+    await expectLater(
+      api.downloadFile(file),
       throwsA(isA<BackendApiException>()),
     );
   });

@@ -22,6 +22,7 @@ from ml_pipeline.dataset_status import update_dataset_status
 from ml_pipeline.preprocessing.config import DEFAULT_SEGMENT_GAP_FACTOR
 from ml_pipeline.preprocessing.sampling import (capture_segments, estimate_sampling,
     gap_threshold_us, is_timestamp_gap)
+from ml_pipeline.shared.rooms import ROOMS_FILE, find_setup, load_rooms
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_DIR / 'dataset' / 'raw'
@@ -36,7 +37,7 @@ STAT_HEADER = [
 ]
 COUNTER_FIELDS = ('rx', 'wrong_mac', 'wrong_len', 'queued', 'queue_full',
                   'pool_exhausted', 'ping_ok', 'ping_timeout', 'tx_drops')
-SESSION_FIELDS = ('room', 'esp32_position', 'router_position', 'esp32_router_distance',
+SESSION_FIELDS = ('room', 'setup', 'esp32_position', 'router_position', 'esp32_router_distance',
                   'person_position', 'activity', 'notes')
 EVENT_HEADER = ['host_time', 'device_timestamp_us', 'event', 'segment']
 WM_QUIT, WM_USER, WM_HOTKEY = 0x0012, 0x0400, 0x0312
@@ -52,7 +53,8 @@ def parse_args():
     parser.add_argument('--start-delay', type=float, default=0, help='Seconds to wait before capture starts.')
     parser.add_argument('--duration', type=float, help='Capture duration in seconds; stops and closes files automatically.')
     parser.add_argument('--notes', help='Session notes.')
-    parser.add_argument('--room')
+    parser.add_argument('--room', help='Room name in dataset/rooms.json.')
+    parser.add_argument('--setup', help='Board placement: a setup of the room in dataset/rooms.json.')
     parser.add_argument('--esp32-position')
     parser.add_argument('--router-position')
     parser.add_argument('--esp32-router-distance', type=float)
@@ -121,6 +123,17 @@ def _session_context(args) -> dict:
         if value is not None:
             context[key] = value
     return context
+
+
+def room_warning(session: dict, path: Path = ROOMS_FILE) -> str | None:
+    """Why this session's board placement is unknown, or None. It never stops a recording."""
+    try:
+        find_setup(load_rooms(path), session)
+    except LookupError as error:
+        return f'{error}. Add it to {path.name} or use --setup (docs/rooms.md)'
+    except (OSError, ValueError) as error:
+        return f'{path.name} cannot be read: {error}'
+    return None
 
 
 def iso_now(timespec: str = 'seconds') -> str:
@@ -445,6 +458,9 @@ def main():
     segments = _segments(args.segment_plan)
     if args.form:
         _metadata_form(args)
+    warning = room_warning(_session_context(args))
+    if warning:
+        print(f'WARNING: {warning}', flush=True)
     generation = get_next_generation()
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
     output_path = _unique_path(args.output or DATA_DIR / args.label / f'test{generation}_{timestamp}.csv')

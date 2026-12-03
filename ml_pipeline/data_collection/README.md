@@ -37,10 +37,12 @@ Options:
 - `--subcarrier-mask`: optional mask identifier/description stored in metadata.
 - `--start-delay SECONDS`: beep during a countdown before capture begins.
 - `--duration SECONDS`: stop automatically and close output files.
-- `--notes TEXT`, `--room`, `--esp32-position`, `--router-position`,
+- `--notes TEXT`, `--room`, `--setup`, `--esp32-position`, `--router-position`,
   `--esp32-router-distance`, `--person-position`, and
   `--activity`: session context stored in metadata. Use `--form` to enter these
-  fields interactively before the countdown.
+  fields interactively before the countdown. `--setup` names the board placement in
+  `dataset/rooms.json` ([docs/rooms.md](../../docs/rooms.md)); the collector warns when the
+  placement is not described there, and records anyway.
 - `--hotkey KEY`: global function key that writes an event marker (default `F9`).
 - `--segment-plan FILE.csv`: sequential named segments from a CSV with
   `name,duration` columns (duration in seconds). Transitions beep and are

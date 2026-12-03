@@ -13,14 +13,20 @@ WiSentry is a research project: **fall detection from Wi-Fi CSI (Channel State I
 | Wake-on-motion | Secondary | Not implemented. The receiver currently pings and captures all the time at about 100 Hz. |
 | Power efficiency | Secondary | Not implemented. |
 | Mobile app to provision the receiver (send the AP's SSID and password) | Secondary | Implemented on 2026-12-02, not yet run on a board. `firmware/detector_ble` is the detector plus setup over BLE (ESP-IDF protocomm, Security 1 with a per-device label code) and USB: configuration, model and whole-firmware installation (`docs/provisioning.md`). The app (`mobile/`, "Configurar recetor") and `tools/provision.py` are its clients. Images are not signed. The app also registers the receiver in the API, proving the label code, and installs models and firmwares published there (`docs/backend_api.md`; implemented on 2026-12-02, not yet run end to end). Updates without a phone are only planned (`docs/backend_setup_plan.md`). The board checks are in `docs/firmware-validation.md`. |
-| Room-aware dynamic models | Secondary (new idea) | Not implemented. The user would enter a 2D room map with estimated measurements (input method TBD), and the system would pick a model trained on datasets from similar rooms. Each recorded dataset therefore needs its room data stored with it, including the 2D shape. Already in place: model cards record each run's training rooms, `models/registry/` holds promoted models, `train --split room` measures how well models generalize across rooms, and `--init-from <run> --freeze-front --rooms R` fine-tunes a model for one room. |
+| Room-aware dynamic models | Secondary (new idea) | Started. The user would describe the room in the app (2D plan, where the boards are and their heights), and the system would pick a model trained in similar setups. The room format, its checks and the link geometry exist since 2026-12-03 (`dataset/rooms.json`, [docs/rooms.md](docs/rooms.md)); the measurements, the app screen and the choice itself do not. Also in place: model cards record each run's training rooms, `models/registry/` holds promoted models, `train --split room` measures how well models generalize across rooms, and `--init-from <run> --freeze-front --rooms R` fine-tunes a model for one room. |
 | Breathing detection after a fall | Optional, only if time allows | Not implemented. Breathing (~0.1–0.5 Hz) falls mostly below the current 0.5 Hz high-pass in `preprocessing/config.py`, so it will need its own band preset. |
 
 ### Room metadata today
 
-Room metadata is limited to free-text/scalar session fields: `room`, `esp32_position`, `router_position`, `esp32_router_distance`, `person_position`, `activity` and `notes`. These come from `SESSION_FIELDS` in `serial_collector.py` and are written to `.meta.json`. Who took part is written only in `notes`, for the project statistics: there is no `person_id` field and no split by person.
+`dataset/rooms.json` describes each room: size, outline, ceiling, openings, furniture, where people fall, and its **setups**. A setup is one placement of the two boards, with position, height and surface. The format is in [docs/rooms.md](docs/rooms.md) and the coordinates in [docs/room_coordinates.md](docs/room_coordinates.md); `ml_pipeline/shared/rooms.py` checks it and computes the link geometry. `null` means not measured yet, and most values still are.
 
-`_session_context()` drops every `--session-file` key that is not in `SESSION_FIELDS`. A room-geometry schema or a room registry therefore needs explicit support; extra JSON keys are silently lost.
+- A capture's `room` and `setup` session fields name its setup. Captures from before `setup` existed (2026-12-03) are found by their `esp32_position` and `router_position` texts, listed in `recorded_as`.
+- `python -m ml_pipeline.rooms check` lists what is missing and captures without a setup; `draw` draws each setup to `docs/generated/figures/rooms/`.
+- Training does not read `rooms.json` yet. Choosing a model from it is planned (docs/rooms.md).
+
+The session fields are `room`, `setup`, `esp32_position`, `router_position`, `esp32_router_distance`, `person_position`, `activity` and `notes`. These come from `SESSION_FIELDS` in `serial_collector.py` and are written to `.meta.json`. Who took part is written only in `notes`, for the project statistics: there is no `person_id` field and no split by person.
+
+`_session_context()` drops every `--session-file` key that is not in `SESSION_FIELDS`; extra JSON keys are silently lost.
 
 `.meta.json` files under `dataset/raw/` are tracked in git, through a `.gitignore` exception. The room split reads `room` from them.
 
@@ -99,6 +105,7 @@ python -m ml_pipeline.data_collection.analyze_frames <capture.csv> --log <captur
 python -m ml_pipeline.preprocessing.sampling <capture.csv>        # sampling-rate / jitter / gap report
 python -m ml_pipeline.data_collection.shift_markers <test N> <seconds> [--dry-run]   # shift a capture's F9 markers (e.g. 14 -1)
 python ml_pipeline\preprocessing\check_csv.py <capture.csv> [--remove-anomalies]
+python -m ml_pipeline.rooms {check,draw} [--room sala_hugo]       # room descriptions: what is missing, pictures
 .\clear_generation.ps1 [N] [-WhatIf]   # delete the latest N capture generations and everything derived from them
 python tools\mock_backend.py --token <token> [--port 8080] [--fail 503 --fail-count 3 --retry-after 5]   # local backend for the receiver's uplink
 python tools\provision.py --port COM19 {info,status,label,setup,finish,config,model,firmware,factory-reset}   # setup of detector_ble over USB

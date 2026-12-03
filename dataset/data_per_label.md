@@ -80,8 +80,9 @@ Use one `--session-file` per room. Fill in the fields per capture with `--form` 
 | Field | Rule |
 |---|---|
 | `room` | Same exact text in every capture of that room. Splits group on this value. |
+| `setup` | Where the two boards are: one of the room's setups in `rooms.json` ([docs/rooms.md](../docs/rooms.md)). Moving a board is a new setup. |
 | `person_position` | Zone `A`, `B` or `C`, plus a short free-text detail if useful. |
-| `esp32_position`, `router_position`, `esp32_router_distance` | Measured once per room setup. |
+| `esp32_position`, `router_position`, `esp32_router_distance` | Free text from before `setup` existed. Not needed when `setup` is given. |
 | `activity`, `notes` | Variant details, e.g. fall direction for `fall_recovered`, or what happened in a `random` capture. Also write who took part in `notes` (e.g. `hugo`, `hugo+rodrigo`): it is kept for the project statistics only, and training never reads it. |
 
 Keys outside these fields are dropped by the collector.

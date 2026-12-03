@@ -1,0 +1,214 @@
+"""Room descriptions: the format, the setup of a capture and the link geometry (docs/rooms.md)."""
+import copy
+import json
+import math
+
+import pytest
+
+from ml_pipeline import rooms as rooms_command
+from ml_pipeline.data_collection.serial_collector import SESSION_FIELDS, room_warning
+from ml_pipeline.shared.rooms import (ROOMS_FILE, RoomError, blocking_furniture, find_setup, load_rooms,
+                                      missing_measurements, parse_rooms, setup_profile)
+
+FILE = {"schema": 2, "rooms": {"lab": {
+    "kind": "living_room", "size": [5, 4], "ceiling": 2.6, "walls": "brick",
+    "openings": [{"kind": "door", "from": [0.5, 0], "to": [1.3, 0]}],
+    "furniture": [{"kind": "table", "x": [2, 3], "y": [1.5, 2.5], "height": 0.75, "material": "wood"}],
+    "fall_area": {"x": [1, 4], "y": [3, 4]},
+    "setups": {
+        "high": {"receiver": {"x": 0, "y": 2, "height": 1.0, "on": "shelf"},
+                 "emitter": {"x": 4, "y": 2, "height": 1.0, "on": "shelf"},
+                 "recorded_as": [{"esp32_position": "estante", "router_position": "janela"}]},
+        "low": {"receiver": {"x": 0, "y": 2, "height": 0.4, "on": "chair"},
+                "emitter": {"x": 4, "y": 2, "height": 1.0, "on": "shelf"}},
+    }}}}
+
+
+def changed(*path, value):
+    """The example file with one value replaced (a path inside the room)."""
+    data = copy.deepcopy(FILE)
+    target = data["rooms"]["lab"]
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+    return data
+
+
+def lab(data=FILE):
+    return parse_rooms(data)["lab"]
+
+
+# ------------------------------------------------------------------------------------------
+# Format
+# ------------------------------------------------------------------------------------------
+
+def test_the_repository_file_is_valid():
+    rooms = load_rooms()
+    assert {"sala_hugo", "academy_3", "cozinha_mateus", "sala_rodrigo"} <= set(rooms)
+
+
+def test_null_means_not_measured():
+    data = changed("setups", "low", "emitter", value={"x": None, "y": 2, "height": None, "on": None})
+    data["rooms"]["lab"]["ceiling"] = data["rooms"]["lab"]["furniture"] = None
+    room = lab(data)
+    assert missing_measurements(room) == ["ceiling", "furniture", "low.emitter.x", "low.emitter.height", "low.emitter.on"]
+    assert setup_profile(room, room.setups["low"]) is None
+    assert missing_measurements(lab()) == []
+    assert missing_measurements(lab(changed("furniture", value=[]))) == []  # Described: there is none.
+
+
+@pytest.mark.parametrize("path, value, message", [
+    (("size",), None, "lab.size"),
+    (("size",), [5], "two numbers"),
+    (("kind",), "sala", "lab.kind"),
+    (("ceilling",), 2.5, "unknown field 'ceilling'"),
+    (("ceiling",), True, "lab.ceiling"),
+    (("ceiling",), 25, "lab.ceiling"),
+    (("setups",), {}, "at least one setup"),
+    (("setups", "low", "receiver", "x"), 6, "setups.low.receiver.x"),
+    (("setups", "low", "receiver", "height"), 3, "between 0 and 2.6"),
+    (("setups", "low", "receiver", "on"), "bed", "setups.low.receiver.on"),
+    (("setups", "low", "receiver"), {"x": 1, "y": 1, "height": 1}, "missing field 'on'"),
+    (("setups", "low", "recorded_as"), [{"esp32_position": "estante", "router_position": "janela"}], "two setups"),
+    (("furniture", 0, "x"), [3, 2], "smaller value"),
+    (("furniture", 0, "material"), "gold", "furniture[0].material"),
+    (("furniture", 0, "height"), None, "needs height and material"),
+    (("fall_area",), {"x": [1, 4], "y": None}, "lab.fall_area.y"),
+    (("openings", 0, "kind"), "gate", "openings[0].kind"),
+    (("outline",), [[0, 0], [5, 0]], "three corners"),
+    (("outline",), [[0, 0], [4, 0], [4, 4], [0, 4]], "from 0 to 5 in x"),
+])
+def test_mistakes_are_reported(path, value, message):
+    with pytest.raises(RoomError) as error:
+        parse_rooms(changed(*path, value=value))
+    assert message in str(error.value)
+
+
+def test_all_mistakes_are_reported_together():
+    data = changed("kind", value="sala")
+    data["rooms"]["lab"]["walls"] = "paper"
+    with pytest.raises(RoomError) as error:
+        parse_rooms(data)
+    assert len(str(error.value).splitlines()) == 2
+
+
+@pytest.mark.parametrize("data", [None, [], {}, {"schema": 1, "rooms": {}}, {"schema": 2, "rooms": []},
+                                  {"schema": 2, "rooms": {"lab": None}}])
+def test_files_with_another_shape_are_refused(data):
+    with pytest.raises(RoomError):
+        parse_rooms(data)
+
+
+def test_boards_must_be_inside_an_outline_that_is_not_a_rectangle():
+    corners = [[0, 0], [5, 0], [5, 2], [3, 2], [3, 4], [0, 4]]
+    assert setup_profile(*_room_and_setup(changed("outline", value=corners)))["room_area_m2"] == pytest.approx(16)
+    data = changed("outline", value=corners)
+    data["rooms"]["lab"]["setups"]["low"]["emitter"] |= {"x": 4, "y": 3}
+    with pytest.raises(RoomError, match="outside the room"):
+        parse_rooms(data)
+
+
+def _room_and_setup(data=FILE, name="high"):
+    room = lab(data)
+    return room, room.setups[name]
+
+
+# ------------------------------------------------------------------------------------------
+# The setup of a capture
+# ------------------------------------------------------------------------------------------
+
+def test_setup_of_a_capture():
+    rooms = parse_rooms(FILE)
+    texts = {"room": "lab", "esp32_position": " estante ", "router_position": "janela"}
+    assert find_setup(rooms, texts)[1].name == "high"
+    assert find_setup(rooms, texts | {"setup": "low"})[1].name == "low"
+    for session, message in (({}, "not described"), ({"room": "attic"}, "'attic' is not described"),
+                             ({"room": "lab", "setup": "new"}, "no setup 'new'"),
+                             ({"room": "lab"}, "no setup of room 'lab'"),
+                             ({"room": "lab", "esp32_position": None, "router_position": "x"}, "no setup")):
+        with pytest.raises(LookupError, match=message):
+            find_setup(rooms, session)
+
+
+def test_collector_records_the_setup_and_warns_without_stopping(tmp_path):
+    assert "setup" in SESSION_FIELDS
+    path = tmp_path / "rooms.json"
+    assert "cannot be read" in room_warning({"room": "lab"}, path)
+    path.write_text("{", encoding="utf-8")
+    assert "cannot be read" in room_warning({"room": "lab"}, path)
+    path.write_text(json.dumps(FILE), encoding="utf-8")
+    assert room_warning({"room": "lab", "setup": "low"}, path) is None
+    assert "no setup 'new'" in room_warning({"room": "lab", "setup": "new"}, path)
+
+
+# ------------------------------------------------------------------------------------------
+# Geometry
+# ------------------------------------------------------------------------------------------
+
+def test_profile_values():
+    profile = setup_profile(*_room_and_setup(name="low"))
+    assert profile["room_area_m2"] == pytest.approx(20)
+    assert profile["room_shape"] == pytest.approx(0.8)
+    assert profile["link_m"] == pytest.approx(math.hypot(4, 0.6))
+    assert profile["link_fraction"] == pytest.approx(4 / math.hypot(5, 4))
+    assert (profile["low_height_m"], profile["high_height_m"]) == (0.4, 1.0)
+    # The fall area is centered on (2.5, 3.5), 1.5 m beside the line, at 5/8 of the way.
+    assert profile["fall_line_distance_m"] == pytest.approx(1.5)
+    assert profile["fall_line_height_m"] == pytest.approx(0.4 + 0.6 * 2.5 / 4)
+
+
+def test_profile_is_the_same_when_the_boards_are_swapped():
+    data = copy.deepcopy(FILE)
+    setup = data["rooms"]["lab"]["setups"]["low"]
+    setup["receiver"], setup["emitter"] = setup["emitter"], setup["receiver"]
+    swapped, original = (setup_profile(*_room_and_setup(item, "low")) for item in (data, FILE))
+    assert swapped == pytest.approx(original)
+
+
+def test_falls_on_the_line():
+    profile = setup_profile(*_room_and_setup(changed("fall_area", value={"x": [1, 4], "y": [1.8, 4]})))
+    assert profile["fall_line_distance_m"] == 0
+
+
+def test_furniture_blocks_the_line_only_when_it_is_taller():
+    room = lab()
+    assert blocking_furniture(room, room.setups["high"]) == []          # Line at 1.0 m, table at 0.75 m.
+    assert [item.kind for item in blocking_furniture(room, room.setups["low"])] == ["table"]
+    assert setup_profile(room, room.setups["low"])["line_blocked"] is True
+    assert setup_profile(room, room.setups["low"])["metal_on_line"] is False
+    metal = lab(changed("furniture", 0, "material", value="metal"))
+    assert setup_profile(metal, metal.setups["low"])["metal_on_line"] is True
+    beside = lab(changed("furniture", 0, "y", value=[2.5, 3.5]))
+    assert blocking_furniture(beside, beside.setups["low"]) == []
+    unknown = lab(changed("furniture", value=None))
+    assert setup_profile(unknown, unknown.setups["low"])["line_blocked"] is None
+
+
+def test_the_furniture_a_board_stands_on_does_not_block():
+    room = lab(changed("furniture", 0, "x", value=[0, 1]))
+    assert blocking_furniture(room, room.setups["low"]) == []
+
+
+# ------------------------------------------------------------------------------------------
+# Command
+# ------------------------------------------------------------------------------------------
+
+def test_check_lists_captures_and_what_is_missing(tmp_path, capsys):
+    for index, session in enumerate(({"room": "lab", "setup": "low"}, {"room": "attic"}, None)):
+        folder = tmp_path / "walking" / "logs" / f"test{index}"
+        folder.mkdir(parents=True)
+        (folder / f"test{index}.meta.json").write_text(json.dumps({"session": session}), encoding="utf-8")
+    rooms = parse_rooms(changed("ceiling", value=None))
+    rooms_command.check(rooms, rooms, tmp_path)
+    output = capsys.readouterr().out
+    assert "setup low: 1 captures" in output and "setup high: 0 captures" in output
+    assert "still to measure: ceiling" in output
+    assert "1: room 'attic' is not described" in output and "1: room 'None' is not described" in output
+
+
+def test_every_setup_can_be_drawn_even_without_measurements(tmp_path):
+    pytest.importorskip("matplotlib")
+    described = rooms_command.draw(parse_rooms(FILE), tmp_path)
+    empty = rooms_command.draw(load_rooms(ROOMS_FILE), tmp_path)
+    assert len(described) == 2 and len(empty) == sum(len(room.setups) for room in load_rooms().values())
+    assert all(path.stat().st_size > 1000 for path in described + empty)

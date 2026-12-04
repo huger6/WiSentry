@@ -41,6 +41,8 @@ The detector (`components/fall_inference`, pure C) runs on every CSI frame:
 - **Model.** A model package ([format](../../docs/model_package.md)) holds the signal
   processing, the int8/int16 network and the alarm rule.
   - The default package is built in from `components/detector_app/model/default_model.wsm`.
+    Since 2026-12-04 it is the distilled 4-room student of run
+    `20261203_211423_cnn_gru_capture_f0ad3c`, exported with `--threshold 0.6`.
   - An uploaded package in the `model` partition replaces it when it validates.
 - **Tasks.** The detector task runs at priority 3, below telemetry. CSI capture stays on
   even without a USB session.

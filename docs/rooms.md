@@ -35,6 +35,8 @@ All values are in **metres**, and `null` means "not measured yet". [room_coordin
 
 A piece of furniture or a fall area that is turned, or is not a rectangle, has `corners` in the place of `x` and `y`: its corners `[x, y]`, in order.
 
+Something round, like a round table, has `"round": true`: it is the circle or ellipse inside its `x` and `y`.
+
 Something that hangs from the ceiling, like a lamp, also has `bottom`: the height of its lowest part (`null` when it is not measured yet). Its `height` is its top.
 
 The app only sends rectangles that stand on the floor, with every value filled in.

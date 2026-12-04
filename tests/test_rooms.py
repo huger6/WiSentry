@@ -79,6 +79,8 @@ def test_null_means_not_measured():
     (("furniture", 0, "material"), "gold", "furniture[0].material"),
     (("furniture", 0, "x"), None, "furniture[0].x"),
     (("furniture", 0, "bottom"), 0.75, "below its height"),
+    (("furniture", 0, "round"), "yes", "true or false"),
+    (("fall_area",), {"corners": [[1, 1], [2, 1], [2, 2]], "round": True}, "not both"),
     (("furniture", 0, "corners"), [[1, 1], [2, 1], [2, 2]], "not both"),
     (("fall_area",), {"x": [1, 4], "y": None}, "lab.fall_area.y"),
     (("fall_area",), {"corners": [[1, 1], [2, 2]]}, "three corners"),
@@ -228,6 +230,18 @@ def test_hanging_furniture_blocks_only_when_the_line_goes_through_it():
     assert "Hangs from the ceiling" in [name for name, _ in rooms_command.legend_entries(room, room.setups["high"])]
 
 
+def test_a_round_table_is_a_circle():
+    room = lab(changed("furniture", 0, "round", value=True))       # x 2-3, y 1.5-2.5: centered on (2.5, 2).
+    area = room.furniture[0].area
+    assert area.contains((2.5, 2)) and area.contains((2.95, 2)) and not area.contains((2.95, 2.45))
+    assert len(area.outline) == room_format.ROUND_SIDES and area.center == (2.5, 2)
+    low, high = room_format.crossing(area, (0, 2), (5, 2))          # Through the middle: the whole diameter.
+    assert (low * 5, high * 5) == pytest.approx((2, 3))
+    low, high = room_format.crossing(area, (0, 2.4), (5, 2.4))      # Near the edge: much less than the square.
+    assert 0.5 < (high - low) * 5 < 0.65
+    assert room_format.crossing(area, (2.05, 1.5), (2.05, 1.6)) is None   # In a corner of the square, not of the circle.
+
+
 def test_turned_furniture_blocks_only_where_it_really_is():
     # A thin diagonal piece: its rectangle covers the line at y = 2 from x = 1 to 3, the piece only near x = 2.
     corners = [[1, 1], [1.2, 1], [3, 3], [2.8, 3]]
@@ -317,7 +331,7 @@ def test_the_description_made_in_the_app_has_the_same_numbers_as_a_recording_roo
 
 
 @pytest.mark.parametrize("change", ({"height": None}, {"material": None}, {"corners": [[1, 1], [2, 1], [2, 2]]},
-                                    {"bottom": 1.5}))
+                                    {"bottom": 1.5}, {"round": True}))
 def test_the_app_must_still_send_complete_rectangles_on_the_floor(change):
     data = json.loads((ROOT / "docs/room_description_example.json").read_text("utf-8"))
     parse_description(data)

@@ -20,6 +20,7 @@ OPENING_COLORS = {"door": "#6b4a2b", "window": "#5aa5c8"}
 LINE_COLOR, WALL_COLOR, TEXT_COLOR = "#888888", "#333333", "#191919"
 
 SIDE_MARGIN = 0.3        # White space left and right of a picture, in inches.
+CHAR_WIDTH = 0.011       # Width of a label character in the side view, as a share of the link's length.
 MAX_PLAN_SHARE = 0.65    # Largest share of the width for the plan, so that a long room leaves space for the side view.
 
 
@@ -75,7 +76,13 @@ def _draw_plan(axis, room: Room, setup: Setup) -> None:
                                linestyle="--" if item.hangs else "-", hatch="//" if item.material == "metal" else None))
         width, depth = (side[1] - side[0] for side in (item.area.x, item.area.y))
         kind = item.kind.replace(" ", "\n") if width < 0.6 else item.kind
-        axis.text(*item.area.center, kind if item.height is None else f"{kind}\n{item.height:g} m",
+        if item.height is None:
+            heights = ""
+        elif item.hangs and item.bottom is not None:
+            heights = f"\n{item.bottom:g}-{item.height:g} m"     # From its lowest part to its top.
+        else:
+            heights = f"\n{item.height:g} m"
+        axis.text(*item.area.center, kind + heights,
                   ha="center", va="center", rotation=90 if depth > 1.5 * width else 0,
                   fontsize=8 if max(width, depth) > 0.8 else 7)
     if room.fall_area is not None:
@@ -146,7 +153,8 @@ def _draw_side(axis, room: Room, setup: Setup) -> None:
                 continue
             axis.bar(middle, item.height - item.bottom, bottom=item.bottom, width=width, edgecolor=FURNITURE_EDGE,
                      color=BLOCKING_COLOR if item in blocking else FURNITURE_COLOR)
-            axis.text(middle, (item.bottom + item.height) / 2, item.kind, ha="center", va="center", fontsize=8)
+            axis.text(middle, (item.bottom + item.height) / 2, item.kind, ha="center", va="center", fontsize=8,
+                      rotation=90 if len(item.kind) * CHAR_WIDTH * length > width else 0)   # Upright if it would not fit.
     if room.fall_area is not None:
         part = crossing(room.fall_area, start, end)
         if part is not None:

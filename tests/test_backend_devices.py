@@ -436,7 +436,7 @@ def test_good_files_are_accepted_by_both():
     assert read_model(model).name == "sala-01_v3"
     assert read_firmware(firmware).name == provision.check_firmware(firmware) == "v1.4.0"
     shipped = provision.ROOT / "firmware/components/detector_app/model/default_model.wsm"
-    assert read_model(shipped.read_bytes()).rooms == ["academy_3", "sala_hugo"]
+    assert read_model(shipped.read_bytes()).rooms == ["academy_3", "cozinha_mateus", "sala_hugo", "sala_rodrigo"]
 
 
 def test_a_name_can_never_be_a_path():

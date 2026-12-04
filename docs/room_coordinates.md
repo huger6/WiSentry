@@ -42,6 +42,7 @@ That corner is the point (0, 0). The room seen from above:
 | Board | `x` and `y` of the board, and `height` up to its **antenna** | `"x": 4.8, "y": 0.9, "height": 0.6` |
 | Furniture | Where it starts and ends in `x` and in `y`, and `height` up to its **top** | `"x": [0, 0.9], "y": [1.5, 3.5], "height": 0.8` |
 | Fall area | Where it starts and ends in `x` and in `y` | `"x": [1.2, 3.2], "y": [1.8, 3.4]` |
+| Round furniture | `x` and `y` of the square around it, and `"round": true` | `"x": [3.3, 3.9], "y": [3.2, 3.8], "round": true` |
 | Turned furniture or fall area | Every corner, walking around it, in the place of `x` and `y` | `"corners": [[3, 1.6], [4.9, 2.1], [5, 1.5], [3.2, 0.9]]` |
 | Door or window | Its two ends, as points `[x, y]` | `"from": [0.5, 0], "to": [1.3, 0]` |
 | Room `outline` | Only if the room is not a rectangle: every corner, walking along the walls | see below |

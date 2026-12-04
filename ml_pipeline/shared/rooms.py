@@ -27,6 +27,7 @@ MAX_HEIGHT = 10.0
 MARGIN = 0.01  # Rounding tolerance of hand measurements.
 MAX_ITEMS = 40         # Openings, furniture or corners of one room.
 MAX_TEXT = 200
+ROUND_SIDES = 32       # Sides of the polygon that stands for a round area.
 
 ROOM_FIELDS = ("kind", "size", "ceiling", "walls", "openings", "furniture", "fall_area")
 OPTIONAL_ROOM_FIELDS = ("outline", "note")
@@ -51,7 +52,7 @@ class Board:
 
 @dataclass(frozen=True)
 class Area:
-    """A part of the floor plan: a rectangle, or the shape with the given corners.
+    """A part of the floor plan: a rectangle, the circle or ellipse inside it, or the shape with the given corners.
 
     With ``corners``, ``x`` and ``y`` are the smallest rectangle around the shape.
     """
@@ -59,16 +60,22 @@ class Area:
     x: tuple[float, float]
     y: tuple[float, float]
     corners: tuple[Point, ...] = ()
+    round: bool = False
 
     @property
     def outline(self) -> tuple[Point, ...]:
+        """The corners of the area; a round one is drawn and measured as a polygon of ROUND_SIDES sides."""
         (left, right), (near, far) = self.x, self.y
+        if self.round:
+            (cx, cy), rx, ry = self.center, (right - left) / 2, (far - near) / 2
+            return tuple((cx + rx * math.cos(2 * math.pi * k / ROUND_SIDES), cy + ry * math.sin(2 * math.pi * k / ROUND_SIDES))
+                         for k in range(ROUND_SIDES))
         return self.corners or ((left, near), (right, near), (right, far), (left, far))
 
     def contains(self, point: Point) -> bool:
         return (self.x[0] - MARGIN <= point[0] <= self.x[1] + MARGIN
                 and self.y[0] - MARGIN <= point[1] <= self.y[1] + MARGIN
-                and (not self.corners or _inside(point, self.corners)))
+                and (not (self.corners or self.round) or _inside(point, self.outline)))
 
     @property
     def center(self) -> Point:
@@ -207,7 +214,14 @@ class _Reader:
 
 
 def _read_area(reader: _Reader, data: dict, where: str, size: Point) -> Area | None:
+    round_ = data.get("round", False)
+    if not isinstance(round_, bool):
+        reader.fail(f"{where}.round", "must be true or false")
+        return None
     if "corners" in data:
+        if round_:
+            reader.fail(where, "is either round or has corners, not both")
+            return None
         if "x" in data or "y" in data:
             reader.fail(where, "needs either x and y, or corners, not both")
             return None
@@ -225,7 +239,7 @@ def _read_area(reader: _Reader, data: dict, where: str, size: Point) -> Area | N
             if axis in data and data[axis] is None:
                 reader.fail(f"{where}.{axis}", "must not be null")
         return None
-    return Area(x, y)
+    return Area(x, y, round=round_)
 
 
 def _read_board(reader: _Reader, data, where: str, size: Point, outline: tuple[Point, ...],
@@ -261,9 +275,9 @@ def _read_setup(reader: _Reader, name: str, data, where: str, size: Point, outli
 
 
 def _read_room(reader: _Reader, name: str, data, recording: bool = True) -> Room | None:
-    """A room. Only a recording room may have turned areas (``corners``), and hanging or unmeasured furniture."""
+    """A room. Only a recording room may have round or turned areas, and hanging or unmeasured furniture."""
     where = name
-    area_fields = ((), ("x", "y", "corners")) if recording else (("x", "y"), ())  # Required, optional.
+    area_fields = ((), ("x", "y", "corners", "round")) if recording else (("x", "y"), ())  # Required, optional.
     data = reader.object(data, where, (*ROOM_FIELDS, "setups"), OPTIONAL_ROOM_FIELDS)
     size = reader.numbers(data.get("size"), f"{where}.size", (MAX_SIZE, MAX_SIZE))
     if size is None or min(size) <= 0:
@@ -467,9 +481,10 @@ def crossing(area: Area, start: Point, end: Point) -> tuple[float, float] | None
 
     For a shape that is not convex, it goes from where the segment enters it to where it last leaves it.
     """
-    if area.corners:
-        inside = [t for t, point in ((0.0, start), (1.0, end)) if _inside(point, area.corners)]
-        inside += [t for first, second in zip(area.corners, area.corners[1:] + area.corners[:1])
+    if area.corners or area.round:
+        outline = area.outline
+        inside = [t for t, point in ((0.0, start), (1.0, end)) if _inside(point, outline)]
+        inside += [t for first, second in zip(outline, outline[1:] + outline[:1])
                    if (t := _meeting(start, end, first, second)) is not None]
         return (min(inside), max(inside)) if inside and max(inside) - min(inside) > 1e-9 else None
     low, high = 0.0, 1.0

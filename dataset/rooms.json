@@ -7,8 +7,8 @@
         5,
         4.5
       ],
-      "ceiling": null,
-      "walls": null,
+      "ceiling": 2.5,
+      "walls": "brick",
       "openings": [
         {
           "kind": "door",
@@ -55,7 +55,7 @@
             3.8,
             4.5
           ],
-          "height": null,
+          "height": 1.07,
           "material": null
         },
         {
@@ -68,7 +68,7 @@
             0.9,
             3.65
           ],
-          "height": null,
+          "height": 2.1,
           "material": null
         },
         {
@@ -81,7 +81,7 @@
             0,
             0.55
           ],
-          "height": null,
+          "height": 0.55,
           "material": null
         },
         {
@@ -94,7 +94,7 @@
             2.5,
             3
           ],
-          "height": null,
+          "height": 0.4,
           "material": null
         },
         {
@@ -107,7 +107,7 @@
             0,
             0.9
           ],
-          "height": null,
+          "height": 0.8,
           "material": null
         },
         {
@@ -134,7 +134,7 @@
               3.25
             ]
           ],
-          "height": null,
+          "height": 0.9,
           "material": null
         },
         {
@@ -147,7 +147,7 @@
             3.6,
             4.3
           ],
-          "height": null,
+          "height": 0.9,
           "material": null
         },
         {
@@ -160,7 +160,7 @@
             1.4,
             3.4
           ],
-          "height": null,
+          "height": 0.9,
           "material": null
         },
         {
@@ -183,7 +183,7 @@
               0.9
             ]
           ],
-          "height": null,
+          "height": 0.65,
           "material": null
         },
         {
@@ -194,23 +194,25 @@
           ],
           "y": [
             0,
-            0.6
+            0.65
           ],
-          "height": null,
-          "material": null
+          "height": 0.76,
+          "material": null,
+          "round": true
         },
         {
-          "kind": "low table",
+          "kind": "table",
           "x": [
-            3.25,
-            3.9
+            3.27,
+            3.87
           ],
           "y": [
-            3.2,
-            3.75
+            3.18,
+            3.78
           ],
-          "height": null,
-          "material": "glass"
+          "height": 0.42,
+          "material": "glass",
+          "round": true
         },
         {
           "kind": "chair",
@@ -222,7 +224,7 @@
             0.15,
             0.6
           ],
-          "height": null,
+          "height": 0.5,
           "material": null
         },
         {
@@ -235,7 +237,7 @@
             4,
             4.4
           ],
-          "height": null,
+          "height": 1.55,
           "material": null
         },
         {
@@ -248,9 +250,10 @@
             2,
             2.5
           ],
-          "bottom": null,
-          "height": null,
-          "material": null
+          "bottom": 1.9,
+          "height": 2.5,
+          "material": null,
+          "round": true
         }
       ],
       "fall_area": {
@@ -277,20 +280,20 @@
           ]
         ]
       },
-      "note": "Read from a hand drawing (2026-12-03), not measured: about 0.2 m of error. No large metal pieces; metal legs: low table, desk; thin metal: ceiling lamp, whose size is a guess.",
+      "note": "Positions read from a hand drawing (2026-12-03), about 0.2 m off; heights measured 2026-12-04. Metal legs: glass table, desk, ceiling lamp.",
       "setups": {
         "corner_hifi": {
           "receiver": {
             "x": 4.8,
             "y": 0,
-            "height": 1.85,
+            "height": 1.72,
             "on": "wall",
             "note": "canto direita da porta"
           },
           "emitter": {
             "x": 0.3,
             "y": 4.3,
-            "height": 1.45,
+            "height": 1.12,
             "on": "appliance",
             "note": "canto aparelhagem"
           },

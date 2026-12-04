@@ -26,12 +26,18 @@ All values are in **metres**, and `null` means "not measured yet". [room_coordin
 | `ceiling` | Height of the ceiling |
 | `walls` | `brick`, `concrete`, `plasterboard`, `wood`, `other` |
 | `openings` | Doors and windows: `kind` (`door` or `window`), `from` and `to` |
-| `furniture` | Large pieces only (sofa, table, wardrobe, fridge): `kind`, `x`, `y`, `height`, `material`. Use `[]` when there is none. |
+| `furniture` | Mainly large pieces (sofa, table, wardrobe, fridge): `kind`, `x`, `y`, `height`, `material`. Use `[]` when there is none. `height` and `material` may be `null`. |
 | `fall_area` | A rectangle: `x` and `y` |
 | `setups` | One or more, by name |
 | `note` | Optional free text |
 
 `material` is `wood`, `metal`, `glass`, `fabric`, `stone`, `plastic` or `other`. Areas are written as `[from, to]` in each direction.
+
+A piece of furniture or a fall area that is turned, or is not a rectangle, has `corners` in the place of `x` and `y`: its corners `[x, y]`, in order.
+
+Something that hangs from the ceiling, like a lamp, also has `bottom`: the height of its lowest part (`null` when it is not measured yet). Its `height` is its top.
+
+The app only sends rectangles that stand on the floor, with every value filled in.
 
 ## Fields of a setup
 
@@ -94,7 +100,7 @@ The collector warns when the setup is not described, and records anyway.
 | `low_height_m`, `high_height_m` | Heights of the two boards. It does not matter which one is higher. |
 | `fall_line_distance_m` | How far the falls are from the direct line. 0 when the line passes over them. |
 | `fall_line_height_m` | Height of the direct line near the falls |
-| `line_blocked`, `metal_on_line` | Whether furniture stands in the way |
+| `line_blocked`, `metal_on_line` | Whether furniture stands in the way. Unknown while a piece on the line has no height. |
 | `room_area_m2`, `room_shape`, `ceiling_m` | The room itself |
 
 ## Choosing a model (planned)

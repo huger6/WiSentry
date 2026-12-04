@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from backend.app import device_claims
+from backend.app.alerts import list_alerts
 from backend.app.artifacts import add_artifact, list_artifacts, read_firmware, read_model
 from backend.app.database import Base
 from backend.app.device_claims import activate_claim, hash_secret, release_device
@@ -539,3 +540,71 @@ def test_the_room_is_deleted_by_the_administrator_commands(backend, how):
         else:
             set_caregiver_device_link(session, "ana", DEVICE_ID, linked=False)
         assert session.get(DeviceRoom, DEVICE_ID) is None
+
+
+# ------------------------------------------------------------------------------------------
+# Alert history
+# ------------------------------------------------------------------------------------------
+
+def send_event(backend, token, sequence, stage="detected", severity="pending", age_ms=0, device_id=DEVICE_ID):
+    event = {"schema": 1, "device_id": device_id, "event_id": f"{device_id}-1-{sequence}", "stage": stage,
+             "type": "possible_fall", "severity": severity, "age_ms": age_ms, "room_id": "x", "room_name": "x",
+             "probability": 0.9, "model_id": "m", "model_hash": "h", "firmware": "f"}
+    response = backend.client.post("/v1/events", json=event, headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200, response.text
+
+
+def alerts(backend, who="ana"):
+    response = backend.client.get("/v1/caregivers/me/alerts", headers=caregiver(who))
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_history_joins_both_stages_of_a_fall_and_starts_with_the_newest(backend):
+    token = backend.register()
+    send_event(backend, token, 1, age_ms=60_000)
+    send_event(backend, token, 1, "assessed", "no_recovery", age_ms=60_000)
+    send_event(backend, token, 2)
+    send_event(backend, token, 3, "assessed", "recovered", age_ms=120_000)  # Its first stage was lost.
+
+    history = alerts(backend)
+    assert [(item["event_id"][-1], item["severity"]) for item in history] == [
+        ("2", "pending"), ("1", "no_recovery"), ("3", "recovered")]
+    assert history[0] == {"event_id": f"{DEVICE_ID}-1-2", "device_id": DEVICE_ID, "room_id": "sala-01",
+                          "room_name": "Sala", "occurred_at": history[0]["occurred_at"], "severity": "pending"}
+    occurred = datetime.fromisoformat(history[1]["occurred_at"])
+    assert timedelta(seconds=59) < datetime.now(timezone.utc) - occurred < timedelta(seconds=70)
+
+
+def test_the_history_shows_the_current_room_name(backend):
+    token = backend.register()
+    send_event(backend, token, 1)
+    backend.client.patch(f"{URL}/{DEVICE_ID}", json={"room_name": "Quarto"}, headers=caregiver("ana"))
+    assert alerts(backend)[0]["room_name"] == "Quarto"
+
+
+def test_the_history_never_shows_falls_of_other_people(backend):
+    token = backend.register("ana")
+    send_event(backend, token, 1)
+    assert len(alerts(backend)) == 1 and alerts(backend, "bruno") == []
+
+    # The receiver changes hands: the new family starts with an empty history.
+    with backend.session() as session:
+        release_device(session, DEVICE_ID)
+    token = backend.register("bruno")
+    assert alerts(backend, "bruno") == [] and alerts(backend) == []
+    send_event(backend, token, 2)
+    assert [item["event_id"][-1] for item in alerts(backend, "bruno")] == ["2"]
+
+
+def test_the_history_is_limited_to_the_newest_falls(backend):
+    token = backend.register()
+    for sequence in range(1, 6):
+        send_event(backend, token, sequence, age_ms=60_000 - sequence * 1000)
+    with backend.session() as session:
+        newest = list_alerts(session, "ana", limit=2)
+    assert [item.event_id[-1] for item in newest] == ["5", "4"]
+
+
+def test_the_history_needs_a_caregiver(backend):
+    assert backend.client.get("/v1/caregivers/me/alerts").status_code == 401

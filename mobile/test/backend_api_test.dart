@@ -226,4 +226,67 @@ void main() {
       throwsA(isA<BackendApiException>()),
     );
   });
+
+  test('lê o histórico e ignora o que não percebe', () async {
+    var status = 200;
+    final api = BackendApi(
+      idTokenProvider: () async => 'firebase-id-token',
+      baseUri: Uri.parse('https://api.example.test'),
+      client: MockClient((request) async {
+        expect(request.url.path, '/v1/caregivers/me/alerts');
+        return http.Response(
+          jsonEncode([
+            {
+              'event_id': 'wisentry-a0b1c2d3e4f5-12-3',
+              'device_id': 'wisentry-a0b1c2d3e4f5',
+              'room_id': 'sala-01',
+              'room_name': 'Sala',
+              'occurred_at': '2026-12-03T15:00:00Z',
+              'severity': 'no_recovery',
+            },
+            {'event_id': 'sem mais nada'},
+            3,
+          ]),
+          status,
+        );
+      }),
+    );
+    addTearDown(api.close);
+
+    final alert = (await api.listAlerts()).single;
+    expect(alert.occurredAt, DateTime.utc(2026, 12, 3, 15));
+    expect((alert.severity, alert.pending), ('no_recovery', true));
+
+    // Uma API mais antiga não tem histórico; outro erro é mesmo um erro.
+    status = 404;
+    expect(await api.listAlerts(), isEmpty);
+    status = 500;
+    await expectLater(api.listAlerts(), throwsA(isA<BackendApiException>()));
+  });
+
+  test('um recetor diz se está a trabalhar', () {
+    final now = DateTime.utc(2026, 12, 3, 15);
+    CaregiverDevice device(
+      Map<String, dynamic>? heartbeat, {
+      int minutes = 1,
+    }) => CaregiverDevice.fromJson({
+      'device_id': 'wisentry-a0b1c2d3e4f5',
+      'room_id': 'sala-01',
+      'room_name': 'Sala',
+      'last_seen': now.subtract(Duration(minutes: minutes)).toIso8601String(),
+      'last_heartbeat': heartbeat,
+    });
+    expect(device(null).isOnline(now), isTrue);
+    expect(device(null, minutes: 16).isOnline(now), isFalse);
+    expect(device(null).problem, isNull);
+    expect(device({'state': 'detecting', 'warnings': []}).problem, isNull);
+    expect(device({'state': 'no_model'}).problem, contains('modelo'));
+    expect(
+      device({
+        'state': 'detecting',
+        'warnings': ['channel_mismatch'],
+      }).problem,
+      contains('canal'),
+    );
+  });
 }

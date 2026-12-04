@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../firebase_options.dart';
+import '../widgets/common.dart';
 
 // Autenticação dummy para demonstrações: não passa pelo Firebase nem dá acesso à API.
 const _dummyUsername = 'root';
@@ -226,123 +227,144 @@ class _CaregiverSignInPageState extends State<_CaregiverSignInPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('WiSentry')),
-    body: Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Icon(
-                  Icons.health_and_safety_outlined,
-                  size: 56,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  _creatingAccount
-                      ? 'Criar conta de cuidador'
-                      : 'Iniciar sessão',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 24),
-                if (_creatingAccount) ...[
-                  TextFormField(
-                    controller: _nameController,
-                    textCapitalization: TextCapitalization.words,
-                    autofillHints: const [AutofillHints.name],
-                    maxLength: 128,
-                    decoration: const InputDecoration(
-                      labelText: 'Nome',
-                      counterText: '',
-                      border: OutlineInputBorder(),
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Center(
+                    child: IconBadge(
+                      Icons.health_and_safety_outlined,
+                      size: 96,
                     ),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Introduza o seu nome.'
-                        : null,
                   ),
                   const SizedBox(height: 16),
-                ],
-                TextFormField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.email],
-                  decoration: const InputDecoration(
-                    labelText: 'Email',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) {
-                    final text = value?.trim() ?? '';
-                    if (!_creatingAccount && text == _dummyUsername) return null;
-                    return text.contains('@')
-                        ? null
-                        : 'Introduza um endereço de email válido.';
-                  },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _passwordController,
-                  obscureText: true,
-                  autofillHints: _creatingAccount
-                      ? const [AutofillHints.newPassword]
-                      : const [AutofillHints.password],
-                  decoration: const InputDecoration(
-                    labelText: 'Palavra-passe',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) {
-                    final password = value ?? '';
-                    if (!_creatingAccount &&
-                        _isDummyLogin(_emailController.text.trim(), password)) {
-                      return null;
-                    }
-                    return password.length < 6
-                        ? 'A palavra-passe deve ter pelo menos 6 caracteres.'
-                        : null;
-                  },
-                  onFieldSubmitted: (_) => _submit(),
-                ),
-                if (_errorMessage case final message?) ...[
-                  const SizedBox(height: 12),
                   Text(
-                    message,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                    'WiSentry',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Deteta quedas pelo sinal Wi-Fi, sem câmaras.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 28),
+                  Text(
+                    _creatingAccount
+                        ? 'Criar conta de cuidador'
+                        : 'Iniciar sessão',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 24),
+                  if (_creatingAccount) ...[
+                    TextFormField(
+                      controller: _nameController,
+                      textCapitalization: TextCapitalization.words,
+                      autofillHints: const [AutofillHints.name],
+                      maxLength: 128,
+                      decoration: const InputDecoration(
+                        labelText: 'Nome',
+                        counterText: '',
+                        prefixIcon: Icon(Icons.person_outline),
+                      ),
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? 'Introduza o seu nome.'
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  TextFormField(
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: const InputDecoration(
+                      labelText: 'Email',
+                      prefixIcon: Icon(Icons.mail_outline),
+                    ),
+                    validator: (value) {
+                      final text = value?.trim() ?? '';
+                      if (!_creatingAccount && text == _dummyUsername) {
+                        return null;
+                      }
+                      return text.contains('@')
+                          ? null
+                          : 'Introduza um endereço de email válido.';
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _passwordController,
+                    obscureText: true,
+                    autofillHints: _creatingAccount
+                        ? const [AutofillHints.newPassword]
+                        : const [AutofillHints.password],
+                    decoration: const InputDecoration(
+                      labelText: 'Palavra-passe',
+                      prefixIcon: Icon(Icons.lock_outline),
+                    ),
+                    validator: (value) {
+                      final password = value ?? '';
+                      if (!_creatingAccount &&
+                          _isDummyLogin(
+                            _emailController.text.trim(),
+                            password,
+                          )) {
+                        return null;
+                      }
+                      return password.length < 6
+                          ? 'A palavra-passe deve ter pelo menos 6 caracteres.'
+                          : null;
+                    },
+                    onFieldSubmitted: (_) => _submit(),
+                  ),
+                  if (_errorMessage case final message?) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      message,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _submitting ? null : _submit,
+                    child: _submitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(
+                            _creatingAccount ? 'Criar conta' : 'Iniciar sessão',
+                          ),
+                  ),
+                  TextButton(
+                    onPressed: _submitting
+                        ? null
+                        : () => setState(() {
+                            _creatingAccount = !_creatingAccount;
+                            _errorMessage = null;
+                          }),
+                    child: Text(
+                      _creatingAccount
+                          ? 'Já tem conta? Inicie sessão'
+                          : 'Ainda não tem conta? Criar conta',
                     ),
                   ),
                 ],
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: _submitting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(
-                          _creatingAccount ? 'Criar conta' : 'Iniciar sessão',
-                        ),
-                ),
-                TextButton(
-                  onPressed: _submitting
-                      ? null
-                      : () => setState(() {
-                          _creatingAccount = !_creatingAccount;
-                          _errorMessage = null;
-                        }),
-                  child: Text(
-                    _creatingAccount
-                        ? 'Já tem conta? Inicie sessão'
-                        : 'Ainda não tem conta? Criar conta',
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),

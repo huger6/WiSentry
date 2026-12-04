@@ -9,9 +9,275 @@
       ],
       "ceiling": null,
       "walls": null,
-      "openings": null,
-      "furniture": null,
-      "fall_area": null,
+      "openings": [
+        {
+          "kind": "door",
+          "from": [
+            2.6,
+            0
+          ],
+          "to": [
+            3.3,
+            0
+          ]
+        },
+        {
+          "kind": "window",
+          "from": [
+            2.4,
+            4.5
+          ],
+          "to": [
+            3.85,
+            4.5
+          ]
+        },
+        {
+          "kind": "window",
+          "from": [
+            5,
+            2.2
+          ],
+          "to": [
+            5,
+            2.85
+          ]
+        }
+      ],
+      "furniture": [
+        {
+          "kind": "hi-fi",
+          "x": [
+            0,
+            0.7
+          ],
+          "y": [
+            3.8,
+            4.5
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "furniture",
+          "x": [
+            0,
+            0.7
+          ],
+          "y": [
+            0.9,
+            3.65
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "furniture",
+          "x": [
+            1.2,
+            2.3
+          ],
+          "y": [
+            0,
+            0.55
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "footstool",
+          "x": [
+            4.35,
+            5
+          ],
+          "y": [
+            2.5,
+            3
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "desk",
+          "x": [
+            4.3,
+            5
+          ],
+          "y": [
+            0,
+            0.9
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "TV furniture",
+          "corners": [
+            [
+              3.5,
+              4.15
+            ],
+            [
+              4.1,
+              4.45
+            ],
+            [
+              4.9,
+              4.35
+            ],
+            [
+              5,
+              3.6
+            ],
+            [
+              4.8,
+              3.25
+            ]
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "sofa",
+          "x": [
+            1.45,
+            2.4
+          ],
+          "y": [
+            3.6,
+            4.3
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "sofa",
+          "x": [
+            1.4,
+            2.2
+          ],
+          "y": [
+            1.4,
+            3.4
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "sofa",
+          "corners": [
+            [
+              3.05,
+              1.6
+            ],
+            [
+              4.85,
+              2.1
+            ],
+            [
+              5,
+              1.55
+            ],
+            [
+              3.2,
+              0.9
+            ]
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            0.05,
+            0.7
+          ],
+          "y": [
+            0,
+            0.6
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "low table",
+          "x": [
+            3.25,
+            3.9
+          ],
+          "y": [
+            3.2,
+            3.75
+          ],
+          "height": null,
+          "material": "glass"
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.95,
+            4.25
+          ],
+          "y": [
+            0.15,
+            0.6
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "tall lamp",
+          "x": [
+            1,
+            1.35
+          ],
+          "y": [
+            4,
+            4.4
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "ceiling lamp",
+          "x": [
+            2.25,
+            2.75
+          ],
+          "y": [
+            2,
+            2.5
+          ],
+          "bottom": null,
+          "height": null,
+          "material": null
+        }
+      ],
+      "fall_area": {
+        "corners": [
+          [
+            2.2,
+            2.35
+          ],
+          [
+            2.4,
+            2.7
+          ],
+          [
+            3.25,
+            3.25
+          ],
+          [
+            4,
+            2.95
+          ],
+          [
+            2.6,
+            1.95
+          ]
+        ]
+      },
+      "note": "Read from a hand drawing (2026-12-03), not measured: about 0.2 m of error. No large metal pieces; metal legs: low table, desk; thin metal: ceiling lamp, whose size is a guess.",
       "setups": {
         "corner_hifi": {
           "receiver": {

@@ -35,23 +35,26 @@ enum WallMaterial {
 }
 
 enum BoardSurface {
-  floor('floor', 'Chão'),
-  chair('chair', 'Cadeira ou banco'),
-  table('table', 'Mesa'),
-  shelf('shelf', 'Prateleira ou estante'),
-  cabinet('cabinet', 'Armário ou cómoda'),
-  tvStand('tv_stand', 'Móvel da televisão'),
-  fridge('fridge', 'Frigorífico'),
-  appliance('appliance', 'Aparelho (aparelhagem, micro-ondas…)'),
-  windowSill('window_sill', 'Parapeito da janela'),
-  wall('wall', 'Preso à parede'),
-  ceiling('ceiling', 'Preso ao teto'),
-  other('other', 'Outro sítio');
+  floor('floor', 'Chão', 0),
+  chair('chair', 'Cadeira', 0.45),
+  table('table', 'Mesa', 0.75),
+  shelf('shelf', 'Prateleira', 1.2),
+  cabinet('cabinet', 'Armário', 1),
+  tvStand('tv_stand', 'Móvel da TV', 0.5),
+  fridge('fridge', 'Frigorífico', 1.8),
+  appliance('appliance', 'Aparelho', 1),
+  windowSill('window_sill', 'Parapeito', 0.95),
+  wall('wall', 'Parede', 1.5),
+  ceiling('ceiling', 'Teto', 2.4),
+  other('other', 'Outro sítio', null);
 
-  const BoardSurface(this.code, this.label);
+  const BoardSurface(this.code, this.label, this.typicalHeight);
 
   final String code;
   final String label;
+
+  /// Altura habitual, para começar por um valor próximo do certo.
+  final double? typicalHeight;
 }
 
 enum FurnitureMaterial {
@@ -151,6 +154,20 @@ class RoomBoard {
     height: height ?? this.height,
     surface: surface ?? this.surface,
   );
+
+  bool get complete => position != null && height != null && surface != null;
+
+  /// Muda o sítio e propõe a altura habitual dele, se ainda ninguém mediu outra.
+  RoomBoard placedOn(BoardSurface value, double heightLimit) {
+    final typical = value.typicalHeight;
+    final measured = height != null && height != surface?.typicalHeight;
+    return copyWith(
+      surface: value,
+      height: measured || typical == null
+          ? null
+          : math.min(typical, heightLimit),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'x': x,
@@ -485,6 +502,15 @@ class RoomDescription {
     for (final item in furniture)
       if (item.height > heightLimit + _margin)
         'altura de "${item.kind.label}" (é maior do que o teto)',
+  ];
+
+  /// O que torna a descrição mais útil: o nome e se já está feito.
+  List<(String, bool)> get details => [
+    ('recetor e router', receiver.complete && emitter.complete),
+    ('zona habitual', usualArea != null),
+    ('móveis grandes', furniture.isNotEmpty),
+    ('altura do teto', ceiling != null),
+    ('tipo de parede', walls != null),
   ];
 
   Map<String, dynamic> toJson() => {

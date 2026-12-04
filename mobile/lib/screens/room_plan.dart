@@ -31,7 +31,7 @@ class RoomScale {
     _bottom = (size.height + room.depth * scale) / 2;
   }
 
-  static const _border = 22.0;
+  static const _border = 26.0;
 
   final RoomDescription room;
   final Size size;
@@ -99,11 +99,15 @@ class RoomPlan extends StatefulWidget {
     required this.selected,
     required this.onSelect,
     required this.onMove,
+    this.placing,
   });
 
   final RoomDescription room;
   final RoomItem? selected;
   final ValueChanged<RoomItem?> onSelect;
+
+  /// Só se mexe neste item, e tocar em qualquer sítio põe-no lá.
+  final RoomItem? placing;
 
   /// Arrastou um item até este ponto, em metros. Pode ficar fora da sala.
   final void Function(RoomItem item, RoomPoint point) onMove;
@@ -140,6 +144,12 @@ class _RoomPlanState extends State<RoomPlan> {
   }
 
   void _start(RoomScale scale, Offset touch) {
+    if (widget.placing case final item?) {
+      _dragged = item;
+      _grip = (x: 0, y: 0);
+      widget.onMove(item, scale.toRoom(touch));
+      return;
+    }
     final item = itemAt(scale, touch);
     widget.onSelect(item);
     _dragged = item;
@@ -172,6 +182,7 @@ class _RoomPlanState extends State<RoomPlan> {
             scale,
             widget.selected,
             Theme.of(context).colorScheme,
+            Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
           ),
         ),
       );
@@ -180,17 +191,27 @@ class _RoomPlanState extends State<RoomPlan> {
 }
 
 class _RoomPainter extends CustomPainter {
-  _RoomPainter(this.scale, this.selected, this.colors);
+  _RoomPainter(this.scale, this.selected, this.colors, this.textStyle);
 
   final RoomScale scale;
   final RoomItem? selected;
   final ColorScheme colors;
+  final TextStyle textStyle;
 
   @override
   void paint(Canvas canvas, Size size) {
     final room = scale.room;
     final outline = scale.rect(RoomArea(0, 0, room.width, room.depth));
     canvas.drawRect(outline, Paint()..color = colors.surface);
+
+    _text(
+      canvas,
+      '${formatMetres(room.width)} m',
+      outline.topCenter - const Offset(0, 12),
+      colors.onSurfaceVariant,
+      100,
+    );
+    _side(canvas, '${formatMetres(room.depth)} m', outline.centerLeft);
 
     // Um quadrado por metro, para dar a noção do tamanho.
     final grid = Paint()..color = colors.outlineVariant.withValues(alpha: 0.5);
@@ -333,6 +354,16 @@ class _RoomPainter extends CustomPainter {
     painter.dispose();
   }
 
+  /// Texto na vertical, encostado à parede da esquerda.
+  void _side(Canvas canvas, String text, Offset wall) {
+    canvas
+      ..save()
+      ..translate(wall.dx - 12, wall.dy)
+      ..rotate(-math.pi / 2);
+    _text(canvas, text, Offset.zero, colors.onSurfaceVariant, 100);
+    canvas.restore();
+  }
+
   void _text(
     Canvas canvas,
     String text,
@@ -343,7 +374,7 @@ class _RoomPainter extends CustomPainter {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(fontSize: 11, color: color),
+        style: textStyle.copyWith(color: color),
       ),
       textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,

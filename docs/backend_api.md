@@ -226,6 +226,31 @@ When a detector goes offline, the backend sends:
 The app displays an offline notification. Device association and status are
 available in the authenticated device list.
 
+## Alert history
+
+`GET /v1/caregivers/me/alerts`, with a Firebase ID token, answers the caregiver's latest
+falls, newest first (200 at most). A push can be lost, or the phone can be new: without this
+list, those falls would never appear in the app.
+
+```json
+[
+  {
+    "event_id": "wisentry-a0b1c2d3e4f5-12-3",
+    "device_id": "wisentry-a0b1c2d3e4f5",
+    "room_id": "sala-01",
+    "room_name": "Sala de estar",
+    "occurred_at": "2026-11-24T17:00:00Z",
+    "severity": "no_recovery"
+  }
+]
+```
+
+- `severity` is `pending` until the `assessed` stage arrives.
+- The room is the device's current one.
+- Falls received before the device was linked to the caregiver are left out: they may belong
+  to another family.
+- Seeing an alert, and saying whether it was a real fall, stay on the phone.
+
 ## Registering a receiver from the app
 
 ```

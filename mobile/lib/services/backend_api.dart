@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
+import '../models/alert.dart';
 import '../models/room_description.dart';
 
 typedef IdTokenProvider = Future<String?> Function();
@@ -25,18 +26,56 @@ class CaregiverDevice {
     required this.roomId,
     required this.roomName,
     required this.lastSeen,
+    this.heartbeat = const {},
   });
+
+  /// Sem notícias durante três sinais de vida (docs/backend_api.md).
+  static const offlineAfter = Duration(minutes: 15);
 
   final String deviceId;
   final String roomId;
   final String roomName;
   final DateTime? lastSeen;
 
+  /// Último sinal de vida, tal como o recetor o enviou. Vazio se ainda não houve nenhum.
+  final Map<String, dynamic> heartbeat;
+
+  bool isOnline(DateTime now) => switch (lastSeen) {
+    final seen? => now.difference(seen) < offlineAfter,
+    null => false,
+  };
+
+  /// Estado que impede a deteção, em palavras. Nulo quando está tudo bem.
+  String? get problem {
+    switch (heartbeat['state']) {
+      case 'no_model':
+        return 'Não tem um modelo instalado, por isso não deteta quedas.';
+      case 'model_incompatible':
+        return 'O modelo instalado não serve para esta rede Wi-Fi.';
+      case 'provisioning':
+        return 'Está em modo de configuração e não deteta quedas.';
+    }
+    final warnings = heartbeat['warnings'];
+    if (warnings is! List) return null;
+    if (warnings.contains('low_csi_rate')) {
+      return 'Recebe poucos sinais Wi-Fi. A deteção pode falhar.';
+    }
+    if (warnings.contains('channel_mismatch') ||
+        warnings.contains('bandwidth_mismatch')) {
+      return 'O Wi-Fi não está no canal do modelo. A deteção pode piorar.';
+    }
+    if (warnings.contains('queue_full')) {
+      return 'Há alertas que não conseguiu enviar.';
+    }
+    return null;
+  }
+
   factory CaregiverDevice.fromJson(Map<String, dynamic> json) {
     final deviceId = json['device_id'];
     final roomId = json['room_id'];
     final roomName = json['room_name'];
     final lastSeenValue = json['last_seen'];
+    final heartbeat = json['last_heartbeat'];
     if (deviceId is! String || roomId is! String || roomName is! String) {
       throw const BackendApiException(
         'A API devolveu um dispositivo com formato inválido.',
@@ -49,6 +88,7 @@ class CaregiverDevice {
       lastSeen: lastSeenValue is String
           ? DateTime.tryParse(lastSeenValue)?.toUtc()
           : null,
+      heartbeat: heartbeat is Map<String, dynamic> ? heartbeat : const {},
     );
   }
 }
@@ -121,6 +161,8 @@ class BackendApi {
 
   void close() => _client.close();
 
+  String get address => _baseUri.toString();
+
   /// Endereço que o recetor também pode usar: ele só aceita HTTPS. Nulo se a app usar HTTP.
   String? get deviceUrl {
     if (_baseUri.scheme != 'https') return null;
@@ -159,6 +201,27 @@ class BackendApi {
           return CaregiverDevice.fromJson(item);
         })
         .toList(growable: false);
+  }
+
+  /// Alertas mais recentes, do mais novo para o mais antigo. Vazio se a API ainda não tiver
+  /// histórico.
+  Future<List<Alert>> listAlerts() async {
+    final Object? response;
+    try {
+      response = await _request('GET', '/v1/caregivers/me/alerts');
+    } on BackendApiException catch (error) {
+      if (error.statusCode == 404) return const [];
+      rethrow;
+    }
+    if (response is! List) {
+      throw const BackendApiException(
+        'A API devolveu um histórico com formato inválido.',
+      );
+    }
+    return [
+      for (final item in response)
+        if (item is Map<String, dynamic>) ?Alert.fromJson(item),
+    ];
   }
 
   /// Regista um recetor e devolve o token a escrever nele. O registo só fica ativo quando o

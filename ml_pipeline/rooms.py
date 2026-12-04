@@ -66,24 +66,32 @@ def check(rooms: dict[str, Room], selected: dict[str, Room], raw_dir: Path = RAW
 
 def _draw_plan(axis, room: Room, setup: Setup) -> None:
     """The room from above."""
-    from matplotlib.patches import Polygon, Rectangle
+    from matplotlib.patches import Polygon
 
     axis.add_patch(Polygon(room.outline, closed=True, fill=False, linewidth=2, edgecolor=WALL_COLOR))
     for item in room.furniture or ():
-        x, y = item.area.x, item.area.y
-        axis.add_patch(Rectangle((x[0], y[0]), x[1] - x[0], y[1] - y[0], facecolor=FURNITURE_COLOR, edgecolor=FURNITURE_EDGE,
-                                 hatch="//" if item.material == "metal" else None))
-        axis.text(*item.area.center, f"{item.kind}\n{item.height:g} m", ha="center", va="center", fontsize=8)
+        axis.add_patch(Polygon(item.area.outline, closed=True, edgecolor=FURNITURE_EDGE,
+                               facecolor="none" if item.hangs else FURNITURE_COLOR,
+                               linestyle="--" if item.hangs else "-", hatch="//" if item.material == "metal" else None))
+        width, depth = (side[1] - side[0] for side in (item.area.x, item.area.y))
+        kind = item.kind.replace(" ", "\n") if width < 0.6 else item.kind
+        axis.text(*item.area.center, kind if item.height is None else f"{kind}\n{item.height:g} m",
+                  ha="center", va="center", rotation=90 if depth > 1.5 * width else 0,
+                  fontsize=8 if max(width, depth) > 0.8 else 7)
     if room.fall_area is not None:
-        x, y = room.fall_area.x, room.fall_area.y
-        axis.add_patch(Rectangle((x[0], y[0]), x[1] - x[0], y[1] - y[0], facecolor=FALL_COLOR, alpha=0.12,
-                                 edgecolor=FALL_COLOR, linestyle="--", zorder=0.5))
-        axis.text(x[0] + 0.05, y[1] - 0.05, "falls", color=TEXT_COLOR, va="top", fontsize=8)
+        axis.add_patch(Polygon(room.fall_area.outline, closed=True, facecolor=FALL_COLOR, alpha=0.12,
+                               edgecolor=FALL_COLOR, linestyle="--", zorder=0.5))
+        axis.text(*room.fall_area.center, "falls", color=TEXT_COLOR, ha="center", va="center", fontsize=8)
     for opening in room.openings or ():
         axis.plot(*zip(opening.start, opening.end), color=OPENING_COLORS[opening.kind], linewidth=6,
                   solid_capstyle="butt")
-        axis.annotate(opening.kind, opening.start, textcoords="offset points", xytext=(0, -14), fontsize=8,
-                      color=TEXT_COLOR)
+        # The name goes outside the wall, next to the middle of the opening.
+        middle = [(a + b) / 2 for a, b in zip(opening.start, opening.end)]
+        along_x = abs(opening.end[0] - opening.start[0]) >= abs(opening.end[1] - opening.start[1])
+        wall = 1 if along_x else 0              # The coordinate that says which wall it is.
+        out = 11 if middle[wall] > room.size[wall] / 2 else -11
+        axis.annotate(opening.kind, middle, textcoords="offset points", xytext=(0, out) if along_x else (out, 0),
+                      rotation=0 if along_x else 90, ha="center", va="center", fontsize=8, color=TEXT_COLOR)
     receiver, emitter = setup.receiver, setup.emitter
     if receiver.measured and emitter.measured:
         axis.plot([receiver.x, emitter.x], [receiver.y, emitter.y], color=LINE_COLOR, linestyle=":")
@@ -93,8 +101,14 @@ def _draw_plan(axis, room: Room, setup: Setup) -> None:
             continue
         axis.plot(board.x, board.y, marker=marker, markersize=10, color=color, linestyle="none")
         height = "? m" if board.height is None else f"{board.height:g} m"
-        # Keep the label inside the plan.
         right, top = board.x > room.size[0] / 2, board.y > room.size[1] / 2
+        if min(board.y, room.size[1] - board.y) < 0.35:
+            # Next to the door's wall or the far wall: the label goes outside, where it covers nothing.
+            axis.annotate(f"{name} {height}", (board.x, room.size[1] if top else 0), textcoords="offset points",
+                          color=TEXT_COLOR, fontsize=9, xytext=(8 if right else -8, 12 if top else -12),
+                          ha="right" if right else "left", va="center")
+            continue
+        # Keep the label inside the plan.
         axis.annotate(f"{name}\n{height}", (board.x, board.y), textcoords="offset points", color=TEXT_COLOR, fontsize=9,
                       xytext=(-10 if right else 10, -10 if top else 10), ha="right" if right else "left",
                       va="top" if top else "bottom",
@@ -122,9 +136,17 @@ def _draw_side(axis, room: Room, setup: Setup) -> None:
     for item in room.furniture or ():
         part = crossing(item.area, start, end)
         if part is not None:
-            axis.bar((part[0] + part[1]) / 2 * length, item.height, width=(part[1] - part[0]) * length,
-                     color=BLOCKING_COLOR if item in blocking else FURNITURE_COLOR, edgecolor=FURNITURE_EDGE)
-            axis.text((part[0] + part[1]) / 2 * length, item.height / 2, item.kind, ha="center", va="center", fontsize=8)
+            middle, width = (part[0] + part[1]) / 2 * length, (part[1] - part[0]) * length
+            if None in (item.height, item.bottom):
+                # The whole height, with a dotted edge: where it ends is not known.
+                axis.axvspan(part[0] * length, part[1] * length, facecolor=FURNITURE_COLOR, alpha=0.4,
+                             edgecolor=FURNITURE_EDGE, linestyle=":", zorder=0.4)
+                axis.text(middle, 0.9 if item.hangs else 0.05, item.kind, ha="center", fontsize=8, rotation=90,
+                          va="top" if item.hangs else "bottom", transform=axis.get_xaxis_transform())
+                continue
+            axis.bar(middle, item.height - item.bottom, bottom=item.bottom, width=width, edgecolor=FURNITURE_EDGE,
+                     color=BLOCKING_COLOR if item in blocking else FURNITURE_COLOR)
+            axis.text(middle, (item.bottom + item.height) / 2, item.kind, ha="center", va="center", fontsize=8)
     if room.fall_area is not None:
         part = crossing(room.fall_area, start, end)
         if part is not None:
@@ -160,8 +182,13 @@ def legend_entries(room: Room, setup: Setup) -> list[tuple[str, object]]:
         entries.append(("Direct line between the boards", Line2D([], [], color=LINE_COLOR, linestyle=":")))
     if room.fall_area is not None:
         entries.append(("Area of the falls", Patch(facecolor=FALL_COLOR, alpha=0.25, edgecolor=FALL_COLOR)))
-    if any(item.material != "metal" for item in furniture):
+    if any(item.hangs for item in furniture):
+        entries.append(("Hangs from the ceiling", Patch(facecolor="none", edgecolor=FURNITURE_EDGE, linestyle="--")))
+    if any(item.material != "metal" and item.height is not None and not item.hangs for item in furniture):
         entries.append(("Furniture, with its height", Patch(facecolor=FURNITURE_COLOR, edgecolor=FURNITURE_EDGE)))
+    if any(None in (item.height, item.bottom) for item in furniture):
+        entries.append(("Furniture, height not measured", Patch(facecolor=FURNITURE_COLOR, edgecolor=FURNITURE_EDGE,
+                                                                linestyle=":")))
     if any(item.material == "metal" for item in furniture):
         entries.append(("Metal furniture (from above)", Patch(facecolor=FURNITURE_COLOR, edgecolor=FURNITURE_EDGE,
                                                               hatch="//")))

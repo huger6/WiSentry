@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.middleware import Middleware
 from starlette.responses import JSONResponse, Response
 
+from backend.app.alerts import list_alerts
 from backend.app.artifacts import (
     KIND_FIRMWARE,
     KIND_MODEL,
@@ -42,6 +43,7 @@ from backend.app.models import (
 from backend.app.notifications import enqueue_event_notification
 from backend.app.caregiver_auth import verify_firebase_id_token
 from backend.app.schemas import (
+    AlertSummary,
     CaregiverIdentity,
     CaregiverDeviceSummary,
     DeviceClaimReceipt,
@@ -288,6 +290,16 @@ def create_app(
             )
             for device in devices
         ]
+
+    @app.get("/v1/caregivers/me/alerts", response_model=list[AlertSummary])
+    def list_caregiver_alerts(
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> list[AlertSummary]:
+        """Histórico de alertas, para os que não chegaram por notificação."""
+        identity = authenticate_caregiver(request, credentials)
+        return list_alerts(session, identity.uid)
 
     @app.post(
         "/v1/caregivers/me/devices",

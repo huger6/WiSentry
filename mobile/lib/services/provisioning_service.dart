@@ -24,8 +24,14 @@ typedef ClaimReceiver =
       required String labelProof,
     });
 
+/// O que se verifica ao guardar a configuração, por ordem.
+enum SetupCheck { account, send, wifi, server }
+
 class ProvisioningService extends ChangeNotifier {
   static const scanDuration = Duration(seconds: 12);
+
+  /// O recetor sai da configuração ao fim de 10 minutos sem pedidos.
+  static const keepAlivePeriod = Duration(seconds: 60);
   static const _attempts = 4;
 
   final List<ScanResult> devices = [];
@@ -40,12 +46,28 @@ class ProvisioningService extends ChangeNotifier {
   /// Parte já enviada do ficheiro, de 0 a 1. Nulo fora de um envio.
   double? progress;
 
+  /// Verificações da última vez que se guardou.
+  final Set<SetupCheck> passedChecks = {};
+  SetupCheck? currentCheck;
+  SetupCheck? failedCheck;
+
+  Timer? _keepAlive;
+  Future<void>? _ping;
+
   ProvisioningClient? _client;
   Future<ProvisioningLink> Function()? _reopen;
   String? _labelCode;
   bool _disposed = false;
+  bool _scanning = false;
 
   bool get connected => _client != null;
+
+  /// A ligação caiu, mas sabe-se como voltar a ligar.
+  bool get lost =>
+      _client == null && _reopen != null && info != null && !finished;
+
+  /// Ligado por cabo ou com o código da etiqueta já confirmado.
+  Future<void> reconnect() => _run(_reconnect);
 
   // ---------------------------------------------------------------------------
   // Ligação
@@ -74,6 +96,7 @@ class ProvisioningService extends ChangeNotifier {
       }
       _notify();
     }, onError: (Object error) => streamError = error);
+    _scanning = true;
     try {
       await FlutterBluePlus.startScan(
         withServices: [Guid(BleProvisioningLink.serviceUuid)],
@@ -81,6 +104,7 @@ class ProvisioningService extends ChangeNotifier {
       );
       await Future<void>.delayed(scanDuration);
     } finally {
+      _scanning = false;
       await FlutterBluePlus.stopScan();
       await subscription.cancel();
     }
@@ -143,7 +167,24 @@ class ProvisioningService extends ChangeNotifier {
     _client = client;
     _reopen = open;
     finished = false;
+    _keepAlive ??= Timer.periodic(keepAlivePeriod, (_) => _pingReceiver());
     _say('Ligado a ${info!.deviceId}.');
+  }
+
+  /// Mantém a configuração aberta enquanto o utilizador mede a sala.
+  void _pingReceiver() {
+    final client = _client;
+    if (client == null || busy || _ping != null) return;
+    _ping = () async {
+      try {
+        await client.status();
+      } on Object {
+        if (identical(client, _client)) await _close(keepInfo: true);
+      } finally {
+        _ping = null;
+        _notify();
+      }
+    }();
   }
 
   Future<bool> _prepareBluetooth() async {
@@ -188,6 +229,9 @@ class ProvisioningService extends ChangeNotifier {
   }) async {
     var saved = false;
     final secrets = [password, deviceToken];
+    passedChecks.clear();
+    currentCheck = claim == null ? SetupCheck.send : SetupCheck.account;
+    failedCheck = null;
     await _run(secrets: secrets, () async {
       final client = _connectedClient();
       final room = roomName.trim();
@@ -215,6 +259,7 @@ class ProvisioningService extends ChangeNotifier {
           labelProof: labelProof(info!.deviceId, code),
         );
         secrets.add(token);
+        _pass(SetupCheck.send);
       }
       final fields = ProvisioningProtocol.configFields(
         ssid: ssid.isEmpty ? null : ssid,
@@ -230,17 +275,22 @@ class ProvisioningService extends ChangeNotifier {
       _say('A enviar a configuração…');
       await client.setConfig(fields);
       await client.commit();
+      _pass(SetupCheck.wifi);
       final status = await client.waitCommit(
-        onState: (state) => _say(switch (state) {
-          ProvState.wifiConnecting => 'O recetor está a ligar ao Wi-Fi…',
-          ProvState.wifiConnected => 'Wi-Fi ligado. A guardar…',
-          ProvState.backendChecking => 'A contactar a API…',
-          _ => 'A concluir…',
-        }),
+        onState: (state) {
+          if (state == ProvState.backendChecking) _pass(SetupCheck.server);
+          _say(switch (state) {
+            ProvState.wifiConnecting => 'O recetor está a ligar ao Wi-Fi…',
+            ProvState.wifiConnected => 'Wi-Fi ligado. A guardar…',
+            ProvState.backendChecking => 'A contactar a API…',
+            _ => 'A concluir…',
+          });
+        },
       );
       switch (status.state) {
         case ProvState.online:
           saved = true;
+          passedChecks.addAll([SetupCheck.wifi, SetupCheck.server]);
           _say(
             claim == null
                 ? 'Guardado. O Wi-Fi e a API funcionam.'
@@ -248,16 +298,21 @@ class ProvisioningService extends ChangeNotifier {
           );
         case ProvState.localOnly:
           saved = true;
+          passedChecks.add(SetupCheck.wifi);
           _say(
             'Guardado. O Wi-Fi funciona. Sem API, as quedas não chegam ao telemóvel.',
           );
         case ProvState.configured:
           saved = true;
+          passedChecks.add(SetupCheck.wifi);
           _say('Guardado.');
         case ProvState.backendFailed:
           saved = true;
+          passedChecks.add(SetupCheck.wifi);
+          currentCheck = SetupCheck.server;
           _fail('Guardado e com Wi-Fi, mas a API falhou: ${_api(status)}');
         case ProvState.wifiFailed:
+          currentCheck = SetupCheck.wifi;
           _fail('Nada foi guardado. ${_wifi(status.wifiError)}');
         case ProvState.saveFailed:
           _fail('O Wi-Fi funciona, mas o recetor não conseguiu guardar.');
@@ -266,7 +321,16 @@ class ProvisioningService extends ChangeNotifier {
       }
       info = await client.info();
     });
+    if (failed) failedCheck = currentCheck;
+    currentCheck = null;
+    _notify();
     return saved;
+  }
+
+  /// Passou à verificação seguinte.
+  void _pass(SetupCheck next) {
+    if (currentCheck case final done? when done != next) passedChecks.add(done);
+    currentCheck = next;
   }
 
   // ---------------------------------------------------------------------------
@@ -386,6 +450,8 @@ class ProvisioningService extends ChangeNotifier {
     failed = false;
     _notify();
     try {
+      // Uma sessão BLE só trata um pedido de cada vez.
+      await _ping;
       await action();
     } on Object catch (error) {
       var text = switch (error) {
@@ -409,6 +475,10 @@ class ProvisioningService extends ChangeNotifier {
     final client = _client;
     _client = null;
     if (!keepInfo) {
+      _keepAlive?.cancel();
+      _keepAlive = null;
+      passedChecks.clear();
+      failedCheck = null;
       info = null;
       _reopen = null;
       _labelCode = null;
@@ -418,6 +488,13 @@ class ProvisioningService extends ChangeNotifier {
     } on Object {
       // A ligação já tinha caído.
     }
+  }
+
+  /// O que foi dito num passo não deve aparecer no seguinte.
+  void clearMessage() {
+    if (busy) return;
+    failed = false;
+    _say('');
   }
 
   void _say(String text) {
@@ -437,7 +514,8 @@ class ProvisioningService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    unawaited(FlutterBluePlus.stopScan());
+    _keepAlive?.cancel();
+    if (_scanning) unawaited(FlutterBluePlus.stopScan());
     unawaited(_close());
     super.dispose();
   }

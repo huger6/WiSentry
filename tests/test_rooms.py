@@ -77,8 +77,13 @@ def test_null_means_not_measured():
     (("setups", "low", "recorded_as"), [{"esp32_position": "estante", "router_position": "janela"}], "two setups"),
     (("furniture", 0, "x"), [3, 2], "smaller value"),
     (("furniture", 0, "material"), "gold", "furniture[0].material"),
-    (("furniture", 0, "height"), None, "needs height and material"),
+    (("furniture", 0, "x"), None, "furniture[0].x"),
+    (("furniture", 0, "bottom"), 0.75, "below its height"),
+    (("furniture", 0, "corners"), [[1, 1], [2, 1], [2, 2]], "not both"),
     (("fall_area",), {"x": [1, 4], "y": None}, "lab.fall_area.y"),
+    (("fall_area",), {"corners": [[1, 1], [2, 2]]}, "three corners"),
+    (("fall_area",), {"corners": [[1, 1], [2, 2], [3, 3]]}, "around an area"),
+    (("fall_area",), {"corners": [[1, 1], [2, 1], [2, 9]]}, "fall_area.corners[2]"),
     (("openings", 0, "kind"), "gate", "openings[0].kind"),
     (("outline",), [[0, 0], [5, 0]], "three corners"),
     (("outline",), [[0, 0], [4, 0], [4, 4], [0, 4]], "from 0 to 5 in x"),
@@ -189,6 +194,54 @@ def test_furniture_blocks_the_line_only_when_it_is_taller():
     assert setup_profile(unknown, unknown.setups["low"])["line_blocked"] is None
 
 
+def test_furniture_without_height_leaves_the_line_unknown():
+    room = lab(changed("furniture", 0, "height", value=None))
+    assert missing_measurements(room) == ["furniture.height (1 of 1)"]
+    profile = setup_profile(room, room.setups["low"])
+    assert profile["line_blocked"] is None and profile["metal_on_line"] is False       # Wood, whatever its height.
+    data = changed("furniture", 0, "height", value=None)
+    data["rooms"]["lab"]["furniture"][0]["material"] = None
+    assert setup_profile(*_room_and_setup(data, "low"))["metal_on_line"] is None
+    # A piece that is known to block decides, and a piece beside the line does not matter.
+    data["rooms"]["lab"]["furniture"].append({"kind": "safe", "x": [3, 3.5], "y": [1.5, 2.5], "height": 2, "material": "metal"})
+    profile = setup_profile(*_room_and_setup(data, "low"))
+    assert profile["line_blocked"] is True and profile["metal_on_line"] is True
+    beside = changed("furniture", 0, value={"kind": "table", "x": [2, 3], "y": [2.5, 3.5], "height": None, "material": None})
+    assert setup_profile(*_room_and_setup(beside, "low"))["line_blocked"] is False
+
+
+def test_hanging_furniture_blocks_only_when_the_line_goes_through_it():
+    def lamp(bottom, height=2.6):
+        data = changed("furniture", 0, value={"kind": "lamp", "x": [2, 3], "y": [1.5, 2.5], "height": height,
+                                              "bottom": bottom, "material": "metal"})
+        room = lab(data)
+        profile = setup_profile(room, room.setups["high"])          # The line is 1.0 m high everywhere.
+        return profile["line_blocked"], profile["metal_on_line"], room.furniture[0].hangs
+
+    assert lamp(1.5) == (False, False, True)                        # Above the line.
+    assert lamp(0.8) == (True, True, True)
+    assert lamp(None) == (None, None, True)                         # It could reach down to the line.
+    assert lamp(1.5, height=None) == (False, False, True)           # Above the line, wherever it ends.
+    assert lamp(0) == (True, True, False)                           # Stands on the floor.
+    room = lab(changed("furniture", 0, "bottom", value=None))
+    assert missing_measurements(room) == ["furniture.bottom (1 of 1)"]
+    assert "Hangs from the ceiling" in [name for name, _ in rooms_command.legend_entries(room, room.setups["high"])]
+
+
+def test_turned_furniture_blocks_only_where_it_really_is():
+    # A thin diagonal piece: its rectangle covers the line at y = 2 from x = 1 to 3, the piece only near x = 2.
+    corners = [[1, 1], [1.2, 1], [3, 3], [2.8, 3]]
+    room = lab(changed("furniture", 0, value={"kind": "screen", "corners": corners, "height": 1.8, "material": "wood"}))
+    area = room.furniture[0].area
+    assert (area.x, area.y) == ((1, 3), (1, 3)) and area.center == pytest.approx((2, 2))
+    low, high = room_format.crossing(area, (0, 2), (4, 2))
+    assert (low * 4, high * 4) == pytest.approx((1.9, 2.1))
+    assert area.contains((2, 2)) and not area.contains((1.2, 2.8))
+    assert [item.kind for item in blocking_furniture(room, room.setups["low"])] == ["screen"]
+    assert room_format.crossing(area, (0, 0.5), (4, 0.5)) is None
+    assert room_format.crossing(area, (2, 2), (4, 2)) == pytest.approx((0, 0.05))      # Starts inside it.
+
+
 def test_the_furniture_a_board_stands_on_does_not_block():
     room = lab(changed("furniture", 0, "x", value=[0, 1]))
     assert blocking_furniture(room, room.setups["low"]) == []
@@ -237,6 +290,17 @@ def test_every_setup_can_be_drawn_even_without_measurements(tmp_path):
     assert all(path.stat().st_size > 1000 for path in described + empty)
 
 
+@pytest.mark.parametrize("size", ([5, 4], [4, 9], [12, 4]))
+def test_pictures_have_the_same_white_space_on_both_sides(tmp_path, size):
+    pytest.importorskip("matplotlib")
+    from matplotlib.image import imread
+
+    for path in rooms_command.draw(parse_rooms(changed("size", value=size)), tmp_path):
+        columns = (imread(path)[..., :3] < 0.98).any(axis=(0, 2)).nonzero()[0]      # Columns with something drawn.
+        left, right = columns[0], imread(path).shape[1] - 1 - columns[-1]
+        assert left > 20 and abs(left - right) <= 12
+
+
 # ------------------------------------------------------------------------------------------
 # The app
 # ------------------------------------------------------------------------------------------
@@ -250,6 +314,18 @@ def test_the_description_made_in_the_app_has_the_same_numbers_as_a_recording_roo
     described = parse_description(data)
     assert setup_profile(*described) == setup_profile(recorded, recorded.setups["main"])
     assert setup_profile(*described)["line_blocked"] is False
+
+
+@pytest.mark.parametrize("change", ({"height": None}, {"material": None}, {"corners": [[1, 1], [2, 1], [2, 2]]},
+                                    {"bottom": 1.5}))
+def test_the_app_must_still_send_complete_rectangles_on_the_floor(change):
+    data = json.loads((ROOT / "docs/room_description_example.json").read_text("utf-8"))
+    parse_description(data)
+    item = data["furniture"][0] | change
+    if "corners" in change:
+        del item["x"], item["y"]
+    with pytest.raises(RoomError, match="furniture"):
+        parse_description(data | {"furniture": [item]})
 
 
 @pytest.mark.parametrize("enum, values", [("RoomKind", room_format.ROOM_KINDS), ("BoardSurface", room_format.SURFACES),

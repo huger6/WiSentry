@@ -47,6 +47,8 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // Medir a sala com a câmara.
+    implementation("com.google.ar:core:1.57.0")
 }
 
 flutter {

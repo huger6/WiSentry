@@ -52,22 +52,40 @@ flutter run
 
 As duas portas são diferentes e mudam de vez em quando. Emparelhar só é preciso uma vez.
 
+## Os menus
+
+| Menu | O que tem |
+|---|---|
+| **Início** | Se está tudo bem, um alerta por ver (o ecrã fica vermelho) e o que falta fazer |
+| **Alertas** | O histórico, por dia, com filtros. Em cada alerta: o que fazer, ligar a alguém e dizer se foi mesmo uma queda |
+| **Recetores** | O estado de cada um, as dimensões da sala e a configuração |
+| **Definições** | Conta, notificações, contactos de emergência, testes e informação para programadores |
+
+Um alerta por ver aparece em todos os menus, numa faixa vermelha. O histórico vem da API
+(`GET /v1/caregivers/me/alerts`) e junta-se ao que está no telemóvel. Ficam só no telemóvel: se o
+alerta foi visto, se foi mesmo uma queda, e os contactos. Num telemóvel novo, os alertas com mais
+de 24 horas aparecem no histórico, mas não ficam por ver.
+
 ## Configurar um recetor
 
-Na lista principal, escolha **Configurar recetor**. A app fala com o firmware
-`detector_ble` de duas formas:
+Em **Início** ou **Recetores**, escolha **Configurar**. São 8 passos, um por página. O botão da
+lista, em cima, mostra todos; os dois opcionais podem saltar-se.
 
-- **Bluetooth**: escolha o recetor e escreva o código de 24 caracteres da etiqueta. Em testes,
-  também pode escrever `root`, se o firmware o aceitar.
-- **Cabo USB-C**: ligue o recetor ao telemóvel (precisa de USB OTG). Não pede código.
+1. **Encontrar o recetor**, por Bluetooth ou cabo USB-C (precisa de USB OTG).
+2. **Código da etiqueta**, de 24 caracteres. Por cabo não é pedido. Em testes, também pode
+   escrever `root`, se o firmware o aceitar.
+3. **Rede Wi-Fi**.
+4. **Nome da sala**, e associar o recetor à conta.
+5. **Testar a ligação**.
+6. **Dimensões da sala** (opcional).
+7. **Modelo e atualizações** (opcional): um modelo (`.wsm`) ou firmware (`.bin`), da API ou do
+   telemóvel.
+8. **Começar a detetar**.
 
-Depois pode mudar o Wi-Fi e a sala, associar o recetor à sua conta, instalar um modelo
-(`.wsm`) ou um firmware (`.bin`), da API ou do telemóvel, e **Concluir** para o recetor voltar
-a detetar quedas.
-Só funciona em Android. Os detalhes estão em [provisioning.md](../docs/provisioning.md).
+Enquanto mede a sala, a app mantém a ligação ao recetor. Se ela cair, oferece ligar de novo. Só
+funciona em Android. Os detalhes estão em [provisioning.md](../docs/provisioning.md).
 
-Depois de configurado, o recetor fica na lista **Recetores neste telemóvel**, mesmo sem API. O
-código da etiqueta não fica guardado. Quando a API mostra o recetor, ele sai dessa lista.
+Um recetor configurado fica guardado no telemóvel, mesmo sem API. O código da etiqueta não.
 
 Com **Associar à minha conta** ligado, a app regista o recetor na API e escreve o token
 nele. Se a app usar a API por HTTPS, o recetor usa o mesmo endereço. Para indicar outro:
@@ -76,17 +94,24 @@ nele. Se a app usar a API por HTTPS, o recetor usa o mesmo endereço. Para indic
 flutter run --dart-define=WISENTRY_DEVICE_API_URL=https://api.example.com
 ```
 
-## Descrever a sala
+## Dimensões da sala
 
-No menu de cada recetor, ou depois de o configurar, escolha **Descrever a sala**:
+| Forma | Como |
+|---|---|
+| **Com a câmara** | Aponta-se para os 4 cantos do chão, o recetor e o router. A porta, a zona habitual e o teto são opcionais. Precisa de um telemóvel com ARCore (Serviços Google Play para RA). |
+| **Escrever as medidas** | Em metros, ou em passos (1 passo = 0,7 m). Depois toca-se no desenho para pôr o recetor e o router. |
 
-1. Escreva o tamanho da sala.
-2. Ponha o recetor e o router no desenho, e diga a altura de cada um.
-3. Se quiser, junte móveis, portas, janelas e a zona onde a pessoa passa mais tempo.
-4. Guarde. A descrição fica na API, só para os cuidadores desse recetor.
+Nos dois casos, escolhe-se em que está cada placa (mesa, parede…), o que propõe logo a altura. No
+fim aparece a planta, onde se podem juntar móveis, portas e janelas.
 
-Ainda não escolhe o modelo: isso está planeado em [rooms.md](../docs/rooms.md). Na sessão
-de demonstração também se pode experimentar, e a sala fica só no telemóvel.
+- **Contas:** a câmara dá pontos do chão e linhas de visão (`MeasureActivity.kt`). O tamanho e as
+  posições calculam-se em `lib/services/room_scan.dart`. O recetor e o router marcam-se de dois
+  sítios, e ficam onde as duas linhas se cruzam.
+- **Privacidade:** nenhuma imagem é guardada nem enviada.
+- **Sem Internet, ou antes de o recetor estar na conta:** a sala fica no telemóvel e segue sozinha
+  mais tarde.
+
+Ainda não escolhe o modelo: isso está planeado em [rooms.md](../docs/rooms.md).
 
 ## Modo de demonstração
 
@@ -96,14 +121,9 @@ demonstrações: não dá acesso à API nem regista o token FCM, e a sessão man
 até **Terminar sessão**. Sem configuração Firebase funcional, é a única forma de
 entrar.
 
-Use **Simular queda** para criar uma ocorrência fictícia. Estes eventos são
-identificados como `DEMONSTRAÇÃO` e ficam guardados localmente, incluindo o
-reconhecimento, entre reinícios. O reconhecimento é apenas local nesta versão;
-não é enviado para nenhum backend.
-
-Depois de configurar Firebase, a aplicação continua a disponibilizar **Simular
-queda**. Assim é possível distinguir claramente entre eventos fictícios e
-notificações reais recebidas pelo FCM.
+Em **Definições**, **Simular uma queda** cria uma ocorrência fictícia, com a palavra
+*Demonstração*, e **Testar a notificação** mostra como é um aviso. Com uma conta real também
+funcionam.
 
 ## Ativar Firebase/FCM
 
@@ -149,8 +169,6 @@ utilizador forçar a paragem da aplicação.
 
 ## Limitações e próximos passos
 
-- O reconhecimento de alertas não é sincronizado com o backend.
-- As salas descritas na app são sempre retângulos.
-- A lista mostra o último sinal recebido, mas ainda não sincroniza continuamente
-  o estado dos detetores.
-- A app comunica com o backend por HTTPS em produção e recebe os alertas via FCM.
+- Dizer que um alerta foi visto, ou se foi uma queda, não é sincronizado com o backend.
+- As salas descritas na app são sempre retângulos, sem móveis rodados.
+- A medição com a câmara ainda não foi experimentada num telemóvel.

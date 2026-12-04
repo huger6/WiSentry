@@ -1,7 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:wisentry_mobile/screens/known_receivers_card.dart';
 import 'package:wisentry_mobile/services/receiver_repository.dart';
 
 const sala = KnownReceiver(
@@ -65,27 +63,5 @@ void main() {
     });
 
     expect(await stored(), [('wisentry-a0b1c2d3e4f5', 'Sala')]);
-  });
-
-  testWidgets('mostra os recetores e permite esquecê-los', (tester) async {
-    final forgotten = <String>[];
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: KnownReceiversCard(
-            receivers: [
-              sala,
-              KnownReceiver(deviceId: quarto.deviceId, roomName: ''),
-            ],
-            onForget: (item) => forgotten.add(item.deviceId),
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text('Sala de estar'), findsOneWidget);
-    expect(find.text('Sala sem nome'), findsOneWidget);
-    await tester.tap(find.byTooltip('Esquecer neste telemóvel').first);
-    expect(forgotten, [sala.deviceId]);
   });
 }

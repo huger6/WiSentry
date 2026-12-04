@@ -85,6 +85,7 @@ The app's caregiver endpoints are:
 - `PATCH` and `DELETE /v1/caregivers/me/devices/{device_id}`: rename its room, or leave it.
 - `GET` and `PUT /v1/caregivers/me/devices/{device_id}/room`: the room description.
 - `GET /v1/models` and `GET /v1/firmware`, and `/{name}/file` in each: files for the app.
+- `GET /v1/caregivers/me/alerts`: the caregiver's latest falls, for the app's history.
 - `POST /v1/caregivers/me/fcm-tokens`: registers or refreshes an FCM token.
 - `DELETE /v1/caregivers/me/fcm-tokens/{token_id}`: removes one of the
   caregiver's FCM tokens.

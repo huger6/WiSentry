@@ -114,6 +114,17 @@ class CaregiverDeviceSummary(BaseModel):
     last_heartbeat: dict | None
 
 
+class AlertSummary(BaseModel):
+    """Uma possível queda, com a avaliação mais recente."""
+
+    event_id: str
+    device_id: str
+    room_id: str
+    room_name: str
+    occurred_at: datetime
+    severity: Literal["pending", "no_recovery", "recovered", "unknown"]
+
+
 ROOM_NAME_MAX_BYTES = 48
 
 

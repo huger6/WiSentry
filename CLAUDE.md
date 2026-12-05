@@ -267,4 +267,5 @@ Read `docs/protocol.md` for the session semantics: START idempotency, which comm
 - Docs, code and `dataset/status.md` are written in English.
 - Commits follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `wip:`). `main` is the PR base.
 - Captured data under `dataset/raw` is committed in some commits and cleared in others, for example after corrupted captures. `clear_generation.ps1` is the supported way to remove captures.
+- `dataset/archive/<batch>/` keeps captures that are out of use but not deleted, in the same layout as `dataset/raw/` and with a README per batch. Every tool reads only `dataset/raw/`, so archived captures are out of training. Since 2026-12-05 it holds the 49 sala_hugo falls of the old placement (`sala_hugo_corner_hifi`), replaced by falls with the emitter lowered.
 - Generated outputs are gitignored and never committed: `dataset/processed/`, `docs/generated/figures/` and `docs/generated/processed/`. Regenerate them locally with the preprocessing and visualization CLIs. Training reports in `docs/generated/training/` are still tracked.

@@ -7,6 +7,7 @@
 # Session metadata (room, positions) is needed for room splits and
 # room-aware model selection, so capture metadata is tracked.
 !dataset/raw/**/*.meta.json
+!dataset/archive/**/*.meta.json
 *build/
 # menuconfig's backup of the previous configuration; the tracked sdkconfig is enough.
 sdkconfig.old

@@ -8,11 +8,18 @@ This directory contains the CSI data used by the project.
 dataset/
 ├── raw/
 │   └── <label>/*.csv
+├── archive/
+│   └── <batch>/<label>/*.csv
 └── processed/
     └── <label>/*.csv
 ```
 
 `raw/` contains captures received directly from the ESP32, organized by label.
+`archive/` keeps captures that are out of use but not deleted, with the same
+layout as `raw/`. Every tool reads only `raw/`, so archived captures are left
+out of training, preprocessing, visualization and the status inventory. Each
+batch has a README that says why it was archived; to use a capture again, move
+it back to `raw/<label>/`.
 `processed/` contains the same trials after IQ conversion, null subcarrier
 removal, and filter application.
 

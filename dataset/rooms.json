@@ -303,6 +303,29 @@
               "router_position": "canto aparelhagem"
             }
           ]
+        },
+        "corner_hifi_low": {
+          "receiver": {
+            "x": 4.8,
+            "y": 0,
+            "height": 1.72,
+            "on": "wall",
+            "note": "canto direito porta (same place as corner_hifi)"
+          },
+          "emitter": {
+            "x": 0.5,
+            "y": 4.3,
+            "height": 0.62,
+            "on": "shelf",
+            "note": "canto aparelhagem baixo: 0.2 m further along x than in corner_hifi, same y, lower"
+          },
+          "recorded_as": [
+            {
+              "esp32_position": "canto direito porta",
+              "router_position": "canto aparelhagem baixo"
+            }
+          ],
+          "note": "2026-12-05. Emitter about 4 cm to the left in 811-852 (RSSI -48 dBm, falls about 4x) than in 794-806, 853 and 854 (-53 dBm, falls about 60x), with the same metadata text"
         }
       }
     },

@@ -83,8 +83,8 @@ lista, em cima, mostra todos; os dois opcionais podem saltar-se.
 4. **Nome da sala**, e associar o recetor à conta.
 5. **Testar a ligação**.
 6. **Dimensões da sala** (opcional).
-7. **Modelo e atualizações** (opcional): um modelo (`.wsm`) ou firmware (`.bin`), da API ou do
-   telemóvel.
+7. **Modelo** (opcional): os modelos publicados na API, com o que está em uso marcado. Os
+   firmwares instalam-se por cabo, com `tools/provision.py`.
 8. **Começar a detetar**.
 
 Enquanto mede a sala, a app mantém a ligação ao recetor. Se ela cair, oferece ligar de novo. Só

@@ -18,7 +18,6 @@ import '../../widgets/common.dart';
 import '../room_page.dart';
 import '../room_start.dart';
 import 'label_code_field.dart';
-import 'server_files_sheet.dart';
 
 /// Endereço da API que o recetor usa. Vazio quando a app não o conhece.
 const _defaultDeviceApiUrl = String.fromEnvironment('WISENTRY_DEVICE_API_URL');
@@ -31,7 +30,7 @@ enum SetupStep {
   name('Nome da sala', Icons.meeting_room_outlined),
   test('Testar a ligação', Icons.fact_check_outlined),
   room('Dimensões da sala', Icons.straighten, optional: true),
-  model('Modelo e atualizações', Icons.memory, optional: true),
+  model('Modelo', Icons.memory, optional: true),
   finish('Começar a detetar', Icons.flag_outlined);
 
   const SetupStep(this.title, this.icon, {this.optional = false});
@@ -84,6 +83,9 @@ class _SetupPageState extends State<SetupPage> {
   bool? _linked;
   String? _accountError;
   bool _roomDescribed = false;
+
+  /// Modelos publicados na API. Carregados ao abrir o passo do modelo.
+  Future<List<ServerModel>>? _models;
 
   BackendApi? get _api => widget.controller.api;
 
@@ -285,25 +287,20 @@ class _SetupPageState extends State<SetupPage> {
     _next();
   }
 
-  Future<void> _install(ServerFileKind kind) async {
+  Future<void> _install(ServerModel model) async {
+    final api = _api;
+    if (api == null) return;
+    final install = await confirm(
+      context,
+      title: 'Instalar ${model.name}?',
+      text:
+          'Demora menos de um minuto. Não afaste o telemóvel. O modelo começa a '
+          'funcionar quando concluir a configuração.',
+      yes: 'Instalar',
+    );
+    if (!install || !mounted) return;
     try {
-      final chosen = await chooseServerFile(context, _api, kind);
-      if (chosen == null || !mounted) return;
-      final (name, data) = chosen;
-      if (kind == ServerFileKind.model) {
-        await _service.installModel(data);
-        return;
-      }
-      final install = await confirm(
-        context,
-        title: 'Instalar firmware?',
-        text:
-            '$name\n\nO envio por Bluetooth demora alguns minutos. Não afaste o '
-            'telemóvel. Se o novo firmware não arrancar, o recetor volta '
-            'sozinho ao anterior.',
-        yes: 'Instalar',
-      );
-      if (install) await _service.installFirmware(data);
+      await _service.installModel(await api.downloadModel(model));
     } on Exception catch (error) {
       if (mounted) showMessage(context, '$error');
     }
@@ -837,39 +834,42 @@ class _SetupPageState extends State<SetupPage> {
   List<Widget> _buildModel() {
     final info = _service.info;
     final ready = !_service.busy && _service.connected;
+    final api = _api;
+    if (api != null) _models ??= api.listModels();
     return [
       _header(
-        'O recetor já traz um modelo. Só precisa de mudar alguma coisa se lhe '
-        'tiverem pedido.',
+        'O recetor já traz um modelo. Só precisa de mudar se lhe tiverem pedido.',
       ),
       ActionTile(
         icon: Icons.memory,
+        tone: Tone.ok,
         title: info == null || info.modelId.isEmpty
             ? 'Sem modelo'
             : info.modelId,
         subtitle: switch (info?.modelSource) {
-          ProvModelSource.builtIn => 'Incluído no firmware',
-          ProvModelSource.uploaded => 'Instalado pela app',
+          ProvModelSource.builtIn => 'Em uso. Incluído no recetor.',
+          ProvModelSource.uploaded => 'Em uso. Instalado pela app.',
           _ => 'O recetor não deteta quedas sem um modelo.',
         },
-      ),
-      const SizedBox(height: 16),
-      OutlinedButton.icon(
-        onPressed: ready ? () => _install(ServerFileKind.model) : null,
-        icon: const Icon(Icons.download),
-        label: const Text('Instalar outro modelo'),
       ),
       if (info?.modelSource == ProvModelSource.uploaded)
         TextButton(
           onPressed: ready ? _service.useDefaultModel : null,
           child: const Text('Voltar ao modelo incluído'),
         ),
-      const SizedBox(height: 10),
-      OutlinedButton.icon(
-        onPressed: ready ? () => _install(ServerFileKind.firmware) : null,
-        icon: const Icon(Icons.system_update_alt),
-        label: const Text('Atualizar o firmware'),
-      ),
+      const SectionTitle('Modelos no servidor'),
+      if (api == null)
+        const NoticeBox('Na demonstração não há servidor, nem modelos.')
+      else
+        FutureBuilder<List<ServerModel>>(
+          future: _models,
+          builder: (context, snapshot) => _ServerModels(
+            snapshot: snapshot,
+            installed: info?.modelId,
+            onInstall: ready ? _install : null,
+            onRetry: () => setState(() => _models = api.listModels()),
+          ),
+        ),
       const SizedBox(height: 16),
       _technical(),
     ];
@@ -960,6 +960,68 @@ class _SetupPageState extends State<SetupPage> {
       ),
     ),
   );
+}
+
+/// Os modelos que a API oferece, com o que está em uso marcado.
+class _ServerModels extends StatelessWidget {
+  const _ServerModels({
+    required this.snapshot,
+    required this.installed,
+    required this.onInstall,
+    required this.onRetry,
+  });
+
+  final AsyncSnapshot<List<ServerModel>> snapshot;
+  final String? installed;
+
+  /// Nulo enquanto não se pode enviar nada ao recetor.
+  final ValueChanged<ServerModel>? onInstall;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (snapshot.hasError) {
+      return NoticeBox(
+        '${snapshot.error}',
+        tone: Tone.warning,
+        action: 'Tentar de novo',
+        onAction: onRetry,
+      );
+    }
+    final models = snapshot.data;
+    if (models == null) return const LinearProgressIndicator();
+    if (models.isEmpty) {
+      return const NoticeBox('O servidor ainda não tem modelos publicados.');
+    }
+    final localizations = MaterialLocalizations.of(context);
+    return Column(
+      children: [
+        for (final model in models)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: ActionTile(
+              icon: Icons.download,
+              tone: model.name == installed ? Tone.ok : Tone.info,
+              title: model.name,
+              subtitle: [
+                if (model.notes.isNotEmpty) model.notes,
+                if (model.rooms.isNotEmpty)
+                  'Treinado em ${model.rooms.length} '
+                      '${model.rooms.length == 1 ? 'sala' : 'salas'}',
+                if (model.createdAt case final date?)
+                  'Publicado a ${localizations.formatMediumDate(date.toLocal())}',
+              ].join(' · '),
+              trailing: model.name == installed
+                  ? const Chip(label: Text('Em uso'))
+                  : null,
+              onTap: model.name == installed || onInstall == null
+                  ? null
+                  : () => onInstall!(model),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// Barra com um troço por passo.

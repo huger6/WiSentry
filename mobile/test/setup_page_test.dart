@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -92,6 +94,12 @@ class FakeService extends ProvisioningService {
     }
     notifyListeners();
     return saved;
+  }
+
+  @override
+  Future<void> installModel(Uint8List data) async {
+    sent.add('model ${data.length}');
+    notifyListeners();
   }
 
   @override
@@ -330,6 +338,50 @@ void main() {
       expect(find.textContaining('Passo ${step.index + 1} de'), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('os modelos vêm da API e o que está em uso fica marcado', (
+    tester,
+  ) async {
+    final service = FakeService(configured: true);
+    final server = FakeServer()
+      ..models = {
+        'global_v1': [1, 2, 3],
+        'quatro_salas_v2': List.filled(40, 7),
+      };
+    await open(tester, service, server: server);
+    await press(tester, 'Usar o cabo USB');
+    await tester.tap(find.byTooltip('Ver todos os passos'));
+    await tester.pumpAndSettle();
+    await press(tester, '7. Modelo');
+
+    expect(find.text('Modelos no servidor'), findsOneWidget);
+    expect(find.text('Atualizar o firmware'), findsNothing);
+    // O mais recente primeiro; o que está no recetor diz "Em uso".
+    final names = tester
+        .widgetList<Text>(find.textContaining(RegExp(r'^(global|quatro)')))
+        .map((text) => text.data)
+        .toList();
+    expect(names, ['global_v1', 'quatro_salas_v2', 'global_v1']);
+    expect(find.text('Em uso'), findsOneWidget);
+    expect(find.textContaining('Treinado em 2 salas'), findsNWidgets(2));
+
+    await tester.tap(find.text('global_v1').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Instalar global_v1?'), findsNothing);
+    await press(tester, 'quatro_salas_v2');
+    await press(tester, 'Instalar');
+    expect(service.sent, ['model 40']);
+  });
+
+  testWidgets('na demonstração não há modelos para instalar', (tester) async {
+    final service = FakeService(configured: true);
+    await open(tester, service);
+    await press(tester, 'Usar o cabo USB');
+    await tester.tap(find.byTooltip('Ver todos os passos'));
+    await tester.pumpAndSettle();
+    await press(tester, '7. Modelo');
+    expect(find.textContaining('não há servidor'), findsOneWidget);
   });
 
   testWidgets('sair a meio pede confirmação', (tester) async {

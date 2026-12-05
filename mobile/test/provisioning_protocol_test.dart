@@ -195,34 +195,6 @@ void main() {
   });
 
   group('ficheiros', () {
-    Uint8List image({
-      String project = wisentryProjectName,
-      int chip = 0x17,
-      int magic = 0xabcd5432,
-    }) {
-      final data = Uint8List(400);
-      ByteData.sublistView(data)
-        ..setUint8(0, 0xe9)
-        ..setUint16(12, chip, Endian.little)
-        ..setUint32(32, magic, Endian.little);
-      data.setAll(48, utf8.encode('v1'));
-      data.setAll(80, utf8.encode(project));
-      return data;
-    }
-
-    test('aceita só o firmware deste projeto', () {
-      expect(checkFirmwareFile(image()), 'v1');
-      for (final bad in [
-        Uint8List(0),
-        Uint8List(400),
-        image(project: 'wisentry_collector'),
-        image(chip: 5),
-        image(magic: 0),
-      ]) {
-        expect(() => checkFirmwareFile(bad), throwsFormatException);
-      }
-    });
-
     test('aceita só um modelo completo', () {
       final body = Uint8List(96);
       body.setAll(0, utf8.encode('WSMP'));

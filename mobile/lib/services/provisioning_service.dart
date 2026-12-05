@@ -1,5 +1,5 @@
 // Estado do ecrã "Configurar recetor": procura e liga por BLE ou cabo, envia a
-// configuração, o modelo e o firmware.
+// configuração e o modelo.
 
 import 'dart:async';
 import 'dart:io';
@@ -334,7 +334,7 @@ class ProvisioningService extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Modelo e firmware
+  // Modelo
   // ---------------------------------------------------------------------------
 
   Future<void> installModel(Uint8List data) => _run(() async {
@@ -349,12 +349,6 @@ class ProvisioningService extends ChangeNotifier {
     await client.useDefaultModel();
     info = await client.info();
     _say('O recetor volta a usar o modelo incluído no firmware.');
-  });
-
-  Future<void> installFirmware(Uint8List data) => _run(() async {
-    checkFirmwareFile(data);
-    final version = await _upload(ProvUploadKind.firmware, data, 'firmware');
-    _say('Firmware $version instalado. Arranca ao concluir.');
   });
 
   Future<String> _upload(

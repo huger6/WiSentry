@@ -214,12 +214,12 @@ void main() {
     );
     addTearDown(api.close);
 
-    final file = (await api.listFiles(ServerFileKind.model)).single;
+    final file = (await api.listModels()).single;
     expect((file.name, file.notes), ('sala_v3', 'Novo'));
-    expect(await api.downloadFile(file), data);
+    expect(await api.downloadModel(file), data);
     damaged = true;
     await expectLater(
-      api.downloadFile(file),
+      api.downloadModel(file),
       throwsA(isA<BackendApiException>()),
     );
   });

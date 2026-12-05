@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -24,6 +25,9 @@ final now = DateTime.utc(2026, 12, 3, 15);
 class FakeServer {
   List<Map<String, dynamic>> devices = [device()];
   List<Map<String, dynamic>> alerts = [];
+
+  /// Modelos publicados: nome e conteúdo.
+  Map<String, List<int>> models = {};
   String? phone;
   Map<String, dynamic>? room;
   int? failWith;
@@ -59,6 +63,25 @@ class FakeServer {
   Future<http.Response> answer(http.Request request) async {
     if (failWith case final status?) return http.Response('{}', status);
     final path = request.url.path;
+    if (path == '/v1/models') {
+      return http.Response(
+        jsonEncode([
+          for (final (index, MapEntry(:key, :value)) in models.entries.indexed)
+            {
+              'model_id': key,
+              'sha256': sha256.convert(value).toString(),
+              'size': value.length,
+              'rooms': ['sala_hugo', 'academy_3'],
+              'notes': 'Modelo $index',
+              'created_at': now.add(Duration(days: index)).toIso8601String(),
+            },
+        ]),
+        200,
+      );
+    }
+    if (RegExp(r'^/v1/models/(.+)/file$').firstMatch(path) case final match?) {
+      return http.Response.bytes(models[match.group(1)]!, 200);
+    }
     final body = switch ((request.method, path)) {
       ('GET', '/v1/caregivers/me') => _me(),
       ('PATCH', '/v1/caregivers/me') => _savePhone(request),

@@ -154,48 +154,50 @@ class CaregiverDevice {
   }
 }
 
-/// Ficheiros que a API disponibiliza para instalar num recetor.
-enum ServerFileKind {
-  model('models', 'model_id'),
-  firmware('firmware', 'version');
-
-  const ServerFileKind(this.path, this.nameField);
-
-  final String path;
-  final String nameField;
-}
-
-class ServerFile {
-  const ServerFile({
-    required this.kind,
+/// Modelo publicado na API, para instalar num recetor.
+class ServerModel {
+  const ServerModel({
     required this.name,
     required this.sha256,
     required this.size,
     required this.notes,
+    this.rooms = const [],
+    this.createdAt,
   });
 
-  final ServerFileKind kind;
+  /// O ID do modelo, o mesmo que o recetor indica.
   final String name;
   final String sha256;
   final int size;
   final String notes;
 
-  factory ServerFile.fromJson(ServerFileKind kind, Map<String, dynamic> json) {
-    final name = json[kind.nameField];
+  /// Salas onde foi treinado.
+  final List<String> rooms;
+  final DateTime? createdAt;
+
+  factory ServerModel.fromJson(Map<String, dynamic> json) {
+    final name = json['model_id'];
     final digest = json['sha256'];
     final size = json['size'];
     final notes = json['notes'];
+    final rooms = json['rooms'];
+    final created = json['created_at'];
     if (name is! String || digest is! String || size is! int) {
       throw const BackendApiException(
-        'A API devolveu um ficheiro com formato inválido.',
+        'A API devolveu um modelo com formato inválido.',
       );
     }
-    return ServerFile(
-      kind: kind,
+    return ServerModel(
       name: name,
       sha256: digest,
       size: size,
       notes: notes is String ? notes : '',
+      rooms: [
+        if (rooms is List)
+          for (final room in rooms)
+            if (room is String) room,
+      ],
+      createdAt: created is String ? DateTime.tryParse(created) : null,
     );
   }
 }
@@ -356,36 +358,40 @@ class BackendApi {
     await _request('DELETE', _devicePath(deviceId), expectJson: false);
   }
 
-  Future<List<ServerFile>> listFiles(ServerFileKind kind) async {
-    final response = await _request('GET', '/v1/${kind.path}');
+  /// Modelos publicados, do mais recente para o mais antigo.
+  Future<List<ServerModel>> listModels() async {
+    final response = await _request('GET', '/v1/models');
     if (response is! List) {
       throw const BackendApiException(
-        'A API devolveu uma lista de ficheiros com formato inválido.',
+        'A API devolveu uma lista de modelos com formato inválido.',
       );
     }
-    return response
-        .map((item) {
-          if (item is! Map<String, dynamic>) {
-            throw const BackendApiException(
-              'A API devolveu um ficheiro com formato inválido.',
-            );
-          }
-          return ServerFile.fromJson(kind, item);
-        })
-        .toList(growable: false);
+    final models = [
+      for (final item in response)
+        if (item is Map<String, dynamic>)
+          ServerModel.fromJson(item)
+        else
+          throw const BackendApiException(
+            'A API devolveu um modelo com formato inválido.',
+          ),
+    ];
+    final oldest = DateTime.utc(2000);
+    return models..sort(
+      (a, b) => (b.createdAt ?? oldest).compareTo(a.createdAt ?? oldest),
+    );
   }
 
-  /// Transfere um ficheiro e confirma que chegou inteiro.
-  Future<Uint8List> downloadFile(ServerFile file) async {
+  /// Transfere um modelo e confirma que chegou inteiro.
+  Future<Uint8List> downloadModel(ServerModel model) async {
     final response = await _send(
       'GET',
-      '/v1/${file.kind.path}/${Uri.encodeComponent(file.name)}/file',
+      '/v1/models/${Uri.encodeComponent(model.name)}/file',
     );
     final data = response.bodyBytes;
-    if (data.length != file.size ||
-        sha256.convert(data).toString() != file.sha256) {
+    if (data.length != model.size ||
+        sha256.convert(data).toString() != model.sha256) {
       throw const BackendApiException(
-        'O ficheiro chegou danificado. Tente de novo.',
+        'O modelo chegou danificado. Tente de novo.',
       );
     }
     return data;

@@ -344,6 +344,9 @@ receiver and the router are. It will be used to choose a model ([rooms.md](rooms
 | `GET /v1/firmware` | `version`, `sha256`, `size`, `notes`, `created_at` of each `detector_ble` firmware |
 | `GET /v1/firmware/{version}/file` | The `.bin` bytes |
 
+The app lists the models only; since 2026-12-05 it no longer installs firmwares, which go through
+`tools/provision.py`. The firmware endpoints stay for tools.
+
 They need a Firebase ID token. The app checks the SHA-256 after the download, and the
 receiver checks the file again. There is no upload endpoint: an administrator publishes files
 with `python -m backend.app.add_artifact`.

@@ -82,8 +82,9 @@ class CaregiverDevice {
     this.otherCaregivers = const [],
   });
 
-  /// Sem notícias durante três sinais de vida (docs/backend_api.md).
-  static const offlineAfter = Duration(minutes: 15);
+  /// Sem notícias durante três sinais de vida, que chegam de minuto a minuto
+  /// (docs/backend_api.md).
+  static const offlineAfter = Duration(minutes: 3);
 
   final String deviceId;
   final String roomId;

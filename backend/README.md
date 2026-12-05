@@ -27,6 +27,9 @@ The SQL scripts reproduce `backend/app/models.py` for PostgreSQL and Neon:
 6. [`sql/006_artifact_contents.sql`](sql/006_artifact_contents.sql): adds
    `artifact_contents`, the model and firmware files, and removes the column of `artifacts`
    that named a file in a server folder.
+7. [`sql/007_caregiver_phone.sql`](sql/007_caregiver_phone.sql): adds `caregivers.phone`.
+8. [`sql/008_heartbeat_every_minute.sql`](sql/008_heartbeat_every_minute.sql): moves the
+   receivers registered with the old 300 s heartbeat interval to 60 s. No table changes.
 
 These scripts are the only way to create or change the tables. The API, the worker
 and the administrative commands no longer create them: at startup they check the
@@ -34,12 +37,13 @@ tables and columns, and stop with the list of what is missing.
 
 Run each complete script once, in this order, before starting the API:
 
-- **Fresh database:** execute all six, from `001` to `006`.
-- **Existing v1 database with only `devices` and `device_events`:** execute `002` to `006`.
+- **Fresh database:** execute all eight, from `001` to `008`.
+- **Existing v1 database with only `devices` and `device_events`:** execute `002` to `008`.
 - **Database that already has the seven tables** (from the scripts, or created by an
-  older API version): execute `003` to `006`.
+  older API version): execute `003` to `008`.
 - **Database that also has the four tables of `004`** (the API of the BLE branch ran on
-  it, and created them at startup): execute `003`, `005` and `006`.
+  it, and created them at startup): execute `003` and `005` to `008`.
+- **Database already at `007`:** execute `008`.
 
 In pgAdmin, select the target database, open its Query Tool, open the SQL file
 and execute it with F5. In Neon, select the target database in the SQL Editor,

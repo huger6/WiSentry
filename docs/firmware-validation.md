@@ -125,7 +125,7 @@ Setup:
 
 | Check | Expected |
 |---|---|
-| Heartbeat right after Wi-Fi connects, then every 5 minutes | Mock prints `HEARTBEAT … state=detecting`; the receiver logs `uplink: heartbeat -> 200` |
+| Heartbeat about 22 s after Wi-Fi connects, then every minute | Mock prints `HEARTBEAT … state=detecting csi=` near 100 Hz and no `low_csi_rate`; the receiver logs `uplink: heartbeat -> 200` |
 | An alarm reaches the mock twice | `EVENT detected … severity=pending`, then about 20 s later `EVENT assessed … severity=recovered`, with the push the app would get |
 | Retries | With `--fail 503 --fail-count 3 --retry-after 5`, the receiver logs `-> 503 (will retry)` and delivers about 5 s later; the mock answers 200 to any repeat |
 | Messages kept across a reboot | Stop the mock, trigger an alarm, reset the receiver, restart the mock: the receiver logs `restored 1 undelivered message(s)` and delivers it with its original event ID |

@@ -30,6 +30,12 @@ _Static_assert(CONFIG_WISENTRY_UPLINK_TASK_PRIORITY < CONFIG_WISENTRY_INFERENCE_
 #define EVENT_MAGIC 0x56455357u               // "WSEV": a persisted event record.
 #define WAIT_MAX_MS 30000u                    // Longest sleep between checks.
 
+// After Wi-Fi (re)connects, the first heartbeat waits for two detector statistics periods.
+// Its CSI rate comes from the last finished period, and only the second period after the
+// link came up is sure to have run entirely with pings going. Sent at once, it reported the
+// time without Wi-Fi (0 Hz at boot) and so a false low_csi_rate until the next heartbeat.
+#define LINK_UP_HEARTBEAT_DELAY_US ((int64_t)(2 * CONFIG_WISENTRY_INFERENCE_STATS_PERIOD_S + 2) * 1000000)
+
 typedef struct {
     uint32_t magic;                           // EVENT_MAGIC.
     uint8_t stage;                            // uplink_stage_t.
@@ -483,8 +489,10 @@ static void uplink_task(void *argument)
         }
         if (s_link_up) {
             s_link_up = false;
-            s_next_heartbeat_us = now;
-            make_all_due(now);
+            int64_t interval = (int64_t)s_heartbeat_interval_s * 1000000; // Regular spacing.
+            s_next_heartbeat_us = now + (LINK_UP_HEARTBEAT_DELAY_US < interval ? LINK_UP_HEARTBEAT_DELAY_US
+                                                                               : interval);
+            make_all_due(now);                // Waiting events still go out right away.
         }
         if (now >= s_next_heartbeat_us) {
             send_heartbeat();

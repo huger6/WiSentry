@@ -85,7 +85,8 @@ The option can only be turned off while `WISENTRY_INFERENCE_ENABLE` is on.
 
 Each alarm is sent to the backend twice ([contract](../../docs/backend_api.md)): `detected`
 at once, then `assessed` with the severity about 20 s later. A heartbeat goes out every
-5 minutes and after every Wi-Fi connection.
+minute (the backend's `heartbeat_interval_s`), and about 22 s after every Wi-Fi connection,
+once the detector has measured the CSI rate with the link up.
 
 - **Delivery** (`components/detector_app/uplink.c`):
   - it runs in a task at priority 2, below the detector, so TLS handshakes never delay

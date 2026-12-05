@@ -108,7 +108,7 @@ def test_claim_is_pending_until_the_receiver_uses_the_token(backend):
     assert backend.devices() == [DEVICE_ID]
     with backend.session() as session:
         device = session.get(Device, DEVICE_ID)
-        assert (device.room_id, device.room_name, device.heartbeat_interval_s) == ("sala-01", "Sala", 300)
+        assert (device.room_id, device.room_name, device.heartbeat_interval_s) == ("sala-01", "Sala", 60)
         assert session.scalar(select(func.count()).select_from(DeviceClaim)) == 0
     assert backend.heartbeat(token) == 200  # It stays the receiver's token.
 

@@ -15,9 +15,8 @@ config WISENTRY_USB_COLLECTOR
     default y
     help
         Stream CSI, STAT and LOG frames to serial_collector.py over USB Serial/JTAG
-        during host sessions (docs/protocol.md), with the detector running. Record
-        datasets with firmware/collector instead: serial_collector.py warns when the
-        receiver runs another project. Disable it for a production receiver:
+        during host sessions (docs/protocol.md), with the detector running. This is
+        how datasets are recorded. Disable it for a production receiver:
         the telemetry and host-session tasks and their buffers are left out, CSI goes
         straight from capture to the fall detector, and logs go to the plain console.
         Only the fall detector can then consume CSI, so this option can only be
@@ -111,7 +110,7 @@ config WISENTRY_ALLOW_HTTP
 config WISENTRY_HEARTBEAT_INTERVAL_S
     int "Heartbeat interval (s)"
     range 60 3600
-    default 300
+    default 60
 
 config WISENTRY_UPLINK_TASK_PRIORITY
     int "Uplink task priority (below the detector)"

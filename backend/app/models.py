@@ -18,6 +18,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.database import Base
 
+# Um sinal de vida por minuto: a app mostra dados com no máximo 1 min e um recetor é dado como
+# desligado ao fim de 3 min (3 sinais em falta). Era 300 s até 2026-12-05.
+DEFAULT_HEARTBEAT_INTERVAL_S = 60
+
 
 class Device(Base):
     """Hash do token do recetor, divisão atribuída e sinal de vida mais recente."""
@@ -30,7 +34,7 @@ class Device(Base):
     room_id: Mapped[str] = mapped_column(String(128), nullable=False)
     room_name: Mapped[str] = mapped_column(String(128), nullable=False)
     heartbeat_interval_s: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=300
+        Integer, nullable=False, default=DEFAULT_HEARTBEAT_INTERVAL_S
     )
     last_seen: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

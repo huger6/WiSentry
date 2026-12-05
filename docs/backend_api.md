@@ -122,8 +122,9 @@ from it.
 ## `POST /v1/heartbeat`
 
 Sent:
-- every `heartbeat_interval_s` (default 300 s);
-- right after Wi-Fi connects;
+- every `heartbeat_interval_s` (default 60 s; 300 s before 2026-12-05);
+- about 22 s after Wi-Fi connects (two detector statistics periods), so that `csi_rate_hz`
+  and `state` already describe the connected receiver;
 - once during provisioning, to test the token (`COMMIT_CONFIG` in
   [provisioning.md](provisioning.md)).
 
@@ -373,7 +374,7 @@ with `python -m backend.app.add_artifact`.
 5. **`POST /v1/heartbeat`.** Authenticate, update `last_seen` and the status, and answer
    2xx.
 6. **Offline detection.** A periodic job marks a device offline when `last_seen` is
-   older than 3 × its heartbeat interval (15 min by default) and notifies its caregivers
+   older than 3 × its heartbeat interval (3 min by default) and notifies its caregivers
    once. This covers a known gap of the app: it cannot yet tell whether the detector is
    running.
 7. **Rate limiting.**

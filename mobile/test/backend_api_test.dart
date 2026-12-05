@@ -274,7 +274,8 @@ void main() {
       'last_heartbeat': heartbeat,
     });
     expect(device(null).isOnline(now), isTrue);
-    expect(device(null, minutes: 16).isOnline(now), isFalse);
+    expect(device(null, minutes: 2).isOnline(now), isTrue);
+    expect(device(null, minutes: 4).isOnline(now), isFalse);
     expect(device(null).problem, isNull);
     expect(device({'state': 'detecting', 'warnings': []}).problem, isNull);
     expect(device({'state': 'no_model'}).problem, contains('modelo'));

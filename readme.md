@@ -28,10 +28,10 @@ Setup, options and outputs are in the
 
 - [ESP-IDF firmware](./firmware/README.md): one ESP-IDF project per firmware,
   with the shared receiver code in `firmware/components`:
-  - [collector](./firmware/collector/README.md): receiver for dataset recording
-    (CSI over USB, no model);
+  - [collector](./firmware/collector/README.md): capture-only receiver (CSI over
+    USB, no model);
   - [detector](./firmware/detector/README.md): receiver with the on-device fall
-    detector and alerts to the backend;
+    detector and alerts to the backend, also used to record datasets;
   - [detector_ble](./firmware/detector_ble/README.md): the detector, plus setup and
     model or firmware installation from a phone or a PC, over Bluetooth or USB;
   - [emitter](./firmware/emitter/README.md): SoftAP that answers the receiver's
@@ -49,7 +49,7 @@ Setup, options and outputs are in the
 ## Overall workflow
 
    1. Build and flash the [emitter firmware](./firmware/emitter/README.md) to one ESP32-C5.
-   2. Build and flash the [collector firmware](./firmware/collector/README.md) to the other ESP32-C5.
+   2. Build and flash the [detector firmware](./firmware/detector/README.md) to the other ESP32-C5.
    3. Capture data with the [collector](./ml_pipeline/README.md).
    4. Store captures in `dataset/raw/<label>/`.
    5. Run [preprocessing](./ml_pipeline/README.md).

@@ -51,8 +51,7 @@ The detector (`components/fall_inference`, pure C) runs on every CSI frame:
   [`docs/firmware-validation.md`](../../docs/firmware-validation.md) lists the log lines
   and the measurements still pending.
 - **Configuration.** The options are under **WiSentry fall detection** in menuconfig.
-  Turning `WISENTRY_INFERENCE_ENABLE` off leaves capture only. For dataset recording, use
-  the collector instead.
+  Turning `WISENTRY_INFERENCE_ENABLE` off leaves capture only.
 - **Changing the default model:**
 
   ```powershell
@@ -69,8 +68,8 @@ the same files with clang, gcc or MSVC and compare them with the training code.
 `WISENTRY_USB_COLLECTOR` (under **WiSentry fall detection**) is on by default:
 
 - In a session, `serial_collector.py` records CSI, STAT and LOG while the detector runs.
-  This is for watching the detector live, not for datasets: the collector warns that the
-  firmware is not `collector`.
+  This is how datasets are recorded (since 2026-11-26). The detector's ALARM, SEVERITY and
+  statistics lines end up in the capture's `.log`.
 - The telemetry task copies each frame to the detector through
   `telemetry_set_frame_observer(inference_feed)`.
 

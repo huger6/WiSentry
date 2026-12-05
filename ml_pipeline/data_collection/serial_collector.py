@@ -28,7 +28,7 @@ PROJECT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_DIR / 'dataset' / 'raw'
 GENERATION_FILE = PROJECT_DIR / 'generation.txt'
 FIRMWARE_DIR = PROJECT_DIR / 'firmware'
-DATASET_FIRMWARE = 'collector'  # firmware/<project> that records datasets.
+DATASET_FIRMWARE = 'detector'  # firmware/<project> that records datasets; its sdkconfig is read until START_ACK.
 DEFAULT_PORT = 'COM11'
 STAT_HEADER = [
     'uptime_us', 'rx', 'wrong_mac', 'wrong_len', 'queued', 'queue_full',
@@ -67,7 +67,7 @@ def parse_args():
     parser.add_argument('--raw-dump', type=Path,
                         help='Optional file for the exact bytes read from the serial port (no dataset default).')
     parser.add_argument('--firmware-config', type=Path,
-                        help='sdkconfig path (default: firmware/collector/sdkconfig, or the sdkconfig '
+                        help='sdkconfig path (default: firmware/detector/sdkconfig, or the sdkconfig '
                              'of the project named in the receiver\'s firmware ID).')
     parser.add_argument('--session-file', type=Path, help='JSON with room, positions, and distances.')
     parser.add_argument('--subcarrier-mask', help='Optional mask identifier or description for metadata.')
@@ -605,10 +605,6 @@ def main():
                     # from that project's sdkconfig unless --firmware-config chose one.
                     project = firmware_project(host_session.firmware_id)
                     print(f'Receiver firmware: {host_session.firmware_id}', flush=True)
-                    if project != DATASET_FIRMWARE:
-                        running = f'firmware/{project}' if project else 'a build from before the firmware/<project> layout'
-                        print(f'Warning: datasets are recorded with firmware/{DATASET_FIRMWARE}, '
-                              f'but the receiver runs {running}.', flush=True)
                     project_config = FIRMWARE_DIR / project / 'sdkconfig' if project else None
                     if (args.firmware_config is None and project_config is not None
                             and project_config != firmware_path and project_config.is_file()):

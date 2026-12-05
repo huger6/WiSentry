@@ -26,10 +26,10 @@ Options:
   serial port. It is disabled by default and uses only the path you provide;
   it does not default to `dataset/`.
 - `--firmware-config PATH`: firmware `sdkconfig` to read declared values from.
-  By default the collector starts with `firmware/collector/sdkconfig`. After
-  START_ACK it switches to the sdkconfig of the project named in the receiver's
-  firmware ID (`wisentry_<project>/<version>`), prints that ID, and warns when
-  the receiver does not run `firmware/collector`, the firmware for datasets.
+  By default the collector starts with `firmware/detector/sdkconfig`, the
+  firmware datasets are recorded with. After START_ACK it switches to the
+  sdkconfig of the project named in the receiver's firmware ID
+  (`wisentry_<project>/<version>`) and prints that ID.
   Firmware settings are no longer duplicated as capture command options.
 - `--session-file FILE.json`: load room, positions, distance, and activity
   context from JSON. Direct context options override the corresponding file

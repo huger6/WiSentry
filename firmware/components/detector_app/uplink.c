@@ -150,7 +150,13 @@ static int post(const char *path, int length)
     s_retry_after_s = 0;
     esp_err_t err = esp_http_client_perform(s_client);
     if (err != ESP_OK) {
-        s_transport_error = classify_transport(err, esp_http_client_get_and_clear_last_tls_error(s_client, NULL, NULL));
+        int mbedtls_error = 0;                // Negative mbedTLS code of the last TLS failure.
+        int certificate_flags = 0;            // MBEDTLS_X509_BADCERT_* bits; 0x8 means no trusted root.
+        esp_err_t tls = esp_http_client_get_and_clear_last_tls_error(s_client, &mbedtls_error, &certificate_flags);
+        s_transport_error = classify_transport(err, tls);
+        if (tls != ESP_OK)
+            ESP_LOGW(TAG, "request failed: %s, mbedTLS -0x%04x, certificate flags 0x%x", esp_err_to_name(tls),
+                     (unsigned)-mbedtls_error, (unsigned)certificate_flags);
         snprintf(s_last_error, sizeof(s_last_error), "%s",
                  err == ESP_ERR_HTTP_CONNECT ? "connect" : (err == ESP_ERR_HTTP_EAGAIN ? "timeout" : "transport"));
         close_client();                       // Start from a fresh connection next time.

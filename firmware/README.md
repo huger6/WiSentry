@@ -5,8 +5,8 @@ Each firmware is its own ESP-IDF project. The code the receivers share lives onc
 
 | Folder | Firmware | Flash it for |
 |---|---|---|
-| [`collector/`](collector/README.md) | Receiver that streams CSI to `serial_collector.py` over USB. No model. | Recording datasets |
-| [`detector/`](detector/README.md) | Receiver with the on-device fall detector and alerts to the backend. Optionally also streams to `serial_collector.py`, to watch the detector live. | Testing the detector without setup |
+| [`collector/`](collector/README.md) | Receiver that streams CSI to `serial_collector.py` over USB. No model. | Capture without a model |
+| [`detector/`](detector/README.md) | Receiver with the on-device fall detector and alerts to the backend. Also streams to `serial_collector.py`, while the detector runs. | Recording datasets; testing the detector without setup |
 | [`detector_ble/`](detector_ble/README.md) | The detector, plus setup over Bluetooth or USB: Wi-Fi, room, backend, model and firmware. | The final product; trying the mobile app |
 | [`emitter/`](emitter/README.md) | SoftAP that answers the receiver's pings, with an optional router mode | The second board, always |
 | `components/` | Shared code, not a project | — |
@@ -45,8 +45,7 @@ A receiver identifies itself as `<project>/<version>`, for example
 
 - it prints the ID;
 - it stores it as `firmware_id` in the capture's `.meta.json`;
-- it reads the declared values (ping interval, timeouts) from that project's `sdkconfig`;
-- it warns when the receiver is not running `collector`.
+- it reads the declared values (ping interval, timeouts) from that project's `sdkconfig`.
 
 Captures recorded before 2026-11-26 store only the version. The boot log of every project
 also prints its project name and version.

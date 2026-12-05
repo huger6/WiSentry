@@ -21,6 +21,9 @@ App --BLE/USB provisioning (provisioning.md)---------> Receiver  Wi-Fi, backend 
   - The server certificate must chain to a public CA in the ESP-IDF certificate bundle
     (Let's Encrypt, Google Trust Services as used by Firebase/Cloud Run, and so on).
     Self-signed certificates are not supported.
+  - Render sends `GTS Root R4` signed by `GlobalSign Root CA`, a root that the ESP-IDF bundle
+    no longer has. The detectors therefore set `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY`,
+    so that the chain can stop at `GTS Root R4`. Without it, setup reports a TLS error.
   - Plain HTTP works only with firmware built with the laboratory option
     `CONFIG_WISENTRY_ALLOW_HTTP`, for the mock backend.
 - **Endpoints.** The receiver stores a base URL (`backend_url`, e.g.

@@ -47,8 +47,8 @@ The session fields are `room`, `setup`, `esp32_position`, `router_position`, `es
 - **Backend.** The API is specified in `docs/backend_api.md`, and a colleague implements it on another branch, so changes to that contract must be agreed with them. `tools/mock_backend.py` implements the device-facing part for tests.
 - The collector holds the COM port (default `COM19`). Stop it before running `idf.py flash`.
 - The receiver's firmware ID is `<project>/<version>`, for example `wisentry_collector/7551e61-dirty`. The project name is always `wisentry_<folder>`, checked by `tests/test_firmware_layout.py`.
-  - The collector prints the ID at START_ACK, stores it as `firmware_id` in `.meta.json`, and warns when the project is not `collector` (`DATASET_FIRMWARE` in `serial_collector.py`). With the detector that warning is expected.
-  - It reads the declared values (ping interval, timeouts and so on) from `firmware/collector/sdkconfig`. After START_ACK it switches to the sdkconfig of the project named in the ID; `--firmware-config` overrides both.
+  - The collector prints the ID at START_ACK, stores it as `firmware_id` in `.meta.json`. It no longer warns about the project (removed 2026-12-05).
+  - It reads the declared values (ping interval, timeouts and so on) from `firmware/detector/sdkconfig` (`DATASET_FIRMWARE`). After START_ACK it switches to the sdkconfig of the project named in the ID; `--firmware-config` overrides both.
   - That tracked sdkconfig must match what is flashed, or the declared-vs-measured warnings in the metadata are wrong.
   - Captures from before 2026-11-26 carry only the version in `firmware_id`.
 
@@ -137,7 +137,7 @@ One ESP-IDF project per firmware; the code the receivers share is in components.
 
 | Path | What | Uses |
 |---|---|---|
-| `firmware/collector/` | Dataset receiver: `main/main.c` only starts telemetry → Wi-Fi → CSI capture → pings. Default single-app partitions. | `csi_receiver` (its `CMakeLists.txt` lists only that component dir) |
+| `firmware/collector/` | Capture-only receiver (datasets are recorded with `firmware/detector`): `main/main.c` only starts telemetry → Wi-Fi → CSI capture → pings. Default single-app partitions. | `csi_receiver` (its `CMakeLists.txt` lists only that component dir) |
 | `firmware/detector/` | Receiver with the detector: `main/` holds only `main.c`. Custom `partitions.csv`. | `csi_receiver`, `detector_app`, `fall_inference`, `provisioning` |
 | `firmware/detector_ble/` | The detector plus setup over BLE and USB. Same partitions (checked by a test). No built-in network: a new board opens setup by itself. | same as `detector`, plus ESP-IDF `protocomm` and NimBLE |
 | `firmware/emitter/` | SoftAP (+ router mode) | ESP-IDF only |

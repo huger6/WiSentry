@@ -62,6 +62,7 @@ python -m ml_pipeline.training.train --model cnn_gru --normalization trailing_rm
 python -m ml_pipeline.training.train --model cnn_tcn
 python -m ml_pipeline.training.train --model cnn_gru --gate        # run the network only when motion is detected
 python -m ml_pipeline.training.train --model cnn_gru --amp --time-stretch 0.1
+python -m ml_pipeline.training.train --model cnn_gru --gain-sigma 0.7 [--noise-fraction 0.2]   # hide each window's overall level
 python -m ml_pipeline.training.train --model cnn_gru --mining-every 0   # without hard-negative mining
 python -m ml_pipeline.training.train --model cnn_gru --ema-epochs 0     # without the weight average
 python -m ml_pipeline.training.train --model cnn_gru --seeds 0 1 2 --distill [--distill-weight 0.7]   # students of the seed ensemble
@@ -87,6 +88,7 @@ python -m ml_pipeline.training.evaluate replay <run_id> dataset\raw\fall_forward
 python -m ml_pipeline.training.evaluate summary
 .\run_training_comparison.ps1 [-Rooms r1,r2] [-RoomSplit] [-DryRun] [-Seeds 0,1,2,3,4]   # the standard comparison runs one after another, then the summary (default rooms: sala_hugo, academy_3, cozinha_mateus, sala_rodrigo)
 .\run_room_split.ps1 [-Rooms r1,r2] [-Seeds 0,1,2] [-Distill] [-DryRun]   # train on all rooms but one, test on that one, for each room
+.\run_augmentation_comparison.ps1 [-Rooms r1,r2] [-Seeds 0,1,2] [-Repeats 2] [-DryRun]   # default augmentation vs wider gain vs wider gain + noise
 python -m ml_pipeline.training.registry list
 python -m ml_pipeline.training.registry promote <run_id> --name global_v1
 ```
@@ -158,6 +160,8 @@ The model card records:
   - The report adds a *Distilled students* section, the students' rows in the folds table, and a *(distilled)* row in `summary.md`.
   - Cost: about twice the cross-validation time, and N + 1 networks for the final model. The receiver still runs one network.
   - The student's validation captures were seen by the other teachers, so its early stopping is slightly optimistic. Its test captures were seen by no model.
+- **Augmentation (networks):** every training batch gets fresh random variations; validation, test and replay use the original data (`augment.py`, `AugmentConfig`). Each window is scaled by a log-normal gain (sigma `--gain-sigma`, default 0.2) times a smaller one per subcarrier (sigma 0.15), gets Gaussian noise relative to its own RMS (`--noise-fraction`, default 0.05), loses up to 10 % of its subcarriers, and is optionally time-stretched (`--time-stretch`). A gain changes a window's overall level but not the contrast between a fall and the quiet part around it; added noise lowers that contrast, most in strong windows.
+  - Why wider gain and noise exist (2026-12-05): fall strength depends on the exact board placement. Moving the sala_hugo emitter by about 4 cm (0.7 wavelengths at 5.18 GHz) changed its falls from about 49× to about 4× their capture's median. With strong falls from one placement only, a model can learn "strong window = fall". `--gain-sigma 0.7` (about ¼× to 4×) hides the overall level, and a larger `--noise-fraction` makes strong falls look more like weak ones. `run_augmentation_comparison.ps1` compares both with the defaults. Neither can make a weak fall more visible: a fall barely above the noise stays so on the receiver.
 - **Global subcarrier mask:** the intersection of the non-null subcarriers across all captures, so a given column means the same subcarrier everywhere. Processed CSVs from `preprocessing/` renumber subcarriers per capture; the training path does not use them.
 - **All timestamp segments are kept** (preprocessing keeps only the longest). Each one is interpolated onto a uniform 100 Hz grid, filtered with the causal band-pass, and has its first second dropped (filter start-up).
 - **Event recordings:** aim for about 20 s captures recorded with `--segment-plan`, for example 5 s standing, then the event marked with F9, then 10 s afterwards. Then every event has context on both sides. Captures shorter than one window are reported and not evaluated.

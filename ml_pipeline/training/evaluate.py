@@ -459,6 +459,9 @@ def _report_header(run_id: str, payload: dict) -> list[str]:
                      f"per-hop latency: {_fmt(cost.get('hop_latency_ms'))} ms; "
                      f"train throughput: {_fmt(cost.get('train_windows_per_s'))} windows/s")
 
+    if payload["model"] != "baseline":
+        lines.append(f"- Augmentation: time stretch {_time_stretch(payload)}; gain sigma / noise {_gain_noise(payload)}")
+
     distilled = payload.get("distilled")
     if distilled:
         lines.append(f"- Distillation: each fold also trains one student per seed on the mean probability of its "
@@ -767,6 +770,25 @@ def _time_stretch(payload: dict) -> str:
     return _fmt(float(stretch)) if stretch is not None else "n/a"
 
 
+def _gain_noise(payload: dict) -> str:
+    """Spread of the random window gain and the added noise of a network run, as 'gain / noise'.
+
+    '-' for the baseline, 'off' without augmentation, 'n/a' when the report does not record them.
+    """
+    if payload["model"] == "baseline":
+        return "-"
+
+    train = payload.get("train_config") or {}
+    if train.get("augment") is False:
+        return "off"
+
+    augment = train.get("augment_config") or {}
+    gain, noise = augment.get("global_gain_sigma"), augment.get("noise_fraction")
+    if gain is None or noise is None:
+        return "n/a"
+    return f"{_fmt(float(gain))} / {_fmt(float(noise))}"
+
+
 def _mining(payload: dict) -> str:
     """Epochs between hard-negative mining passes and which captures they score.
 
@@ -815,7 +837,8 @@ def _summary_row(payload: dict, model: str, pooled: dict, folds: list[dict]) -> 
 
     return (f"| `{payload['run_id']}` | {model} | {payload['split']} | {_selection(payload)} | "
             f"{payload['dataset']['config']['band']} | {payload['window']['window_s']} | "
-            f"{_time_stretch(payload)} | {_mining(payload)} | {_ema(payload)} | {_match_before(payload)} | "
+            f"{_time_stretch(payload)} | {_gain_noise(payload)} | {_mining(payload)} | {_ema(payload)} | "
+            f"{_match_before(payload)} | "
             f"{threshold_rule(payload.get('postprocess'))} ({_fmt(final_threshold)}) | "
             f"{_fmt(pooled['fall_recall'])} | {_fmt(pooled['false_alarms_per_hour'])} | "
             f"{_fmt(pooled['window_ap_fold_mean'])} | {_seed_spread(pooled, folds)} | "
@@ -846,7 +869,9 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
         "# Training run comparison",
         "",
         "Threshold: how each run chose it (target validation recall, or fixed), and the final model's value. "
-        "Time stretch: the training augmentation range (±), networks only. Mining: epochs between hard-negative "
+        "Time stretch: the training augmentation range (±), networks only. Gain / noise: spread (sigma) of the "
+        "random log-normal gain applied to each training window, and the Gaussian noise added relative to the "
+        "window's RMS; networks only. Mining: epochs between hard-negative "
         "mining passes, and whether they scored every training capture (all) or only those without a fall "
         "(no falls); networks only. EMA: horizon in epochs of the weight moving average that is validated and "
         "kept; networks only. Before (s): how long before a fall's impact peak an alarm still detects it; "
@@ -856,9 +881,9 @@ def summarize_reports(report_dir: Path = REPORT_DIR) -> Path:
         "row, *(distilled)*, with its students: one network each, trained to imitate the fold's seed models; "
         "its final model is a student.",
         "",
-        "| Run | Model | Split | Rooms | Band | Window (s) | Time stretch | Mining | EMA | Before (s) | Threshold | "
-        "Fall recall | FA/h | Window AP | Seed spread | Latency (s) | Params | MACs/window |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Run | Model | Split | Rooms | Band | Window (s) | Time stretch | Gain / noise | Mining | EMA | Before (s) | "
+        "Threshold | Fall recall | FA/h | Window AP | Seed spread | Latency (s) | Params | MACs/window |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
 
     target = report_dir / "summary.md"

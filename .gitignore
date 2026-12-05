@@ -3,6 +3,7 @@
 .vscode/
 .pytest_cache/
 *.stats.csv
+*.stats.csv.bak
 *.meta.json
 # Session metadata (room, positions) is needed for room splits and
 # room-aware model selection, so capture metadata is tracked.

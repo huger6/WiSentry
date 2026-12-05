@@ -116,12 +116,13 @@ python tools\provision.py --port COM19 {info,status,label,setup,finish,config,mo
 
 ```powershell
 python -m ml_pipeline.training.dataset build [--band movement|wideband] [--normalization none|trailing_rms]
-python -m ml_pipeline.training.train --model {baseline,cnn_gru,cnn_tcn} --split {capture,room,self} [--seeds 0 1 2] [--gate] [--window-s 4] [--target-recall 0.95 | --threshold P] [--rooms R ...] [--exclude-labels L ...] [--mining-every N] [--ema-epochs E] [--distill [--distill-weight W]]
+python -m ml_pipeline.training.train --model {baseline,cnn_gru,cnn_tcn} --split {capture,room,self} [--seeds 0 1 2] [--gate] [--window-s 4] [--target-recall 0.95 | --threshold P] [--rooms R ...] [--exclude-labels L ...] [--mining-every N] [--ema-epochs E] [--distill [--distill-weight W]] [--gain-sigma S] [--noise-fraction F]
 python -m ml_pipeline.training.train --init-from <run_id> --freeze-front --rooms <room>   # room fine-tuning
 python -m ml_pipeline.training.evaluate replay <run_id> <raw capture.csv>     # probability/alarm plot
 python -m ml_pipeline.training.evaluate summary                               # docs/generated/training/summary.md
 .\run_training_comparison.ps1 [-Rooms r1,r2] [-RoomSplit] [-DryRun] [-Seeds 0,1,2,3,4]   # standard comparison runs (default rooms: sala_hugo, academy_3, cozinha_mateus, sala_rodrigo), then the summary
 .\run_room_split.ps1 [-Rooms r1,r2] [-Seeds 0,1,2] [-Distill] [-DryRun]   # train on all rooms but one, test on that one, for each room
+.\run_augmentation_comparison.ps1 [-Rooms r1,r2] [-Seeds 0,1,2] [-Repeats 2] [-DryRun]   # default augmentation vs --gain-sigma 0.7 vs --gain-sigma 0.7 --noise-fraction 0.2
 python -m ml_pipeline.training.registry {list,promote <run_id> --name X}
 python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--threshold P] [--output PATH]   # receiver model package
 python -m ml_pipeline.training.export inspect <package.wsm>
@@ -268,4 +269,5 @@ Read `docs/protocol.md` for the session semantics: START idempotency, which comm
 - Commits follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `wip:`). `main` is the PR base.
 - Captured data under `dataset/raw` is committed in some commits and cleared in others, for example after corrupted captures. `clear_generation.ps1` is the supported way to remove captures.
 - `dataset/archive/<batch>/` keeps captures that are out of use but not deleted, in the same layout as `dataset/raw/` and with a README per batch. Every tool reads only `dataset/raw/`, so archived captures are out of training. Since 2026-12-05 it holds the 49 sala_hugo falls of the old placement (`sala_hugo_corner_hifi`), replaced by falls with the emitter lowered.
+- A capture whose files end in `.bak` inside `dataset/raw/` is set aside and read by no tool; `dataset/unusable_captures_2026-12-05.md` lists them and the rule used. `shift_markers` also writes `.events.csv.bak` backups next to captures still in use. The sala_hugo falls of 2026-12-05 come from two emitter positions 4 cm apart with the same metadata text: `fall_forward` 794–806 are strong (60×), the afternoon ones 811–852 weak (about 4×, like the old placement).
 - Generated outputs are gitignored and never committed: `dataset/processed/`, `docs/generated/figures/` and `docs/generated/processed/`. Regenerate them locally with the preprocessing and visualization CLIs. Training reports in `docs/generated/training/` are still tracked.

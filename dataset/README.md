@@ -20,6 +20,10 @@ layout as `raw/`. Every tool reads only `raw/`, so archived captures are left
 out of training, preprocessing, visualization and the status inventory. Each
 batch has a README that says why it was archived; to use a capture again, move
 it back to `raw/<label>/`.
+A capture whose files end in `.bak` inside `raw/` is set aside: no tool reads
+it. `unusable_captures_2026-12-05.md` lists those captures and why; removing the
+suffix brings a capture back. `shift_markers` also leaves `.events.csv.bak`
+backups next to captures that are still in use.
 `processed/` contains the same trials after IQ conversion, null subcarrier
 removal, and filter application.
 

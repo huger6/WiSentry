@@ -198,6 +198,25 @@ def test_train_distill_options():
             parse_args(bad)
 
 
+def test_train_augmentation_options():
+    from ml_pipeline.training.config import AugmentConfig
+    from ml_pipeline.training.train import _resolve_configs, parse_args
+
+    defaults = parse_args([])
+    assert defaults.gain_sigma == AugmentConfig.global_gain_sigma
+    assert defaults.noise_fraction == AugmentConfig.noise_fraction
+    augment = _resolve_configs(defaults, None)[3].augment_config
+    assert augment == AugmentConfig()                              # Defaults leave the augmentation unchanged.
+
+    args = parse_args(["--gain-sigma", "0.7", "--noise-fraction", "0.2", "--time-stretch", "0.2"])
+    augment = _resolve_configs(args, None)[3].augment_config
+    assert (augment.global_gain_sigma, augment.noise_fraction, augment.time_stretch) == (0.7, 0.2, 0.2)
+    assert augment.subcarrier_gain_sigma == AugmentConfig.subcarrier_gain_sigma
+    for bad in (["--gain-sigma", "-0.1"], ["--noise-fraction", "-1"], ["--time-stretch", "-0.2"]):
+        with pytest.raises(SystemExit):
+            parse_args(bad)
+
+
 def test_distilled_students_get_a_report_section_and_a_summary_row(tmp_path, small_dataset):
     windows = build_windows(small_dataset)
     result = evaluate(small_dataset, windows, (windows.label == 1).astype(float), 0.5, PostprocessConfig(), 4.0)
@@ -227,7 +246,7 @@ def test_distilled_students_get_a_report_section_and_a_summary_row(tmp_path, sma
     rows = [line.split(" | ") for line in summarize_reports(tmp_path).read_text(encoding="utf-8").splitlines()
             if line.startswith("| `d1`")]
     assert [row[1] for row in rows] == ["cnn_gru", "cnn_gru (distilled)"]
-    assert rows[0][11] == "1" and rows[1][11] == "0"                                # Each row's own results.
+    assert rows[0][12] == "1" and rows[1][12] == "0"                                # Each row's own results.
 
 
 def test_report_and_summary_files(tmp_path, small_dataset):
@@ -247,17 +266,25 @@ def test_report_and_summary_files(tmp_path, small_dataset):
     assert "Pooled results" in text and "Operating points" in text and "recall 0.9" in text
     assert "Alarms that were falls" in text and "Seed ensemble" not in text
     assert "Captures with the most false alarms" not in text      # Oracle scores: no false alarm.
+    assert "- Augmentation:" not in text                          # The baseline is not augmented.
     network = {**payload, "run_id": "r2", "model": "cnn_gru",
                "train_config": {"augment": True, "augment_config": {"time_stretch": 0.2}}}
     write_report("r2", network, tmp_path)
+    wide = {**network, "run_id": "r6",
+            "train_config": {"augment": True, "augment_config": {"time_stretch": 0.2, "global_gain_sigma": 0.7,
+                                                                 "noise_fraction": 0.2}}}
+    wide_text = write_report("r6", wide, tmp_path).read_text(encoding="utf-8")
+    assert "- Augmentation: time stretch 0.2; gain sigma / noise 0.7 / 0.2" in wide_text
     summary = summarize_reports(tmp_path).read_text(encoding="utf-8")
     assert "`r1`" in summary and "recall 0.9 (0.4)" in summary
     rows = {line.split(" | ")[0]: line.split(" | ") for line in summary.splitlines() if line.startswith("| `r")}
     assert rows["| `r1`"][6] == "-" and rows["| `r2`"][6] == "0.2"      # Time-stretch column.
-    assert rows["| `r1`"][7] == "-" and rows["| `r2`"][7] == "off"      # Mining: baseline / older network run.
-    assert rows["| `r1`"][8] == "-" and rows["| `r2`"][8] == "off"      # EMA: baseline / older network run.
-    assert rows["| `r1`"][9] == "0.5"                                   # Match margin of runs before 2026-11-28.
-    assert rows["| `r1`"][14] == "-"                                    # Seed spread: one seed only.
+    assert rows["| `r1`"][7] == "-" and rows["| `r2`"][7] == "n/a"      # Gain / noise: baseline / not recorded.
+    assert rows["| `r6`"][7] == "0.7 / 0.2"
+    assert rows["| `r1`"][8] == "-" and rows["| `r2`"][8] == "off"      # Mining: baseline / older network run.
+    assert rows["| `r1`"][9] == "-" and rows["| `r2`"][9] == "off"      # EMA: baseline / older network run.
+    assert rows["| `r1`"][10] == "0.5"                                  # Match margin of runs before 2026-11-28.
+    assert rows["| `r1`"][15] == "-"                                    # Seed spread: one seed only.
     assert summarize_reports(tmp_path / "no_runs_yet").is_file()
 
     # Newer network runs: mining without fall captures, a weight average, and two seeds per fold.
@@ -271,9 +298,9 @@ def test_report_and_summary_files(tmp_path, small_dataset):
     write_report("r5", older_mining, tmp_path)
     rows = {line.split(" | ")[0]: line.split(" | ")
             for line in summarize_reports(tmp_path).read_text(encoding="utf-8").splitlines() if line.startswith("| `r")}
-    assert rows["| `r4`"][7] == "2 (no falls)" and rows["| `r5`"][7] == "5 (all)"
-    assert rows["| `r4`"][8] == "2"
-    assert rows["| `r4`"][14] == "0.1 / 10"                             # Computed from the folds of older reports.
+    assert rows["| `r4`"][8] == "2 (no falls)" and rows["| `r5`"][8] == "5 (all)"
+    assert rows["| `r4`"][9] == "2"
+    assert rows["| `r4`"][15] == "0.1 / 10"                             # Computed from the folds of older reports.
 
     noisy = {**result, "false_alarms_by_capture": [{"capture": "test9_synthetic", "label": "walking",
                                                     "room": "kitchen", "times_s": [12.3]}]}

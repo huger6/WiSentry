@@ -20,6 +20,58 @@ class BackendApiException implements Exception {
   String toString() => message;
 }
 
+/// Um número de telefone, com ou sem espaços e indicativo. As mesmas regras da API.
+bool isPhoneNumber(String text) {
+  final value = text.trim();
+  return RegExp(r'^\+?[0-9 ()-]{6,24}$').hasMatch(value) &&
+      RegExp('[0-9]').allMatches(value).length >= 6;
+}
+
+/// O cuidador com sessão iniciada: é quem tem esta app.
+class CaregiverProfile {
+  const CaregiverProfile({this.email, this.name, this.phone});
+
+  final String? email;
+  final String? name;
+
+  /// O seu número, para os outros cuidadores lhe poderem ligar.
+  final String? phone;
+
+  factory CaregiverProfile.fromJson(Object? json) {
+    if (json case {
+      'email': final String? email,
+      'name': final String? name,
+    } when json is Map<String, dynamic>) {
+      final phone = json['phone'];
+      return CaregiverProfile(
+        email: email,
+        name: name,
+        phone: phone is String ? phone : null,
+      );
+    }
+    throw const BackendApiException(
+      'A API devolveu um perfil de cuidador com formato inválido.',
+    );
+  }
+}
+
+/// Outro cuidador do mesmo recetor. Recebe os mesmos alertas.
+class OtherCaregiver {
+  const OtherCaregiver({this.name, this.phone});
+
+  final String? name;
+  final String? phone;
+
+  String get displayName =>
+      name == null || name!.trim().isEmpty ? 'Outro cuidador' : name!;
+
+  static OtherCaregiver? fromJson(Object? json) => switch (json) {
+    {'name': final String? name, 'phone': final String? phone} =>
+      OtherCaregiver(name: name, phone: phone),
+    _ => null,
+  };
+}
+
 class CaregiverDevice {
   const CaregiverDevice({
     required this.deviceId,
@@ -27,6 +79,7 @@ class CaregiverDevice {
     required this.roomName,
     required this.lastSeen,
     this.heartbeat = const {},
+    this.otherCaregivers = const [],
   });
 
   /// Sem notícias durante três sinais de vida (docs/backend_api.md).
@@ -39,6 +92,9 @@ class CaregiverDevice {
 
   /// Último sinal de vida, tal como o recetor o enviou. Vazio se ainda não houve nenhum.
   final Map<String, dynamic> heartbeat;
+
+  /// Os outros cuidadores deste recetor, sem quem tem a app.
+  final List<OtherCaregiver> otherCaregivers;
 
   bool isOnline(DateTime now) => switch (lastSeen) {
     final seen? => now.difference(seen) < offlineAfter,
@@ -76,6 +132,7 @@ class CaregiverDevice {
     final roomName = json['room_name'];
     final lastSeenValue = json['last_seen'];
     final heartbeat = json['last_heartbeat'];
+    final others = json['other_caregivers'];
     if (deviceId is! String || roomId is! String || roomName is! String) {
       throw const BackendApiException(
         'A API devolveu um dispositivo com formato inválido.',
@@ -89,6 +146,10 @@ class CaregiverDevice {
           ? DateTime.tryParse(lastSeenValue)?.toUtc()
           : null,
       heartbeat: heartbeat is Map<String, dynamic> ? heartbeat : const {},
+      otherCaregivers: [
+        if (others is List)
+          for (final item in others) ?OtherCaregiver.fromJson(item),
+      ],
     );
   }
 }
@@ -169,20 +230,18 @@ class BackendApi {
     return _baseUri.toString().replaceFirst(RegExp(r'/+$'), '');
   }
 
-  Future<String?> getCaregiverEmail() async {
-    final response = await _request('GET', '/v1/caregivers/me');
-    if (response is! Map<String, dynamic>) {
-      throw const BackendApiException(
-        'A API devolveu um perfil de cuidador com formato inválido.',
+  Future<CaregiverProfile> getCaregiver() async =>
+      CaregiverProfile.fromJson(await _request('GET', '/v1/caregivers/me'));
+
+  /// Guarda o número de quem tem a app. Vazio apaga-o.
+  Future<CaregiverProfile> setPhone(String phone) async =>
+      CaregiverProfile.fromJson(
+        await _request(
+          'PATCH',
+          '/v1/caregivers/me',
+          body: {'phone': phone.trim().isEmpty ? null : phone.trim()},
+        ),
       );
-    }
-    final email = response['email'];
-    if (email is String) return email;
-    if (email == null) return null;
-    throw const BackendApiException(
-      'A API devolveu um perfil de cuidador com formato inválido.',
-    );
-  }
 
   Future<List<CaregiverDevice>> listDevices() async {
     final response = await _request('GET', '/v1/caregivers/me/devices');

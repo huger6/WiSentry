@@ -6,7 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../models/alert.dart';
 import '../services/app_controller.dart';
 import 'alert_page.dart';
-import 'contacts_page.dart';
+import 'phone_dialog.dart';
 import 'receiver_page.dart';
 import 'room_page.dart';
 import 'setup/setup_page.dart';
@@ -38,8 +38,12 @@ Future<void> openReceiver(
   ReceiverPage(controller: controller, deviceId: receiver.deviceId),
 );
 
-Future<void> openContacts(BuildContext context, AppController controller) =>
-    _open(context, ContactsPage(controller: controller));
+/// Pede o número de quem tem a app, para os outros cuidadores lhe poderem ligar.
+Future<void> editPhone(BuildContext context, AppController controller) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => PhoneDialog(controller: controller),
+    );
 
 Future<void> openRoom(
   BuildContext context,
@@ -70,8 +74,8 @@ Future<void> openTodo(
       await openReceiver(context, controller, todo.receiver!);
     case TodoKind.room:
       await openRoom(context, controller, todo.receiver!);
-    case TodoKind.contact:
-      await openContacts(context, controller);
+    case TodoKind.phone:
+      await editPhone(context, controller);
   }
 }
 
@@ -83,5 +87,5 @@ IconData todoIcon(TodoKind kind) => switch (kind) {
   TodoKind.problem => Icons.warning_amber,
   TodoKind.link => Icons.link_off,
   TodoKind.room => Icons.straighten,
-  TodoKind.contact => Icons.contact_phone_outlined,
+  TodoKind.phone => Icons.phone_outlined,
 };

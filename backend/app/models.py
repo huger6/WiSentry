@@ -80,6 +80,8 @@ class Caregiver(Base):
     )
     # Nome do perfil Firebase; fica vazio nas contas criadas sem nome.
     name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Escrito pelo próprio na app. Só o veem os cuidadores dos mesmos recetores.
+    phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class CaregiverDevice(Base):

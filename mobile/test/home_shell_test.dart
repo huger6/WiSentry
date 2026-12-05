@@ -13,7 +13,6 @@ import 'package:wisentry_mobile/models/room_description.dart';
 import 'package:wisentry_mobile/screens/home_shell.dart';
 import 'package:wisentry_mobile/services/app_controller.dart';
 import 'package:wisentry_mobile/services/backend_api.dart';
-import 'package:wisentry_mobile/services/contact_repository.dart';
 import 'package:wisentry_mobile/services/receiver_repository.dart';
 import 'package:wisentry_mobile/services/room_store.dart';
 import 'package:wisentry_mobile/theme.dart';
@@ -25,6 +24,7 @@ final now = DateTime.utc(2026, 12, 3, 15);
 class FakeServer {
   List<Map<String, dynamic>> devices = [device()];
   List<Map<String, dynamic>> alerts = [];
+  String? phone;
   Map<String, dynamic>? room;
   int? failWith;
 
@@ -32,7 +32,9 @@ class FakeServer {
     DateTime? lastSeen,
     String state = 'detecting',
     List<String> warnings = const [],
+    List<Map<String, dynamic>> others = const [],
   }) => {
+    'other_caregivers': others,
     'device_id': deviceId,
     'room_id': 'sala-01',
     'room_name': 'Sala de estar',
@@ -58,7 +60,8 @@ class FakeServer {
     if (failWith case final status?) return http.Response('{}', status);
     final path = request.url.path;
     final body = switch ((request.method, path)) {
-      ('GET', '/v1/caregivers/me') => {'email': 'ana@example.test'},
+      ('GET', '/v1/caregivers/me') => _me(),
+      ('PATCH', '/v1/caregivers/me') => _savePhone(request),
       ('GET', '/v1/caregivers/me/devices') => devices,
       ('GET', '/v1/caregivers/me/alerts') => alerts,
       ('GET', '/v1/caregivers/me/devices/$deviceId/room') => {
@@ -73,6 +76,18 @@ class FakeServer {
       200,
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
+  }
+
+  Map<String, dynamic> _me() => {
+    'uid': 'ana',
+    'email': 'ana@example.test',
+    'name': 'Ana',
+    'phone': phone,
+  };
+
+  Map<String, dynamic> _savePhone(http.Request request) {
+    phone = (jsonDecode(request.body) as Map<String, dynamic>)['phone'];
+    return _me();
   }
 
   Map<String, dynamic> _saveRoom(http.Request request) =>
@@ -153,9 +168,6 @@ void main() {
   });
 
   testWidgets('com tudo feito, diz que está tudo bem', (tester) async {
-    await const ContactRepository().save([
-      const Contact(name: 'Rita', phone: '912345678'),
-    ]);
     await open(tester, server: FakeServer()..room = describedRoom().toJson());
     expect(find.text('Está tudo bem'), findsOneWidget);
     expect(find.text('1 recetor a vigiar.'), findsOneWidget);
@@ -166,7 +178,8 @@ void main() {
     await open(tester, server: FakeServer());
     expect(find.text('Está tudo bem'), findsOneWidget);
     expect(find.text('Dimensões: Sala de estar'), findsOneWidget);
-    expect(find.text('Contacto de emergência'), findsOneWidget);
+    // Sem outros cuidadores, ninguém lhe vai ligar.
+    expect(find.text('O seu número'), findsNothing);
   });
 
   testWidgets('um recetor sem sinal pede atenção', (tester) async {
@@ -290,10 +303,9 @@ void main() {
     expect(controller.pendingAlerts.single.eventId, endsWith('-3'));
   });
 
-  testWidgets('os contactos aparecem no alerta', (tester) async {
-    await const ContactRepository().save([
-      const Contact(name: 'Rita', phone: '912345678'),
-    ]);
+  testWidgets('sozinho, o alerta não oferece ligar a ninguém além do 112', (
+    tester,
+  ) async {
     await open(
       tester,
       server: FakeServer()
@@ -301,32 +313,87 @@ void main() {
     );
     await tester.tap(find.text('Ver o que fazer'));
     await tester.pumpAndSettle();
-    expect(find.text('Ligar a Rita'), findsOneWidget);
     expect(find.text('Ligar 112'), findsOneWidget);
+    expect(find.textContaining('Ligar a '), findsNothing);
+    expect(find.textContaining('É o único cuidador'), findsOneWidget);
   });
 
-  testWidgets('junta e remove um contacto', (tester) async {
-    final controller = await open(tester);
-    await menu(tester, 'Definições');
-    await tapText(tester, 'Contactos de emergência');
-    await tester.tap(find.text('Juntar'));
+  testWidgets('com outros cuidadores, o alerta diz quem foi avisado', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      server: FakeServer()
+        ..devices = [
+          FakeServer.device(
+            others: [
+              {'name': 'Rita', 'phone': '912345678'},
+              {'name': null, 'phone': null},
+            ],
+          ),
+        ]
+        ..alerts = [FakeServer.alert(1, const Duration(minutes: 1))],
+    );
+    await tester.tap(find.text('Ver o que fazer'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Rita');
+    expect(
+      find.textContaining('Também receberam este alerta: Rita, Outro cuidador'),
+      findsOneWidget,
+    );
+    // Só se liga a quem deixou o número.
+    await tester.scrollUntilVisible(
+      find.text('Ligar a Rita'),
+      80,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Ligar a Rita'), findsOneWidget);
+    expect(find.text('Ligar a Outro cuidador'), findsNothing);
+    expect(find.textContaining('É o único cuidador'), findsNothing);
+  });
+
+  testWidgets('com outros cuidadores, pede o seu número e guarda-o', (
+    tester,
+  ) async {
+    final server = FakeServer()
+      ..devices = [
+        FakeServer.device(
+          others: [
+            {'name': 'Rita', 'phone': '912345678'},
+          ],
+        ),
+      ];
+    final controller = await open(tester, server: server);
+    await tapText(tester, 'O seu número');
     await tester.enterText(find.widgetWithText(TextField, 'Telefone'), 'abc');
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
     expect(find.text('Escreva um número válido.'), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextField, 'Telefone'),
-      '+351 912 345 678',
+      '+351 912 000 111',
     );
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
-    expect(controller.contacts.single.phone, '+351 912 345 678');
-    expect(await const ContactRepository().load(), hasLength(1));
-    await tester.tap(find.byTooltip('Remover Rita'));
+    expect(server.phone, '+351 912 000 111');
+    expect(controller.profile?.phone, '+351 912 000 111');
+    expect(find.text('O seu número'), findsNothing);
+
+    await menu(tester, 'Recetores');
+    await tapText(tester, 'Sala de estar');
+    expect(find.text('Quem recebe os alertas'), findsOneWidget);
+    expect(find.text('Você'), findsOneWidget);
+    expect(find.byTooltip('Ligar a Rita'), findsOneWidget);
+    // Apagar também se faz pela API.
+    await tapText(tester, 'Você');
+    await tester.tap(find.text('Apagar'));
     await tester.pumpAndSettle();
-    expect(await const ContactRepository().load(), isEmpty);
+    expect(server.phone, isNull);
+  });
+
+  testWidgets('na demonstração não há número a pedir', (tester) async {
+    await open(tester);
+    await menu(tester, 'Definições');
+    expect(find.text('O seu número'), findsNothing);
   });
 
   testWidgets('simular uma queda, e apagá-la', (tester) async {
@@ -350,12 +417,16 @@ void main() {
   });
 
   testWidgets('cabe num ecrã pequeno com letras grandes', (tester) async {
-    await const ContactRepository().save([
-      const Contact(name: 'Rita', phone: '912345678'),
-    ]);
     await open(
       tester,
       server: FakeServer()
+        ..devices = [
+          FakeServer.device(
+            others: [
+              {'name': 'Rita', 'phone': '912345678'},
+            ],
+          ),
+        ]
         ..alerts = [
           FakeServer.alert(2, const Duration(minutes: 2)),
           FakeServer.alert(1, const Duration(hours: 30)),

@@ -9,7 +9,6 @@ import 'package:flutter/foundation.dart';
 import '../models/alert.dart';
 import 'alert_repository.dart';
 import 'backend_api.dart';
-import 'contact_repository.dart';
 import 'notification_service.dart';
 import 'receiver_repository.dart';
 import 'room_store.dart';
@@ -43,7 +42,7 @@ enum TodoKind {
   problem,
   link,
   room,
-  contact,
+  phone,
 }
 
 /// Uma coisa à espera do cuidador.
@@ -57,7 +56,7 @@ class Todo {
 
   /// Enquanto não for resolvido, uma queda pode não ser avisada.
   bool get serious => switch (kind) {
-    TodoKind.addReceiver || TodoKind.room || TodoKind.contact => false,
+    TodoKind.addReceiver || TodoKind.room || TodoKind.phone => false,
     _ => true,
   };
 }
@@ -67,7 +66,6 @@ class AppController extends ChangeNotifier {
     this.api,
     AlertRepository? alertRepository,
     this.receiverRepository = const ReceiverRepository(),
-    this.contactRepository = const ContactRepository(),
     this.drafts = const RoomDrafts(),
     DateTime Function()? clock,
   }) : alertRepository = alertRepository ?? AlertRepository(),
@@ -87,7 +85,6 @@ class AppController extends ChangeNotifier {
   final BackendApi? api;
   final AlertRepository alertRepository;
   final ReceiverRepository receiverRepository;
-  final ContactRepository contactRepository;
   final RoomDrafts drafts;
   final DateTime Function() now;
   late final NotificationService notifications;
@@ -98,8 +95,9 @@ class AppController extends ChangeNotifier {
   List<Alert> alerts = const [];
   List<CaregiverDevice> devices = const [];
   List<KnownReceiver> known = const [];
-  List<Contact> contacts = const [];
-  String? email;
+
+  /// Quem tem a app. Nulo na demonstração, ou enquanto a API não responder.
+  CaregiverProfile? profile;
   String? error;
   bool loading = true;
   bool refreshing = false;
@@ -116,6 +114,14 @@ class AppController extends ChangeNotifier {
   bool _disposed = false;
 
   bool get demo => api == null;
+
+  String? get email => profile?.email;
+
+  /// Os outros cuidadores deste recetor: também recebem os alertas dele.
+  List<OtherCaregiver> otherCaregivers(String? deviceId) => [
+    for (final device in devices)
+      if (device.deviceId == deviceId) ...device.otherCaregivers,
+  ];
 
   // ---------------------------------------------------------------------------
   // O que os ecrãs mostram
@@ -216,12 +222,15 @@ class AppController extends ChangeNotifier {
         );
       }
     }
-    if (contacts.isEmpty) {
+    // Só faz falta quando há outra pessoa que lhe possa ligar.
+    final shared = devices.where((item) => item.otherCaregivers.isNotEmpty);
+    if (shared.isNotEmpty && profile != null && profile!.phone == null) {
       list.add(
-        const Todo(
-          TodoKind.contact,
-          'Contacto de emergência',
-          'Escolha a quem ligar com um toque quando houver um alerta.',
+        Todo(
+          TodoKind.phone,
+          'O seu número',
+          'Deixe os outros cuidadores de ${shared.first.roomName} ligarem-lhe a '
+              'partir de um alerta.',
         ),
       );
     }
@@ -258,7 +267,6 @@ class AppController extends ChangeNotifier {
   Future<void> reloadPhone() async {
     alerts = await alertRepository.load();
     known = await receiverRepository.load();
-    contacts = await contactRepository.load();
     for (final item in known) {
       if (await drafts.load(item.deviceId) != null) {
         _described[item.deviceId] = true;
@@ -284,7 +292,7 @@ class AppController extends ChangeNotifier {
     refreshing = true;
     _notify();
     try {
-      email = await api.getCaregiverEmail();
+      profile = await api.getCaregiver();
       devices = await api.listDevices();
       final history = await api.listAlerts();
       alerts = await alertRepository.update(
@@ -406,7 +414,7 @@ class AppController extends ChangeNotifier {
   Future<void> deleteDemos() => _change(alertRepository.withoutDemos);
 
   // ---------------------------------------------------------------------------
-  // Recetores e contactos
+  // Recetores e o número de quem tem a app
   // ---------------------------------------------------------------------------
 
   Future<void> rename(Receiver receiver, String name) async {
@@ -438,9 +446,11 @@ class AppController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> saveContacts(List<Contact> value) async {
-    await contactRepository.save(value);
-    contacts = value;
+  /// Lança [BackendApiException] se a API o recusar.
+  Future<void> savePhone(String phone) async {
+    final api = this.api;
+    if (api == null) return;
+    profile = await api.setPhone(phone);
     _notify();
   }
 

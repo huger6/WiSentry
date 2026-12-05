@@ -46,6 +46,8 @@ from backend.app.schemas import (
     AlertSummary,
     CaregiverIdentity,
     CaregiverDeviceSummary,
+    CaregiverUpdate,
+    OtherCaregiver,
     DeviceClaimReceipt,
     DeviceClaimRequest,
     DeviceUpdate,
@@ -260,7 +262,29 @@ def create_app(
         caregiver = get_or_create_caregiver(session, identity)
         session.commit()
         return CaregiverIdentity(
-            uid=caregiver.uid, email=caregiver.email, name=caregiver.name
+            uid=caregiver.uid,
+            email=caregiver.email,
+            name=caregiver.name,
+            phone=caregiver.phone,
+        )
+
+    @app.patch("/v1/caregivers/me", response_model=CaregiverIdentity)
+    def update_current_caregiver(
+        payload: CaregiverUpdate,
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> CaregiverIdentity:
+        """Guarda o número do cuidador, para os outros cuidadores lhe poderem ligar."""
+        identity = authenticate_caregiver(request, credentials)
+        caregiver = get_or_create_caregiver(session, identity)
+        caregiver.phone = payload.phone
+        session.commit()
+        return CaregiverIdentity(
+            uid=caregiver.uid,
+            email=caregiver.email,
+            name=caregiver.name,
+            phone=caregiver.phone,
         )
 
     @app.get(
@@ -279,7 +303,21 @@ def create_app(
             .join(CaregiverDevice, CaregiverDevice.device_id == Device.device_id)
             .where(CaregiverDevice.caregiver_uid == identity.uid)
             .order_by(Device.room_name, Device.device_id)
-        )
+        ).all()
+        # Os outros cuidadores de cada recetor, numa só consulta.
+        others: dict[str, list[OtherCaregiver]] = {}
+        for device_id, name, phone in session.execute(
+            select(CaregiverDevice.device_id, Caregiver.name, Caregiver.phone)
+            .join(Caregiver, Caregiver.uid == CaregiverDevice.caregiver_uid)
+            .where(
+                CaregiverDevice.device_id.in_([d.device_id for d in devices]),
+                CaregiverDevice.caregiver_uid != identity.uid,
+            )
+            .order_by(Caregiver.name, Caregiver.uid)
+        ):
+            others.setdefault(device_id, []).append(
+                OtherCaregiver(name=name, phone=phone)
+            )
         return [
             CaregiverDeviceSummary(
                 device_id=device.device_id,
@@ -287,6 +325,7 @@ def create_app(
                 room_name=device.room_name,
                 last_seen=device.last_seen,
                 last_heartbeat=device.last_heartbeat,
+                other_caregivers=others.get(device.device_id, []),
             )
             for device in devices
         ]

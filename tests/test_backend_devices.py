@@ -608,3 +608,47 @@ def test_the_history_is_limited_to_the_newest_falls(backend):
 
 def test_the_history_needs_a_caregiver(backend):
     assert backend.client.get("/v1/caregivers/me/alerts").status_code == 401
+
+
+# ------------------------------------------------------------------------------------------
+# Caregivers of a receiver
+# ------------------------------------------------------------------------------------------
+
+def set_phone(backend, who, phone):
+    return backend.client.patch("/v1/caregivers/me", json={"phone": phone}, headers=caregiver(who))
+
+
+def test_a_caregiver_writes_and_clears_their_own_phone(backend):
+    response = set_phone(backend, "ana", " +351 912 345 678 ")
+    assert response.status_code == 200 and response.json()["phone"] == "+351 912 345 678"
+    assert backend.client.get("/v1/caregivers/me", headers=caregiver("ana")).json()["phone"] == "+351 912 345 678"
+    for empty in ("", None):
+        assert set_phone(backend, "ana", "912345678").status_code == 200
+        assert set_phone(backend, "ana", empty).json()["phone"] is None
+
+
+@pytest.mark.parametrize("phone", ["abc", "12345", "+351 912 345 678 999 999 99", "912345678; drop"])
+def test_something_that_is_not_a_phone_is_refused(backend, phone):
+    assert set_phone(backend, "ana", phone).status_code == 422
+
+
+def test_each_caregiver_sees_the_others_of_the_same_receiver_but_not_their_email(backend):
+    backend.register("ana")
+    backend.register("bruno")
+    set_phone(backend, "bruno", "912345678")
+    # Carla has another receiver: neither her name nor her phone may appear.
+    set_phone(backend, "carla", "934567890")
+    with backend.session() as session:
+        session.get(Caregiver, "bruno").name = "Bruno"
+        session.commit()
+
+    ana = backend.client.get(URL, headers=caregiver("ana")).json()
+    assert ana[0]["other_caregivers"] == [{"name": "Bruno", "phone": "912345678"}]
+    bruno = backend.client.get(URL, headers=caregiver("bruno")).json()
+    assert bruno[0]["other_caregivers"] == [{"name": None, "phone": None}]
+    assert "example.test" not in str(ana) + str(bruno)
+
+
+def test_a_single_caregiver_has_no_one_else(backend):
+    backend.register("ana")
+    assert backend.client.get(URL, headers=caregiver("ana")).json()[0]["other_caregivers"] == []

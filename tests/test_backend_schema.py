@@ -77,15 +77,19 @@ def test_outdated_schema_is_reported() -> None:
     with pytest.raises(RuntimeError) as error:
         check_schema(engine)
     missing = str(error.value).split("Missing: ")[1].split(". ")[0].split(", ")
-    assert sorted(missing) == ["artifact_contents", "artifacts", "device_claim_attempts", "device_claims",
-                               "device_labels", "device_rooms"]
+    assert sorted(missing) == ["artifact_contents", "artifacts", "caregivers.phone", "device_claim_attempts",
+                               "device_claims", "device_labels", "device_rooms"]
 
     run_scripts(engine, SCRIPTS[3:4])
     with pytest.raises(RuntimeError, match="device_rooms"):
         check_schema(engine)
 
     run_scripts(engine, SCRIPTS[4:5])
-    with pytest.raises(RuntimeError, match=r"Missing: artifact_contents\."):
+    with pytest.raises(RuntimeError, match=r"Missing: caregivers\.phone, artifact_contents\."):
+        check_schema(engine)
+
+    run_scripts(engine, SCRIPTS[5:6])
+    with pytest.raises(RuntimeError, match=r"Missing: caregivers\.phone\."):
         check_schema(engine)
 
 

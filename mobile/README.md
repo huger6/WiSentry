@@ -57,14 +57,19 @@ As duas portas são diferentes e mudam de vez em quando. Emparelhar só é preci
 | Menu | O que tem |
 |---|---|
 | **Início** | Se está tudo bem, um alerta por ver (o ecrã fica vermelho) e o que falta fazer |
-| **Alertas** | O histórico, por dia, com filtros. Em cada alerta: o que fazer, ligar a alguém e dizer se foi mesmo uma queda |
+| **Alertas** | O histórico, por dia, com filtros. Em cada alerta: o que fazer, ligar ao 112 ou aos outros cuidadores, e dizer se foi mesmo uma queda |
 | **Recetores** | O estado de cada um, as dimensões da sala e a configuração |
-| **Definições** | Conta, notificações, contactos de emergência, testes e informação para programadores |
+| **Definições** | Conta e o seu número, notificações, testes e informação para programadores |
 
 Um alerta por ver aparece em todos os menus, numa faixa vermelha. O histórico vem da API
 (`GET /v1/caregivers/me/alerts`) e junta-se ao que está no telemóvel. Ficam só no telemóvel: se o
-alerta foi visto, se foi mesmo uma queda, e os contactos. Num telemóvel novo, os alertas com mais
+alerta foi visto e se foi mesmo uma queda. Num telemóvel novo, os alertas com mais
 de 24 horas aparecem no histórico, mas não ficam por ver.
+
+**Cuidadores.** Quem tem a app é o cuidador, por isso a app nunca lhe propõe ligar a si mesmo.
+Os alertas de um recetor chegam a todos os seus cuidadores. Se houver outros, o alerta diz quem
+mais foi avisado e permite ligar aos que deixaram o número (**Definições > O seu número**). Outra
+pessoa junta-se configurando o recetor na app dela, com o código da etiqueta.
 
 ## Configurar um recetor
 

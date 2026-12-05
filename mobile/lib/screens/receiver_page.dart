@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../services/app_controller.dart';
 import '../services/backend_api.dart';
+import '../services/native_tools.dart';
 import '../widgets/common.dart';
 import 'actions.dart';
 import 'receivers_tab.dart';
@@ -16,10 +17,19 @@ class ReceiverPage extends StatelessWidget {
     super.key,
     required this.controller,
     required this.deviceId,
+    this.tools = const NativeTools(),
   });
 
   final AppController controller;
   final String deviceId;
+  final NativeTools tools;
+
+  Future<void> _call(BuildContext context, String phone) async {
+    final opened = await tools.dial(phone);
+    if (!opened && context.mounted) {
+      showMessage(context, 'Não foi possível abrir o telefone. Ligue $phone.');
+    }
+  }
 
   Future<void> _rename(BuildContext context, Receiver receiver) async {
     final name = await showDialog<String>(
@@ -128,6 +138,7 @@ class ReceiverPage extends StatelessWidget {
           label: const Text('Medir a sala'),
         ),
       ],
+      if (receiver.linked) ..._caregivers(context, receiver),
       const SectionTitle('Opções'),
       ActionTile(
         icon: Icons.edit_outlined,
@@ -158,6 +169,47 @@ class ReceiverPage extends StatelessWidget {
         for (final entry in _labels.entries)
           if (heartbeat[entry.key] case final value?) entry.value: '$value',
       }),
+    ];
+  }
+
+  /// Quem recebe os alertas deste recetor. Quem tem a app não liga a si mesmo.
+  List<Widget> _caregivers(BuildContext context, Receiver receiver) {
+    final others = receiver.device?.otherCaregivers ?? const [];
+    final phone = controller.profile?.phone;
+    return [
+      const SectionTitle('Quem recebe os alertas'),
+      ActionTile(
+        icon: Icons.person,
+        tone: Tone.ok,
+        title: 'Você',
+        subtitle: phone ?? 'Sem número: toque para o juntar.',
+        onTap: others.isEmpty || controller.profile == null
+            ? null
+            : () => editPhone(context, controller),
+      ),
+      for (final other in others) ...[
+        const SizedBox(height: 10),
+        ActionTile(
+          icon: Icons.person_outline,
+          title: other.displayName,
+          subtitle: other.phone ?? 'Não deixou o número.',
+          trailing: switch (other.phone) {
+            final number? => IconButton(
+              tooltip: 'Ligar a ${other.displayName}',
+              onPressed: () => _call(context, number),
+              icon: const Icon(Icons.call),
+            ),
+            null => null,
+          },
+        ),
+      ],
+      const SizedBox(height: 10),
+      Text(
+        'Para juntar outra pessoa, ela configura este recetor na app dela, com o '
+        'código da etiqueta e "Associar à minha conta". Os alertas chegam a '
+        'todos.',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
     ];
   }
 

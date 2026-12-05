@@ -228,6 +228,7 @@ def test_caregiver_identity_endpoint_verifies_firebase_token(
         "uid": "firebase-user-123",
         "email": "caregiver@example.test",
         "name": None,
+        "phone": None,
     }
     with Session(engine) as session:
         caregiver = session.get(Caregiver, "firebase-user-123")

@@ -1,4 +1,4 @@
-// Definições: conta, notificações, contactos, testes e informação técnica.
+// Definições: conta, notificações, testes e informação técnica.
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -37,7 +37,7 @@ class SettingsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final notifications = controller.notifications;
-    final contacts = controller.contacts;
+    final phone = controller.profile?.phone;
     return Scaffold(
       appBar: AppBar(title: const Text('Definições')),
       body: ListView(
@@ -53,6 +53,20 @@ class SettingsTab extends StatelessWidget {
                 ? 'Sem ligação ao servidor.'
                 : controller.error ?? 'Ligado ao servidor.',
           ),
+          if (!controller.demo) ...[
+            const SizedBox(height: 10),
+            ActionTile(
+              icon: Icons.phone_outlined,
+              title: 'O seu número',
+              subtitle:
+                  phone ??
+                  'Para os outros cuidadores dos seus recetores lhe poderem '
+                      'ligar.',
+              onTap: controller.profile == null
+                  ? null
+                  : () => editPhone(context, controller),
+            ),
+          ],
           if (onSignOut != null) ...[
             const SizedBox(height: 10),
             ActionTile(
@@ -79,15 +93,6 @@ class SettingsTab extends StatelessWidget {
             title: 'Testar a notificação',
             subtitle: 'Confirme que a vê e a ouve.',
             onTap: () => _testNotification(context),
-          ),
-          const SizedBox(height: 10),
-          ActionTile(
-            icon: Icons.contact_phone_outlined,
-            title: 'Contactos de emergência',
-            subtitle: contacts.isEmpty
-                ? 'Nenhum ainda.'
-                : contacts.map((item) => item.name).join(', '),
-            onTap: () => openContacts(context, controller),
           ),
           const SectionTitle('Experimentar'),
           ActionTile(

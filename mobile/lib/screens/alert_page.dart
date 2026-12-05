@@ -7,7 +7,6 @@ import '../services/app_controller.dart';
 import '../services/native_tools.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'actions.dart';
 import 'alerts_tab.dart';
 
 class AlertPage extends StatelessWidget {
@@ -39,6 +38,10 @@ class AlertPage extends StatelessWidget {
     builder: (context, _) {
       final alert = controller.alert(eventId) ?? opened;
       final status = StatusColors.of(context);
+      final others = controller.otherCaregivers(alert.deviceId);
+      final linked = controller.devices.any(
+        (device) => device.deviceId == alert.deviceId,
+      );
       return Scaffold(
         backgroundColor: alert.pending ? status.dangerContainer : null,
         appBar: AppBar(
@@ -70,25 +73,41 @@ class AlertPage extends StatelessWidget {
             ),
             const _Advice(3, 'Não a levante à força.'),
             const SizedBox(height: 16),
-            for (final contact in controller.contacts)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: FilledButton.tonalIcon(
-                  onPressed: () => _call(context, contact.phone),
-                  icon: const Icon(Icons.call),
-                  label: Text('Ligar a ${contact.name}'),
-                ),
-              ),
             OutlinedButton.icon(
               onPressed: () => _call(context, '112'),
               icon: const Icon(Icons.emergency_outlined),
               label: const Text('Ligar 112'),
             ),
-            if (controller.contacts.isEmpty)
-              TextButton.icon(
-                onPressed: () => openContacts(context, controller),
-                icon: const Icon(Icons.contact_phone_outlined),
-                label: const Text('Juntar um contacto'),
+            if (others.isNotEmpty) ...[
+              const SectionTitle('Os outros cuidadores'),
+              Text(
+                others.length == 1
+                    ? '${others.single.displayName} também recebeu este alerta. '
+                          'Combinem quem vai ver a pessoa.'
+                    : 'Também receberam este alerta: '
+                          '${others.map((item) => item.displayName).join(', ')}. '
+                          'Combinem quem vai ver a pessoa.',
+              ),
+              const SizedBox(height: 10),
+              for (final other in others)
+                if (other.phone case final phone?)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => _call(context, phone),
+                      icon: const Icon(Icons.call),
+                      label: Text('Ligar a ${other.displayName}'),
+                    ),
+                  ),
+            ] else if (linked)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: NoticeBox(
+                  'É o único cuidador desta sala. Outra pessoa pode juntar-se: '
+                  'basta configurar o recetor na app dela, com o código da '
+                  'etiqueta.',
+                  icon: Icons.group_outlined,
+                ),
               ),
             const SectionTitle('Foi mesmo uma queda?'),
             const Text('Responda quando souber. Pode mudar depois.'),

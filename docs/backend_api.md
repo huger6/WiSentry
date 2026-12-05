@@ -229,6 +229,21 @@ When a detector goes offline, the backend sends:
 The app displays an offline notification. Device association and status are
 available in the authenticated device list.
 
+## Caregivers of a receiver
+
+Every caregiver linked to a receiver gets its pushes. In the app, the caregiver is the person
+holding the phone, so it offers to call the **other** caregivers of the receiver.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /v1/caregivers/me` | `uid`, `email`, `name` and `phone` of the caregiver |
+| `PATCH /v1/caregivers/me` | `{"phone": "+351 912 345 678"}` sets the caregiver's own number; `null` or `""` clears it. 422 when it is not a phone number. |
+| `GET /v1/caregivers/me/devices` | Each device also has `other_caregivers`: `[{"name", "phone"}]`, without the caller |
+
+- The phone is optional and written by its owner. Only the caregivers of the same receivers see
+  it, together with the name. Emails are never shared.
+- A second caregiver joins by setting up the receiver in their own app, with the label code.
+
 ## Alert history
 
 `GET /v1/caregivers/me/alerts`, with a Firebase ID token, answers the caregiver's latest

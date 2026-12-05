@@ -90,6 +90,33 @@ class CaregiverIdentity(BaseModel):
     uid: str
     email: str | None = None
     name: str | None = None
+    phone: str | None = None
+
+
+PHONE_PATTERN = re.compile(r"\+?[0-9 ()-]{6,24}")
+
+
+class CaregiverUpdate(BaseModel):
+    """O que o cuidador muda no seu perfil. Um número vazio ou nulo apaga-o."""
+
+    phone: str | None
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, value: str | None) -> str | None:
+        value = (value or "").strip()
+        if not value:
+            return None
+        if not PHONE_PATTERN.fullmatch(value) or sum(c.isdigit() for c in value) < 6:
+            raise ValueError("phone must be a phone number")
+        return value
+
+
+class OtherCaregiver(BaseModel):
+    """Outro cuidador do mesmo recetor: avisado dos mesmos alertas."""
+
+    name: str | None
+    phone: str | None
 
 
 class FcmTokenRegistration(BaseModel):
@@ -112,6 +139,8 @@ class CaregiverDeviceSummary(BaseModel):
     room_name: str
     last_seen: datetime | None
     last_heartbeat: dict | None
+    # Os outros cuidadores deste recetor, sem o email de cada um.
+    other_caregivers: list[OtherCaregiver] = Field(default_factory=list)
 
 
 class AlertSummary(BaseModel):

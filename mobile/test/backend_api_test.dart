@@ -70,10 +70,7 @@ void main() {
     );
     addTearDown(api.close);
 
-    await expectLater(
-      api.getCaregiverEmail(),
-      throwsA(isA<BackendApiException>()),
-    );
+    await expectLater(api.getCaregiver(), throwsA(isA<BackendApiException>()));
   });
 
   test('regista um recetor e devolve o token', () async {

@@ -80,7 +80,9 @@ The app's caregiver endpoints are:
 - `GET /v1/caregivers/me`: validates the Firebase ID token and synchronizes the
   caregiver profile (email and name). The name comes from the Firebase profile; a token
   without a name never erases the stored one.
-- `GET /v1/caregivers/me/devices`: lists devices linked to that caregiver.
+- `PATCH /v1/caregivers/me`: sets or clears the caregiver's own `phone`.
+- `GET /v1/caregivers/me/devices`: lists devices linked to that caregiver, each with its
+  `other_caregivers` (name and phone, never the email).
 - `POST /v1/caregivers/me/devices`: registers a receiver and returns its token once.
 - `PATCH` and `DELETE /v1/caregivers/me/devices/{device_id}`: rename its room, or leave it.
 - `GET` and `PUT /v1/caregivers/me/devices/{device_id}/room`: the room description.

@@ -1,17 +1,21 @@
 package com.example.wisentry_mobile
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -20,6 +24,9 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import com.google.ar.core.Anchor
 import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Config
@@ -39,7 +46,7 @@ import java.nio.FloatBuffer
 import java.util.Locale
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import kotlin.math.acos
+import kotlin.math.asin
 import kotlin.math.sqrt
 import org.json.JSONArray
 import org.json.JSONObject
@@ -48,9 +55,10 @@ import org.json.JSONObject
  * Mede com a câmara (ARCore). Recebe da app uma lista de passos e devolve o que foi marcado em
  * cada um. As contas da sala fazem-se em Dart (room_scan.dart).
  *
- * Tudo é devolvido em metros, a partir de um ponto do chão: y é a altura. Um passo "floor" dá
- * pontos do chão [x, y, z]. Um passo "ray" dá linhas de visão [x, y, z, dx, dy, dz]: com duas,
- * de sítios diferentes, sabe-se onde está a coisa apontada. Nenhuma imagem é guardada.
+ * Tudo é devolvido em metros, a partir de um ponto do chão: y é a altura. Um passo "floor" dá o
+ * ponto do chão no centro do ecrã [x, y, z]. Um passo "here" dá o sítio do próprio telemóvel
+ * [x, y, z]: encosta-se o telemóvel à coisa a medir. Um passo "ray" dá a linha de visão do centro
+ * do ecrã [x, y, z, dx, dy, dz]. Nenhuma imagem é guardada.
  */
 class MeasureActivity : Activity(), GLSurfaceView.Renderer {
     private class Step(data: JSONObject) {
@@ -58,20 +66,24 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
         val kind: String = data.getString("kind")
         val title: String = data.getString("title")
         val text: String = data.getString("text")
-        val again: String = data.optString("again", text) // Texto da segunda marca.
+        val again: String = data.optString("again", text) // Texto das marcas seguintes.
         val count: Int = data.optInt("count", 1)
         val optional: Boolean = data.optBoolean("optional", false)
-        val outline: Boolean = data.optBoolean("outline", false) // Liga-se ao ponto anterior.
+        val line: Boolean = data.optBoolean("line", false) // Liga as marcas e mostra a distância.
+        val apart: Float = data.optDouble("apart", 0.0).toFloat() // Distância mínima entre marcas.
     }
 
     private class Mark(val step: Int, val values: FloatArray)
 
     /** O que a câmara vê num instante, já nas coordenadas do chão. */
     private class Aim(
-        val message: String?, // Porque é que ainda não se pode marcar.
-        val ray: FloatArray? = null,
-        val floor: FloatArray? = null, // Ponto do chão para onde se aponta.
+        val message: String?, // Porque é que a câmara ainda não serve para medir.
+        val ray: FloatArray? = null, // Linha que passa no centro do ecrã.
+        val floor: FloatArray? = null, // Ponto do chão no centro do ecrã.
+        val floorProblem: String? = null, // Porque é que o centro do ecrã não dá um ponto do chão.
+        val here: FloatArray? = null, // Sítio do telemóvel, ou o de há instantes se a imagem falhou.
         val toScreen: FloatArray? = null, // Do chão para o ecrã.
+        val planes: List<FloatArray> = emptyList(), // Chão já encontrado, em pontos do ecrã.
     )
 
     private lateinit var steps: List<Step>
@@ -80,6 +92,7 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
     private lateinit var progress: TextView
     private lateinit var title: TextView
     private lateinit var text: TextView
+    private lateinit var hint: TextView
     private lateinit var markButton: Button
     private lateinit var undoButton: Button
     private lateinit var skipButton: Button
@@ -94,8 +107,11 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
     private var width = 1
     private var height = 1
     private var geometryChanged = false
-    @Volatile private var floorAnchor: Anchor? = null
+    @Volatile private var floorAnchor: Anchor? = null // Criado e largado só na thread da câmara.
     @Volatile private var startRequested = false
+    @Volatile private var resetRequested = false
+    private var lastHere: FloatArray? = null // Thread da câmara: último sítio conhecido do telemóvel.
+    private var lastHereAt = 0L
     private val view = FloatArray(16)
     private val projection = FloatArray(16)
 
@@ -129,17 +145,44 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
         // As barras do sistema não podem tapar os textos nem os botões.
         root.fitsSystemWindows = true
         setContentView(root)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                OnBackInvokedCallback { confirmLeave() },
+            )
+        }
         showStep()
+    }
+
+    /** Voltar atrás por engano não pode deitar fora o que já foi marcado. */
+    @Deprecated("Até ao Android 12; depois usa-se o OnBackInvokedDispatcher.")
+    override fun onBackPressed() = confirmLeave()
+
+    private fun confirmLeave() {
+        if (marks.isEmpty() && step == 0) {
+            finish()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Sair da medição?")
+            .setMessage("O que já marcou perde-se.")
+            .setPositiveButton("Sair") { _, _ -> finish() }
+            .setNegativeButton("Continuar", null)
+            .show()
     }
 
     private fun buildInstructions(): View {
         progress = label(13f, Color.rgb(170, 220, 235))
         title = label(21f, Color.WHITE)
         text = label(16f, Color.WHITE)
+        hint = label(15f, Color.rgb(255, 205, 110)).apply {
+            setPadding(0, dp(6), 0, 0)
+            visibility = View.GONE
+        }
         val close = Button(this, null, 0, android.R.style.Widget_Material_Button_Borderless).apply {
             setText("Sair")
             setTextColor(Color.WHITE)
-            setOnClickListener { finish() }
+            setOnClickListener { confirmLeave() }
         }
         val top = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -153,6 +196,7 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
             addView(top)
             addView(title)
             addView(text)
+            addView(hint)
             layoutParams = FrameLayout.LayoutParams(MATCH, WRAP)
         }.let { panel ->
             FrameLayout(this).apply {
@@ -219,14 +263,21 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
         // Corre em cada imagem da câmara: só mexe no que mudou.
         change(progress, "Passo ${step + 1} de ${steps.size}")
         change(title, current.title)
-        change(text, blocked() ?: if (marksOfStep().isEmpty()) current.text else current.again)
+        change(text, if (marksOfStep().isEmpty()) current.text else current.again)
+        // As instruções ficam sempre à vista; o que impede de marcar aparece por baixo.
+        val problem = blocked()
+        change(hint, problem ?: "")
+        val hintVisibility = if (problem == null) View.GONE else View.VISIBLE
+        if (hint.visibility != hintVisibility) hint.visibility = hintVisibility
         val ready = canMark()
         if (markButton.isEnabled != ready) {
             markButton.isEnabled = ready
             markButton.background = markBackground(ready)
         }
-        skipButton.visibility = if (current.optional) View.VISIBLE else View.INVISIBLE
-        undoButton.visibility = if (marks.isEmpty() && step == 0) View.INVISIBLE else View.VISIBLE
+        val skip = if (current.optional) View.VISIBLE else View.INVISIBLE
+        if (skipButton.visibility != skip) skipButton.visibility = skip
+        val undo = if (marks.isEmpty() && step == 0) View.INVISIBLE else View.VISIBLE
+        if (undoButton.visibility != undo) undoButton.visibility = undo
     }
 
     private fun change(label: TextView, value: String) {
@@ -238,34 +289,28 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
 
     /** Porque é que não se pode marcar agora, em palavras. */
     private fun blocked(): String? {
-        aim.message?.let { return it }
-        val current = steps[step]
-        val first = marksOfStep().firstOrNull()
-        if (current.kind == "ray" && first != null && !movedEnough(first.values, aim.ray)) return current.again
-        return null
-    }
-
-    private fun canMark(): Boolean {
-        if (aim.message != null) return false
         val current = steps[step]
         return when (current.kind) {
-            "start" -> true
-            "floor" -> aim.floor != null
-            else -> {
-                val first = marksOfStep().firstOrNull()
-                aim.ray != null && (first == null || movedEnough(first.values, aim.ray))
+            // O sítio de há instantes ainda serve: encostado à placa, a câmara pode não ver nada.
+            "here" -> if (aim.here != null) null else aim.message
+            "floor" -> aim.message ?: aim.floorProblem ?: aim.floor?.let {
+                if (farEnough(it)) null else "Afaste-se mais do ponto anterior."
             }
+            else -> aim.message
         }
     }
 
-    /** Duas linhas quase iguais não dizem a distância. */
-    private fun movedEnough(first: FloatArray, second: FloatArray?): Boolean {
-        if (second == null) return false
-        val moved = distance(first, second)
-        var cosine = 0f
-        for (axis in 3..5) cosine += first[axis] * second[axis]
-        val angle = Math.toDegrees(acos(cosine.coerceIn(-1f, 1f).toDouble()))
-        return moved >= MIN_MOVE_M && angle >= MIN_ANGLE_DEG
+    private fun canMark(): Boolean = when (steps[step].kind) {
+        "start" -> aim.message == null
+        "here" -> aim.here != null
+        "floor" -> aim.message == null && aim.floor?.let { farEnough(it) } == true
+        else -> aim.message == null && aim.ray != null
+    }
+
+    /** Duas marcas do mesmo passo quase no mesmo sítio não medem nada. */
+    private fun farEnough(point: FloatArray): Boolean {
+        val apart = steps[step].apart
+        return apart <= 0f || marksOfStep().all { distance(it.values, point) >= apart }
     }
 
     private fun mark() {
@@ -278,6 +323,7 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
                 return
             }
             "floor" -> marks += Mark(step, aim.floor!!)
+            "here" -> marks += Mark(step, aim.here!!)
             else -> marks += Mark(step, aim.ray!!)
         }
         if (marksOfStep().size >= current.count) nextStep() else showStep()
@@ -295,14 +341,25 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
     }
 
     private fun undo() {
-        if (marksOfStep().isEmpty() && step > 0) step--
+        if (marksOfStep().isEmpty()) {
+            if (step == 0) return
+            step--
+            // Os passos opcionais que foram saltados não têm nada para desfazer.
+            while (step > 0 && steps[step].optional && marksOfStep().isEmpty()) step--
+        }
         if (steps[step].kind == "start") {
-            floorAnchor?.detach()
-            floorAnchor = null
-            marks.clear()
+            restart()
         } else {
             marksOfStep().lastOrNull()?.let { marks.remove(it) }
+            showStep()
         }
+    }
+
+    /** Volta ao primeiro passo: as marcas só valem para o ponto do chão em que foram feitas. */
+    private fun restart() {
+        resetRequested = true // O ponto do chão larga-se na thread da câmara.
+        marks.clear()
+        step = 0
         showStep()
     }
 
@@ -320,6 +377,7 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
     }
 
     private fun fail(message: String) {
+        if (isFinishing) return
         setResult(RESULT_CANCELED, Intent().putExtra(EXTRA_ERROR, message))
         finish()
     }
@@ -410,22 +468,25 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
             runOnUiThread { fail("A câmara deixou de estar disponível.") }
         } catch (_: FatalException) {
             runOnUiThread { fail("A medição parou por um erro da câmara.") }
+        } catch (_: RuntimeException) {
+            // Uma imagem que falhou (por exemplo, a meio de uma pausa) não pode fechar a app:
+            // passa-se à seguinte.
         }
     }
 
     private fun look(session: Session, frame: Frame): Aim {
+        if (resetRequested) {
+            resetRequested = false
+            floorAnchor?.detach()
+            floorAnchor = null
+            lastHere = null
+        }
         val camera = frame.camera
+        val now = SystemClock.elapsedRealtime()
         if (camera.trackingState != TrackingState.TRACKING) {
             startRequested = false
-            return Aim(
-                when (camera.trackingFailureReason) {
-                    TrackingFailureReason.INSUFFICIENT_LIGHT -> "Está escuro. Acenda a luz da sala."
-                    TrackingFailureReason.EXCESSIVE_MOTION -> "Mova o telemóvel mais devagar."
-                    TrackingFailureReason.INSUFFICIENT_FEATURES ->
-                        "Aponte para uma zona com mais pormenores, como um tapete ou um móvel."
-                    else -> "Mova o telemóvel devagar, de um lado para o outro."
-                },
-            )
+            val recent = lastHere?.takeIf { now - lastHereAt <= HERE_GRACE_MS }
+            return Aim(trackingProblem(camera.trackingFailureReason), here = recent)
         }
         camera.getViewMatrix(view, 0)
         camera.getProjectionMatrix(projection, 0, 0.05f, 50f)
@@ -437,33 +498,71 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
 
         var anchor = floorAnchor
         if (anchor == null) {
+            val planes = floorPlanes(session)
+            val shown = screenPolygons(planes)
             val hit = frame.hitTest(width / 2f, height / 2f).firstOrNull {
                 val plane = it.trackable as? Plane
                 plane != null && plane.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
-                    plane.isPoseInPolygon(it.hitPose)
+                    plane.subsumedBy == null && plane.isPoseInPolygon(it.hitPose)
             }
             if (hit == null) {
                 startRequested = false
-                return Aim("Aponte para o chão, a uns 2 metros, e mova o telemóvel devagar.")
+                return Aim(
+                    "Ainda não encontrou o chão aqui. Mova o telemóvel devagar, a apontar para o chão.",
+                    planes = shown,
+                )
             }
-            if (!startRequested) return Aim(null)
+            // Uma mesa ou um sofá também são planos: o chão é o mais baixo, bem abaixo do telemóvel.
+            val lowest = planes.minOfOrNull { it.centerPose.ty() } ?: hit.hitPose.ty()
+            val drop = pose.ty() - hit.hitPose.ty()
+            if (drop < MIN_FLOOR_DROP_M || hit.hitPose.ty() > lowest + FLOOR_TOLERANCE_M) {
+                startRequested = false
+                return Aim(
+                    "Isso parece um móvel. Aponte para o chão, com o telemóvel à altura do peito.",
+                    planes = shown,
+                )
+            }
+            if (!startRequested) return Aim(null, planes = shown)
             startRequested = false
-            anchor = session.createAnchor(Pose.makeTranslation(hit.hitPose.translation))
+            // Preso ao plano do chão, acompanha as correções que o ARCore lhe fizer.
+            anchor = (hit.trackable as Plane).createAnchor(Pose.makeTranslation(hit.hitPose.translation))
             floorAnchor = anchor
             runOnUiThread { if (steps[step].kind == "start") nextStep() }
         }
-        if (anchor!!.trackingState != TrackingState.TRACKING) {
-            return Aim("Volte a apontar para o chão onde começou.")
+        when (anchor!!.trackingState) {
+            TrackingState.STOPPED -> {
+                anchor.detach()
+                floorAnchor = null
+                lastHere = null
+                runOnUiThread {
+                    Toast.makeText(this, "A câmara perdeu o chão. É preciso começar de novo.", Toast.LENGTH_LONG)
+                        .show()
+                    restart()
+                }
+                return Aim("A câmara perdeu o chão.")
+            }
+            TrackingState.PAUSED -> {
+                val recent = lastHere?.takeIf { now - lastHereAt <= HERE_GRACE_MS }
+                return Aim("Volte a apontar para onde já esteve, para a câmara se situar.", here = recent)
+            }
+            else -> Unit
         }
 
         val toFloor = anchor.pose.inverse()
         val from = toFloor.transformPoint(pose.translation)
+        lastHere = from
+        lastHereAt = now
         val along = normalized(toFloor.rotateVector(direction))
         var floor: FloatArray? = null
-        if (along[1] < -0.05f) {
-            val reach = -from[1] / along[1]
-            if (reach in 0.2f..MAX_REACH_M) {
+        val floorProblem = when {
+            along[1] > -0.05f -> "Aponte mais para baixo, para o chão."
+            // Rasante ao chão, um grau de erro na mão dá dezenas de centímetros na medida.
+            Math.toDegrees(asin(-along[1].toDouble())) < MIN_DROP_DEG ->
+                "Está longe demais para medir bem. Aproxime-se."
+            else -> {
+                val reach = -from[1] / along[1]
                 floor = floatArrayOf(from[0] + along[0] * reach, 0f, from[2] + along[2] * reach)
+                null
             }
         }
         val model = FloatArray(16)
@@ -472,7 +571,52 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
         anchor.pose.toMatrix(model, 0)
         Matrix.multiplyMM(viewModel, 0, view, 0, model, 0)
         Matrix.multiplyMM(toScreen, 0, projection, 0, viewModel, 0)
-        return Aim(null, from + along, floor, toScreen)
+        return Aim(null, from + along, floor, floorProblem, from, toScreen)
+    }
+
+    private fun trackingProblem(reason: TrackingFailureReason) = when (reason) {
+        TrackingFailureReason.INSUFFICIENT_LIGHT -> "Está escuro. Acenda a luz da sala."
+        TrackingFailureReason.EXCESSIVE_MOTION -> "Mova o telemóvel mais devagar."
+        TrackingFailureReason.INSUFFICIENT_FEATURES ->
+            "Aponte para uma zona com mais pormenores, como um tapete ou um móvel."
+        else -> "Mova o telemóvel devagar, de um lado para o outro."
+    }
+
+    /** Os planos horizontais virados para cima que o ARCore está a seguir. */
+    private fun floorPlanes(session: Session): List<Plane> =
+        session.getAllTrackables(Plane::class.java).filter {
+            it.trackingState == TrackingState.TRACKING && it.subsumedBy == null &&
+                it.type == Plane.Type.HORIZONTAL_UPWARD_FACING
+        }
+
+    /** O contorno de cada plano no ecrã, para se ver onde a câmara já encontrou o chão. */
+    private fun screenPolygons(planes: List<Plane>): List<FloatArray> {
+        val viewProjection = FloatArray(16)
+        Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
+        val clip = FloatArray(4)
+        val shown = mutableListOf<FloatArray>()
+        for (plane in planes) {
+            val polygon = plane.polygon
+            polygon.rewind()
+            val count = polygon.remaining() / 2
+            if (count < 3) continue
+            val center = plane.centerPose
+            val points = FloatArray(count * 2)
+            var visible = true
+            for (index in 0 until count) {
+                val local = floatArrayOf(polygon.get(), 0f, polygon.get())
+                val world = center.transformPoint(local)
+                Matrix.multiplyMV(clip, 0, viewProjection, 0, floatArrayOf(world[0], world[1], world[2], 1f), 0)
+                if (clip[3] <= 0.05f) {
+                    visible = false // Um canto atrás da câmara deformava o desenho.
+                    break
+                }
+                points[2 * index] = (clip[0] / clip[3] + 1) / 2 * width
+                points[2 * index + 1] = (1 - clip[1] / clip[3]) / 2 * height
+            }
+            if (visible) shown += points
+        }
+        return shown
     }
 
     private fun show(seen: Aim) {
@@ -498,14 +642,24 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
     // ---------------------------------------------------------------------------------------
 
     private inner class Overlay(context: Context) : View(context) {
+        private val green = Color.rgb(80, 220, 160)
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(80, 220, 160)
+            color = green
             strokeWidth = dp(3).toFloat()
             style = Paint.Style.STROKE
         }
-        private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(80, 220, 160) }
+        private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green }
         private val aimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             strokeWidth = dp(3).toFloat()
+            style = Paint.Style.STROKE
+        }
+        private val planeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(60, 80, 220, 160)
+            style = Paint.Style.FILL
+        }
+        private val planeEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(170, 80, 220, 160)
+            strokeWidth = dp(2).toFloat()
             style = Paint.Style.STROKE
         }
         private val write = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -514,38 +668,60 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
             textAlign = Paint.Align.CENTER
             setShadowLayer(8f, 0f, 0f, Color.BLACK)
         }
+        private val big = Paint(write).apply { textSize = dp(30).toFloat() }
+        private val path = Path()
 
         override fun onDraw(canvas: Canvas) {
-            val toScreen = aim.toScreen
-            if (toScreen != null) drawMarks(canvas, toScreen)
-            // Verde quando já se pode marcar.
-            aimPaint.color = if (canMark()) Color.rgb(80, 220, 160) else Color.WHITE
+            for (polygon in aim.planes) drawPolygon(canvas, polygon)
+            aim.toScreen?.let { drawMarks(canvas, it) }
+            val current = steps[step]
             val x = width / 2f
             val y = height / 2f
+            if (current.kind == "here") {
+                // Não há nada para apontar: mostra-se a altura a que o telemóvel está.
+                aim.here?.let { canvas.drawText("Altura: ${metres(it[1])}", x, y, big) }
+                return
+            }
+            // Verde quando já se pode marcar.
+            aimPaint.color = if (canMark()) green else Color.WHITE
             canvas.drawCircle(x, y, dp(18).toFloat(), aimPaint)
             canvas.drawCircle(x, y, dp(2).toFloat(), aimPaint)
             val floor = aim.floor
-            val last = marks.lastOrNull { steps[it.step].kind == "floor" }
-            if (floor != null && last != null && steps[step].outline) {
+            val last = marksOfStep().lastOrNull()
+            if (current.kind == "floor" && current.line && floor != null && last != null) {
                 canvas.drawText(metres(distance(floor, last.values)), x, y - dp(30), write)
             }
         }
 
+        private fun drawPolygon(canvas: Canvas, points: FloatArray) {
+            path.reset()
+            path.moveTo(points[0], points[1])
+            for (index in 2 until points.size step 2) path.lineTo(points[index], points[index + 1])
+            path.close()
+            canvas.drawPath(path, planeFill)
+            canvas.drawPath(path, planeEdge)
+        }
+
         private fun drawMarks(canvas: Canvas, toScreen: FloatArray) {
-            val floorMarks = marks.filter { steps[it.step].kind == "floor" }
-            for ((index, mark) in floorMarks.withIndex()) {
-                val here = project(toScreen, mark.values)
-                val before = floorMarks.getOrNull(index - 1)
-                if (before != null && steps[mark.step].outline) join(canvas, toScreen, before.values, mark.values, true)
-                if (here != null) canvas.drawCircle(here[0], here[1], dp(7).toFloat(), dot)
+            for ((index, item) in steps.withIndex()) {
+                if (item.kind != "floor" && item.kind != "here") continue
+                val list = marks.filter { it.step == index }
+                for ((position, mark) in list.withIndex()) {
+                    if (item.kind == "here") {
+                        // Um traço até ao chão ajuda a ver onde fica.
+                        val below = floatArrayOf(mark.values[0], 0f, mark.values[2])
+                        join(canvas, toScreen, below, mark.values, false)
+                    }
+                    project(toScreen, mark.values)?.let { canvas.drawCircle(it[0], it[1], dp(7).toFloat(), dot) }
+                    if (item.line && position > 0) join(canvas, toScreen, list[position - 1].values, mark.values, true)
+                }
             }
-            val corners = floorMarks.filter { steps[it.step].outline }
-            if (corners.isNotEmpty() && corners.size == steps.count { it.outline }) {
-                join(canvas, toScreen, corners.last().values, corners.first().values, true)
-            }
-            val last = floorMarks.lastOrNull()
+            val current = steps[step]
+            val last = marksOfStep().lastOrNull()
             val floor = aim.floor
-            if (last != null && floor != null && steps[step].outline) join(canvas, toScreen, last.values, floor, false)
+            if (current.kind == "floor" && current.line && last != null && floor != null) {
+                join(canvas, toScreen, last.values, floor, false)
+            }
         }
 
         private fun join(canvas: Canvas, toScreen: FloatArray, a: FloatArray, b: FloatArray, label: Boolean) {
@@ -575,9 +751,13 @@ class MeasureActivity : Activity(), GLSurfaceView.Renderer {
         const val EXTRA_STEPS = "steps"
         const val EXTRA_MARKS = "marks"
         const val EXTRA_ERROR = "error"
-        private const val MIN_MOVE_M = 0.4f
-        private const val MIN_ANGLE_DEG = 8.0
-        private const val MAX_REACH_M = 20f
+        /** O raio do centro do ecrã tem de descer pelo menos isto até ao chão. */
+        private const val MIN_DROP_DEG = 20.0
+        /** Com o telemóvel à altura do peito, uma mesa (0,75 m) fica mais perto do que isto. */
+        private const val MIN_FLOOR_DROP_M = 0.9f
+        private const val FLOOR_TOLERANCE_M = 0.15f
+        /** Encostado a uma placa, a câmara pode deixar de ver: vale o sítio de há pouco. */
+        private const val HERE_GRACE_MS = 3000L
         private const val MATCH = FrameLayout.LayoutParams.MATCH_PARENT
         private const val WRAP = FrameLayout.LayoutParams.WRAP_CONTENT
     }

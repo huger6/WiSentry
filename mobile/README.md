@@ -103,15 +103,21 @@ flutter run --dart-define=WISENTRY_DEVICE_API_URL=https://api.example.com
 
 | Forma | Como |
 |---|---|
-| **Com a câmara** | Aponta-se para os 4 cantos do chão, o recetor e o router. A porta, a zona habitual e o teto são opcionais. Precisa de um telemóvel com ARCore (Serviços Google Play para RA). |
+| **Com a câmara** | Aponta-se, de perto, para onde cada parede toca no chão (dois pontos na parede da porta, um em cada outra), e encosta-se o telemóvel ao recetor e ao router. A porta, as placas, a zona habitual e o teto são opcionais. Precisa de um telemóvel com ARCore (Serviços Google Play para RA). |
 | **Escrever as medidas** | Em metros, ou em passos (1 passo = 0,7 m). Depois toca-se no desenho para pôr o recetor e o router. |
 
 Nos dois casos, escolhe-se em que está cada placa (mesa, parede…), o que propõe logo a altura. No
 fim aparece a planta, onde se podem juntar móveis, portas e janelas.
 
-- **Contas:** a câmara dá pontos do chão e linhas de visão (`MeasureActivity.kt`). O tamanho e as
-  posições calculam-se em `lib/services/room_scan.dart`. O recetor e o router marcam-se de dois
-  sítios, e ficam onde as duas linhas se cruzam.
+- **Contas:** a câmara dá pontos do chão, o sítio do próprio telemóvel e uma linha de visão para o
+  teto (`MeasureActivity.kt`). O retângulo da sala e as posições calculam-se em
+  `lib/services/room_scan.dart`: a parede da porta dá a direção, e as outras três a largura e a
+  profundidade.
+- **Porque não os cantos:** ficam muitas vezes tapados por móveis, e um ponto do chão apontado de
+  longe, rasante, erra cerca de 30 cm por cada grau de inclinação. Por isso a câmara só aceita
+  pontos do chão a pelo menos 20° abaixo do horizonte (a menos de ~3,8 m com o telemóvel a 1,4 m).
+- **O chão:** o ARCore encontra planos horizontais, desenhados a verde. Um plano a menos de 0,9 m
+  do telemóvel, ou acima de outro mais baixo, é um móvel e não é aceite.
 - **Privacidade:** nenhuma imagem é guardada nem enviada.
 - **Sem Internet, ou antes de o recetor estar na conta:** a sala fica no telemóvel e segue sozinha
   mais tarde.

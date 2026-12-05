@@ -268,6 +268,44 @@ void main() {
     expect(room.furniture.single.area.left, 2.6);
   });
 
+  testWidgets('medir outra vez sem as placas mantém onde estavam, e as janelas', (
+    tester,
+  ) async {
+    final old = complete();
+    final store = FakeStore(
+      old.copyWith(
+        openings: [
+          ...old.openings,
+          const RoomOpening(OpeningKind.window, RoomWall.far, 1, 1.2),
+        ],
+      ),
+    );
+    final marks = CameraWorld().marks()
+      ..remove('receiver')
+      ..remove('emitter');
+    await open(
+      tester,
+      store,
+      tools: FakeTools(supported: true, marks: marks),
+    );
+    await tester.tap(find.byTooltip('Medir outra vez com a câmara'));
+    await tester.pumpAndSettle();
+    await press(tester, 'Medir');
+    await press(tester, 'Continuar');
+    await press(tester, 'Continuar');
+    await press(tester, 'Guardar');
+    final room = store.room!;
+    expect((room.width, room.depth), (4.6, 3.6));
+    expect(room.receiver.position, (x: 4.5, y: 1.0));
+    expect(room.receiver.surface, BoardSurface.table);
+    expect(room.emitter.position, (x: 0.5, y: 3.5));
+    expect(room.openings.where((item) => item.isMainDoor), hasLength(1));
+    expect(
+      room.openings.where((item) => item.kind == OpeningKind.window),
+      hasLength(1),
+    );
+  });
+
   testWidgets('uma falha da câmara aparece e deixa escrever', (tester) async {
     await open(
       tester,

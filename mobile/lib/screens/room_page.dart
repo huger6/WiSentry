@@ -131,21 +131,34 @@ class _RoomPageState extends State<RoomPage> {
       final old = _room;
       var room = scan.room;
       if (old != null) {
-        // O que a câmara não vê continua como estava.
+        // O que a câmara não mediu desta vez continua como estava, dentro da sala nova.
+        final before = old.resized(room.width, room.depth);
+        RoomBoard keep(RoomBoard measured, RoomBoard previous) =>
+            measured.position == null
+            ? previous
+            : measured.copyWith(surface: previous.surface);
         room = room.copyWith(
           kind: old.kind,
           walls: old.walls,
           ceiling: room.ceiling == null ? () => old.ceiling : null,
-          usualArea: room.usualArea == null
-              ? () => old.usualArea?.inside(room.width, room.depth)
-              : null,
-          furniture: [
-            for (final item in old.furniture)
-              item.copyWith(area: item.area.inside(room.width, room.depth)),
+          usualArea: room.usualArea == null ? () => before.usualArea : null,
+          furniture: before.furniture,
+          openings: [
+            if (marks.containsKey('door'))
+              ...room.openings
+            else
+              ...before.openings.where((item) => item.isMainDoor),
+            ...before.openings.where((item) => !item.isMainDoor),
           ],
-          receiver: room.receiver.copyWith(surface: old.receiver.surface),
-          emitter: room.emitter.copyWith(surface: old.emitter.surface),
+          receiver: keep(room.receiver, before.receiver),
+          emitter: keep(room.emitter, before.emitter),
         );
+        // Uma sala antiga sem a entrada fica com a que a câmara propôs.
+        if (!room.openings.any((item) => item.isMainDoor)) {
+          room = room.copyWith(
+            openings: [...scan.room.openings, ...room.openings],
+          );
+        }
       }
       _edit(room);
       _warnings = scan.warnings;

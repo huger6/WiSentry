@@ -129,8 +129,9 @@ class RoomStart extends StatelessWidget {
           null => 'A verificar se este telemóvel consegue…',
           false => 'Este telemóvel não consegue medir com a câmara.',
           true =>
-            'Aponte para os cantos da sala, o recetor e o router. A câmara só '
-                'mede: nenhuma imagem é guardada.',
+            'Aponte para o fundo de cada parede e encoste o telemóvel ao '
+                'recetor e ao router. A câmara só mede: nenhuma imagem é '
+                'guardada.',
         },
         onTap: cameraSupported == true ? onCamera : null,
       ),

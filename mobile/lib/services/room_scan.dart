@@ -1,5 +1,10 @@
-// Transforma o que foi marcado com a câmara na descrição da sala. A câmara dá pontos do chão
-// e linhas de visão; aqui calculam-se o tamanho da sala e a posição de cada coisa.
+// Transforma o que foi marcado com a câmara na descrição da sala.
+//
+// A câmara dá pontos do chão junto às paredes, o sítio do telemóvel encostado a cada placa e uma
+// linha de visão para o teto (MeasureActivity.kt). As paredes medem-se junto ao chão em qualquer
+// sítio livre, de perto: os cantos ficam muitas vezes tapados por móveis, e apontar de longe,
+// rasante ao chão, dá erros de dezenas de centímetros. Aqui calcula-se o retângulo da sala e a
+// posição de cada coisa nele.
 
 import 'dart:math' as math;
 
@@ -11,49 +16,19 @@ const roomScanSteps = [
   MeasureStep.start(
     'floor',
     'Encontrar o chão',
-    'Aponte para o chão, a uns 2 metros, até o círculo ficar verde. '
-        'Depois toque em Marcar.',
+    'Aponte para o chão, a uns 2 metros, e mova o telemóvel devagar. Quando o '
+        'chão aparecer a verde e o círculo ficar verde, toque em Marcar.',
   ),
   MeasureStep.floor(
-    'front_left',
-    'Canto à esquerda da porta',
-    'Fique à porta de entrada, virado para dentro. Aponte para o canto do chão '
-        'à sua esquerda, na parede da porta.',
-    outline: true,
-  ),
-  MeasureStep.floor(
-    'front_right',
-    'Canto à direita da porta',
-    'Agora o canto do chão à sua direita, na mesma parede.',
-    outline: true,
-  ),
-  MeasureStep.floor(
-    'back_right',
-    'Canto do fundo, à direita',
-    'Se um móvel tapar o canto, aponte para o sítio onde ele estaria no chão.',
-    outline: true,
-  ),
-  MeasureStep.floor(
-    'back_left',
-    'Canto do fundo, à esquerda',
-    'O último canto do chão.',
-    outline: true,
-  ),
-  MeasureStep.ray(
-    'receiver',
-    'Recetor WiSentry',
-    'Aponte para a antena do recetor e toque em Marcar.',
+    'door_wall',
+    'Parede da porta',
+    'Aponte para onde a parede da porta de entrada toca no chão, perto de uma '
+        'das pontas.',
     again:
-        'Dê dois passos para o lado e aponte outra vez para o mesmo sítio do '
-        'recetor.',
-  ),
-  MeasureStep.ray(
-    'emitter',
-    'Router Wi-Fi',
-    'Aponte para o router (ou para o emissor WiSentry) e toque em Marcar.',
-    again:
-        'Dê dois passos para o lado e aponte outra vez para o mesmo sítio do '
-        'router.',
+        'Agora perto da outra ponta da mesma parede, longe do primeiro ponto.',
+    count: 2,
+    line: true,
+    apart: 0.8,
   ),
   MeasureStep.floor(
     'door',
@@ -61,6 +36,40 @@ const roomScanSteps = [
     'Aponte para o chão, num dos lados da porta.',
     again: 'Agora o outro lado da porta.',
     count: 2,
+    optional: true,
+    line: true,
+    apart: 0.4,
+  ),
+  MeasureStep.floor(
+    'left_wall',
+    'Parede da esquerda',
+    'Com a porta nas costas, é a parede à sua esquerda. Aproxime-se e aponte '
+        'para onde ela toca no chão, num sítio sem móveis.',
+  ),
+  MeasureStep.floor(
+    'far_wall',
+    'Parede do fundo',
+    'A parede em frente à porta. Aproxime-se e aponte para onde ela toca no '
+        'chão.',
+  ),
+  MeasureStep.floor(
+    'right_wall',
+    'Parede da direita',
+    'Com a porta nas costas, é a parede à sua direita. Aproxime-se e aponte '
+        'para onde ela toca no chão.',
+  ),
+  MeasureStep.here(
+    'receiver',
+    'Recetor WiSentry',
+    'Leve o telemóvel até ao recetor, encoste a parte de cima à antena e toque '
+        'em Marcar.',
+    optional: true,
+  ),
+  MeasureStep.here(
+    'emitter',
+    'Router Wi-Fi',
+    'Agora leve o telemóvel até ao router (ou ao emissor WiSentry), encoste-o à '
+        'antena e toque em Marcar.',
     optional: true,
   ),
   MeasureStep.floor(
@@ -70,12 +79,14 @@ const roomScanSteps = [
     again: 'Agora o canto oposto da mesma zona.',
     count: 2,
     optional: true,
+    line: true,
+    apart: 0.3,
   ),
   MeasureStep.ray(
     'ceiling',
     'Altura do teto',
-    'Aponte para o canto do teto por cima do canto do fundo, à direita.',
-    count: 1,
+    'Aponte para onde uma parede toca no teto. A mais afastada de si é a mais '
+        'fácil.',
     optional: true,
   ),
 ];
@@ -90,173 +101,137 @@ class RoomScan {
   final List<String> warnings;
 }
 
-typedef _Vector = ({double x, double y, double z});
+/// Um ponto ou uma direção no chão, sem a altura (o y do ARCore).
+typedef _Flat = ({double x, double z});
 
-_Vector _vector(List<double> values, [int start = 0]) =>
-    (x: values[start], y: values[start + 1], z: values[start + 2]);
+_Flat _flat(List<double> values, [int start = 0]) =>
+    (x: values[start], z: values[start + 2]);
 
-_Vector _minus(_Vector a, _Vector b) =>
-    (x: a.x - b.x, y: a.y - b.y, z: a.z - b.z);
+_Flat _minus(_Flat a, _Flat b) => (x: a.x - b.x, z: a.z - b.z);
 
-_Vector _plus(_Vector a, _Vector b) =>
-    (x: a.x + b.x, y: a.y + b.y, z: a.z + b.z);
+_Flat _times(_Flat a, double factor) => (x: a.x * factor, z: a.z * factor);
 
-_Vector _times(_Vector a, double factor) =>
-    (x: a.x * factor, y: a.y * factor, z: a.z * factor);
+double _dot(_Flat a, _Flat b) => a.x * b.x + a.z * b.z;
 
-double _dot(_Vector a, _Vector b) => a.x * b.x + a.y * b.y + a.z * b.z;
-
-double _length(_Vector a) => math.sqrt(_dot(a, a));
-
-/// Uma linha de visão: de onde se apontou e para que lado.
-class _Ray {
-  _Ray(List<double> values)
-    : from = _vector(values),
-      along = _unit(_vector(values, 3));
-
-  _Ray.vertical(this.from) : along = (x: 0, y: 1, z: 0);
-
-  final _Vector from;
-  final _Vector along;
-
-  static _Vector _unit(_Vector a) => _times(a, 1 / _length(a));
-
-  _Vector at(double distance) => _plus(from, _times(along, distance));
-}
-
-/// O ponto onde duas linhas mais se aproximam, e a que distância passam uma da outra.
-/// Nulo quando são paralelas ou se cruzam atrás da câmara.
-({_Vector point, double gap})? _crossing(_Ray a, _Ray b) {
-  final between = _minus(a.from, b.from);
-  final cosine = _dot(a.along, b.along);
-  final divisor = 1 - cosine * cosine;
-  if (divisor < 1e-4) return null;
-  final alongA = _dot(a.along, between);
-  final alongB = _dot(b.along, between);
-  final distanceA = (cosine * alongB - alongA) / divisor;
-  final distanceB = (alongB - cosine * alongA) / divisor;
-  if (distanceA <= 0 || distanceB <= 0) return null;
-  final pointA = a.at(distanceA);
-  final pointB = b.at(distanceB);
-  return (
-    point: _times(_plus(pointA, pointB), 0.5),
-    gap: _length(_minus(pointA, pointB)),
-  );
-}
-
-/// Acima disto, as duas marcas não apontavam para a mesma coisa.
-const _maxGap = 0.4;
-
-/// Diferença aceitável entre paredes opostas.
-const _maxSkew = 0.4;
+double _length(_Flat a) => math.sqrt(_dot(a, a));
 
 const _minSide = 1.0;
 const _maxSide = 25.0;
 
-/// Calcula a sala. Lança [MeasureException] quando os cantos não fazem uma sala.
-RoomScan roomFromMarks(MeasureMarks marks) {
-  _Vector corner(String id) => switch (marks[id]) {
-    [final mark, ...] => _vector(mark),
-    _ => throw const MeasureException('Falta marcar um canto da sala.'),
-  };
-  final frontLeft = corner('front_left');
-  final frontRight = corner('front_right');
-  final backRight = corner('back_right');
-  final backLeft = corner('back_left');
-  final warnings = <String>[];
+/// Quanto uma marca pode ficar fora do retângulo antes de se avisar.
+const _maxOutside = 0.5;
 
-  // O retângulo mais parecido com os quatro cantos.
-  final across = _plus(
-    _minus(frontRight, frontLeft),
-    _minus(backRight, backLeft),
-  );
-  final into = _plus(
-    _minus(backLeft, frontLeft),
-    _minus(backRight, frontRight),
-  );
-  if (_length(across) < 2 * _minSide || _length(into) < 2 * _minSide) {
+/// Um teto mais baixo do que isto foi mal apontado.
+const _minCeiling = 1.8;
+
+/// Calcula a sala. Lança [MeasureException] quando as paredes não fazem uma sala.
+RoomScan roomFromMarks(MeasureMarks marks) {
+  List<double>? first(String id) => switch (marks[id]) {
+    [final mark, ...] => mark,
+    _ => null,
+  };
+  List<double> wall(String id, String name) =>
+      first(id) ?? (throw MeasureException('Falta marcar a parede $name.'));
+
+  // A parede da porta dá a direção da sala; o y da planta começa nela.
+  final doorWall = marks['door_wall'];
+  if (doorWall == null || doorWall.length < 2) {
+    throw const MeasureException('Falta marcar a parede da porta.');
+  }
+  final origin = _flat(doorWall[0]);
+  final along = _minus(_flat(doorWall[1]), origin);
+  if (_length(along) < 0.5) {
     throw const MeasureException(
-      'Os cantos ficaram demasiado perto uns dos outros. Meça outra vez.',
+      'Os dois pontos da parede da porta ficaram muito perto. Meça outra vez, '
+      'com eles mais afastados.',
     );
   }
-  final xAxis = _times(across, 1 / _length(across));
-  final straight = _minus(into, _times(xAxis, _dot(into, xAxis)));
-  if (_length(straight) < 2 * _minSide) {
+  final alongUnit = _times(along, 1 / _length(along));
+
+  // Para dentro da sala, a direito: da parede da porta até à do fundo.
+  final farWall = wall('far_wall', 'do fundo');
+  final toFar = _minus(_flat(farWall), origin);
+  final inward = _minus(toFar, _times(alongUnit, _dot(toFar, alongUnit)));
+  final depth = _length(inward);
+  if (depth < _minSide) {
     throw const MeasureException(
-      'Os cantos ficaram em linha. Marque-os por ordem, à volta da sala.',
+      'A parede do fundo ficou demasiado perto da parede da porta. Meça outra '
+      'vez.',
     );
   }
-  final yAxis = _times(straight, 1 / _length(straight));
-  final width = _dot(across, xAxis) / 2;
-  final depth = _dot(into, yAxis) / 2;
+  final yAxis = _times(inward, 1 / depth);
+  // A direita de quem entra. O ARCore segue a regra da mão direita, com y para cima: quem olha
+  // para (x, z) tem a direita em (-z, x). Por isso não importa se as paredes da esquerda e da
+  // direita foram trocadas.
+  final xAxis = (x: -yAxis.z, z: yAxis.x);
+
+  final left = _dot(
+    _minus(_flat(wall('left_wall', 'da esquerda')), origin),
+    xAxis,
+  );
+  final right = _dot(
+    _minus(_flat(wall('right_wall', 'da direita')), origin),
+    xAxis,
+  );
+  final start = math.min(left, right);
+  final width = (right - left).abs();
+  if (width < _minSide) {
+    throw const MeasureException(
+      'As paredes da esquerda e da direita ficaram demasiado perto. Meça outra '
+      'vez.',
+    );
+  }
   if (width > _maxSide || depth > _maxSide) {
     throw const MeasureException(
       'A sala ficou demasiado grande. Meça outra vez.',
     );
   }
-  final center = _times(
-    _plus(_plus(frontLeft, frontRight), _plus(backLeft, backRight)),
-    0.25,
-  );
-  RoomPoint place(_Vector point) {
-    final offset = _minus(point, center);
-    return (
-      x: _dot(offset, xAxis) + width / 2,
-      y: _dot(offset, yAxis) + depth / 2,
-    );
+
+  /// Onde fica, na planta, uma marca da câmara (a altura não conta).
+  RoomPoint place(List<double> values) {
+    final offset = _minus(_flat(values), origin);
+    return (x: _dot(offset, xAxis) - start, y: _dot(offset, yAxis));
   }
 
-  final corners = [
-    (frontLeft, (x: 0.0, y: 0.0)),
-    (frontRight, (x: width, y: 0.0)),
-    (backRight, (x: width, y: depth)),
-    (backLeft, (x: 0.0, y: depth)),
-  ];
-  for (final (marked, expected) in corners) {
-    final found = place(marked);
-    final error = math.sqrt(
-      math.pow(found.x - expected.x, 2) + math.pow(found.y - expected.y, 2),
+  bool outside(RoomPoint point) =>
+      point.x < -_maxOutside ||
+      point.x > width + _maxOutside ||
+      point.y < -_maxOutside ||
+      point.y > depth + _maxOutside;
+
+  final warnings = <String>[];
+  // Numa sala retangular, a parede da porta e a do fundo ficam entre as outras duas.
+  if ([doorWall[0], doorWall[1], farWall].map(place).any(outside)) {
+    warnings.add(
+      'A sala não parece um retângulo. Foi usado o retângulo mais parecido: '
+      'confirme-o no desenho.',
     );
-    if (error > _maxSkew) {
-      warnings.add(
-        'A sala não parece um retângulo. Foi usado o retângulo mais parecido.',
-      );
-      break;
-    }
   }
 
   var room = RoomDescription.empty(width, depth);
 
-  if (marks['ceiling'] case [final mark, ...]) {
-    final found = _crossing(_Ray(mark), _Ray.vertical(backRight));
-    if (found != null &&
-        found.gap <= _maxGap &&
-        found.point.y >= 1.8 &&
-        found.point.y <= maxHeight) {
-      room = room.copyWith(ceiling: () => _round(found.point.y));
+  if (first('ceiling') case final mark?) {
+    final height = _ceilingHeight(mark, place(mark), xAxis, yAxis, room);
+    if (height != null && height >= _minCeiling && height <= maxHeight) {
+      room = room.copyWith(ceiling: () => _round(height));
     } else {
       warnings.add('Não foi possível medir a altura do teto.');
     }
   }
 
   RoomBoard board(String id, String name) {
-    final lines = marks[id];
-    final found = lines == null || lines.length < 2
-        ? null
-        : _crossing(_Ray(lines[0]), _Ray(lines[1]));
-    if (found == null || found.gap > _maxGap) {
-      warnings.add('Confirme no desenho onde está o $name.');
-      if (found == null) return const RoomBoard();
-    }
-    final point = place(found.point);
+    final mark = first(id);
+    if (mark == null) return const RoomBoard();
+    final point = place(mark);
     final inside = room.limit(point);
-    if ((inside.x - point.x).abs() > 0.5 || (inside.y - point.y).abs() > 0.5) {
+    if ((inside.x - point.x).abs() > _maxOutside ||
+        (inside.y - point.y).abs() > _maxOutside) {
       warnings.add('O $name ficou fora da sala. Confirme-o no desenho.');
     }
     return RoomBoard(
       x: inside.x,
       y: inside.y,
-      height: _round(math.max(0, math.min(found.point.y, room.heightLimit))),
+      height: _round(math.max(0, math.min(mark[1], room.heightLimit))),
     );
   }
 
@@ -265,29 +240,72 @@ RoomScan roomFromMarks(MeasureMarks marks) {
     emitter: board('emitter', 'router'),
   );
 
-  if (marks['door'] case [final first, final second, ...]) {
-    final start = place(_vector(first)).x;
-    final end = place(_vector(second)).x;
+  if (marks['door'] case [final firstSide, final secondSide, ...]) {
+    final a = place(firstSide);
+    final b = place(secondSide);
+    if (a.y.abs() > 2 * _maxOutside || b.y.abs() > 2 * _maxOutside) {
+      warnings.add(
+        'A porta não ficou junto da parede da porta. Confirme-a no desenho.',
+      );
+    }
     final door = RoomOpening(
       OpeningKind.door,
       RoomWall.door,
-      math.min(start, end),
-      math.max((end - start).abs(), 0.5),
+      math.min(a.x, b.x),
+      math.max((b.x - a.x).abs(), 0.5),
     );
     room = room.copyWith(openings: [door.inside(width, depth)]);
   }
-  if (marks['usual_area'] case [final first, final second, ...]) {
-    final start = place(_vector(first));
-    final end = place(_vector(second));
+  if (marks['usual_area'] case [final firstCorner, final secondCorner, ...]) {
+    final a = place(firstCorner);
+    final b = place(secondCorner);
     final area = RoomArea(
-      math.min(start.x, end.x),
-      math.min(start.y, end.y),
-      math.max((end.x - start.x).abs(), 0.3),
-      math.max((end.y - start.y).abs(), 0.3),
+      math.min(a.x, b.x),
+      math.min(a.y, b.y),
+      math.max((b.x - a.x).abs(), 0.3),
+      math.max((b.y - a.y).abs(), 0.3),
     );
     room = room.copyWith(usualArea: () => area.inside(width, depth));
   }
   return RoomScan(room, warnings);
+}
+
+/// A altura onde a linha de visão [ray] encontra a primeira parede. Nulo se não encontrar
+/// nenhuma à frente.
+double? _ceilingHeight(
+  List<double> ray,
+  RoomPoint from,
+  _Flat xAxis,
+  _Flat yAxis,
+  RoomDescription room,
+) {
+  final direction = _flat(ray, 3);
+  final dx = _dot(direction, xAxis);
+  final dy = _dot(direction, yAxis);
+  double? nearest;
+  void meet(double t, double other, double length) {
+    // Um pouco de folga: a linha pode bater mesmo num canto.
+    if (t > 0 && other >= -0.3 && other <= length + 0.3) {
+      if (nearest == null || t < nearest!) nearest = t;
+    }
+  }
+
+  if (dx.abs() > 1e-6) {
+    for (final wallX in [0.0, room.width]) {
+      final t = (wallX - from.x) / dx;
+      meet(t, from.y + t * dy, room.depth);
+    }
+  }
+  if (dy.abs() > 1e-6) {
+    for (final wallY in [0.0, room.depth]) {
+      final t = (wallY - from.y) / dy;
+      meet(t, from.x + t * dx, room.width);
+    }
+  }
+  return switch (nearest) {
+    final t? => ray[1] + t * ray[4],
+    null => null,
+  };
 }
 
 double _round(double value) => (value * 100).round() / 100;

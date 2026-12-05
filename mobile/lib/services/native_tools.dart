@@ -7,13 +7,16 @@ import 'package:permission_handler/permission_handler.dart';
 
 /// Um passo da medição com a câmara (MeasureActivity.kt).
 class MeasureStep {
+  /// Encontrar o chão: todas as marcas seguintes são medidas a partir dele.
   const MeasureStep.start(this.id, this.title, this.text)
     : kind = 'start',
       count = 1,
       again = null,
       optional = false,
-      outline = false;
+      line = false,
+      apart = 0;
 
+  /// O ponto do chão no centro do ecrã: [x, y, z].
   const MeasureStep.floor(
     this.id,
     this.title,
@@ -21,18 +24,33 @@ class MeasureStep {
     this.count = 1,
     this.again,
     this.optional = false,
-    this.outline = false,
+    this.line = false,
+    this.apart = 0,
   }) : kind = 'floor';
 
+  /// O sítio do próprio telemóvel, encostado à coisa a medir: [x, y, z].
+  const MeasureStep.here(
+    this.id,
+    this.title,
+    this.text, {
+    this.optional = false,
+  }) : kind = 'here',
+       count = 1,
+       again = null,
+       line = false,
+       apart = 0;
+
+  /// A linha de visão do centro do ecrã: [x, y, z, dx, dy, dz].
   const MeasureStep.ray(
     this.id,
     this.title,
     this.text, {
-    this.count = 2,
-    this.again,
     this.optional = false,
   }) : kind = 'ray',
-       outline = false;
+       count = 1,
+       again = null,
+       line = false,
+       apart = 0;
 
   final String id;
   final String kind;
@@ -43,7 +61,12 @@ class MeasureStep {
   final String? again;
   final int count;
   final bool optional;
-  final bool outline;
+
+  /// Liga as marcas do passo no ecrã e mostra a distância entre elas.
+  final bool line;
+
+  /// Distância mínima entre as marcas do passo, em metros.
+  final double apart;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -53,7 +76,8 @@ class MeasureStep {
     if (again != null) 'again': again,
     'count': count,
     'optional': optional,
-    'outline': outline,
+    'line': line,
+    'apart': apart,
   };
 }
 

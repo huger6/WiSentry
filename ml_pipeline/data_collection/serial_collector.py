@@ -412,6 +412,24 @@ def _counter_delta(previous: list[int] | None, current: list[int]) -> list[int]:
     return [(new - old) & 0xFFFFFFFF for old, new in zip(previous, current)]
 
 
+def _stat_ping_replies(stat_samples: list[list[int]]) -> tuple[float, int]:
+    """Seconds covered by the STAT rows, and the ping replies counted in them.
+
+    STAT's uptime is ``esp_timer_get_time()`` cut to 32 bits, so it wraps every 71.6 minutes
+    while the counters keep growing. A reboot also sends the uptime back, but restarts the
+    counters too: ``rx`` counts every CSI callback, about 100 per second, so it tells them apart.
+    """
+    uptime, rx, ping_ok = (STAT_HEADER.index(name) for name in ('uptime_us', 'rx', 'ping_ok'))
+    elapsed_us = replies = 0
+    for previous, current in zip(stat_samples, stat_samples[1:]):
+        if current[uptime] < previous[uptime] and current[rx] < previous[rx]:
+            replies += current[ping_ok]  # Reboot: count from the new counter epoch.
+            continue
+        elapsed_us += (current[uptime] - previous[uptime]) & 0xFFFFFFFF
+        replies += (current[ping_ok] - previous[ping_ok]) & 0xFFFFFFFF
+    return elapsed_us / 1_000_000, replies
+
+
 def _update_csi_baseline(previous_seq: int | None, previous_counters: list[int] | None,
                          previous_timestamp: int | None, seq: int, timestamp: int,
                          max_gap_us: float, row: int = 0) -> tuple[int | None, list[int] | None, int, dict | None]:
@@ -750,14 +768,7 @@ def main():
         writes.put(STOP)
         writer_done.wait()
         measured_sampling_hz, segment_meta = _capture_sampling_metadata(csi_timestamp_values)
-        stat_elapsed = 0.0
-        ping_delta = 0
-        for previous, current in zip(stat_samples, stat_samples[1:]):
-            if current[0] > previous[0]:
-                stat_elapsed += (current[0] - previous[0]) / 1_000_000
-                ping_delta += (current[7] - previous[7]) & 0xFFFFFFFF
-            elif current[0] < previous[0]:  # Device reboot: count from the new counter epoch.
-                ping_delta += current[7]
+        stat_elapsed, ping_delta = _stat_ping_replies(stat_samples)
         stat_elapsed = stat_elapsed or None
         measured_ping_rate = ping_delta / stat_elapsed if stat_elapsed else None
         dominant_csi_length = max(csi_lengths, key=csi_lengths.get) if csi_lengths else None

@@ -14,6 +14,7 @@ from ml_pipeline.data_collection.serial_collector import (
     _reader,
     _receive_session_frame,
     _record_status_frame,
+    _stat_ping_replies,
     _update_csi_baseline,
 )
 from ml_pipeline.preprocessing.sampling import gap_threshold_us
@@ -69,6 +70,32 @@ def test_collector_sampling_metadata_uses_longest_segment():
     assert segment['rows'] == 994
     assert segment['duration_s'] == pytest.approx(9.93)
     assert segment['start_timestamp_us'] == 47_230_000
+
+
+def _stat_row(uptime_us, rx, ping_ok):
+    row = [0] * 14
+    row[0], row[1], row[7] = uptime_us, rx, ping_ok
+    return row
+
+
+def test_stat_ping_replies_spans_the_32_bit_uptime_wrap():
+    # test854: STAT uptime is esp_timer_get_time() cut to 32 bits; the counters kept growing.
+    # Treating the wrap as a reboot counted ping_ok twice (190 replies/s at 100 Hz).
+    start = 2**32 - 2_500_000
+    rows = [_stat_row((start + i * 1_000_000) & 0xFFFFFFFF, 26_000 + 100 * i, 25_000 + 100 * i)
+            for i in range(6)]
+    assert rows[3][0] < rows[2][0]  # The wrap happens inside the capture.
+    elapsed, replies = _stat_ping_replies(rows)
+    assert elapsed == pytest.approx(5.0)
+    assert replies == 500
+
+
+def test_stat_ping_replies_counts_a_reboot_from_the_new_epoch():
+    rows = [_stat_row(60_000_000, 6_000, 5_900), _stat_row(61_000_000, 6_100, 6_000),
+            _stat_row(4_000_000, 300, 250), _stat_row(5_000_000, 400, 350)]
+    elapsed, replies = _stat_ping_replies(rows)
+    assert elapsed == pytest.approx(2.0)  # The interval across the reboot is unknown.
+    assert replies == 100 + 250 + 100
 
 
 def test_handshake_timeout_reports_shared_decoder_and_raw_reader_diagnostics():

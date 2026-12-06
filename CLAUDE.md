@@ -124,6 +124,7 @@ python -m ml_pipeline.training.evaluate summary                               # 
 .\run_training_comparison.ps1 [-Rooms r1,r2] [-RoomSplit] [-DryRun] [-Seeds 0,1,2,3,4]   # standard comparison runs (default rooms: sala_hugo, academy_3, cozinha_mateus, sala_rodrigo), then the summary
 .\run_room_split.ps1 [-Rooms r1,r2] [-Seeds 0,1,2] [-Distill] [-DryRun]   # train on all rooms but one, test on that one, for each room
 .\run_augmentation_comparison.ps1 [-Rooms r1,r2] [-Seeds 0,1,2] [-Repeats 2] [-DryRun]   # default augmentation vs --gain-sigma 0.7 vs --gain-sigma 0.7 --noise-fraction 0.2
+.\run_distilled.ps1 [-Teachers 0,1,2,3,4] [-Threshold 0.7] [-DistillWeight 0.7] [-Patience 30] [-NoExport] [-DryRun]   # distilled cnn_gru (gain 0.7, noise 0.2), then summary and export at the threshold
 python -m ml_pipeline.training.registry {list,promote <run_id> --name X}
 python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--threshold P] [--output PATH]   # receiver model package
 python -m ml_pipeline.training.export inspect <package.wsm>

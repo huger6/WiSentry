@@ -565,6 +565,8 @@ def main():
     try:
         while True:
             if session_deadline is not None and time.monotonic() >= session_deadline:
+                if capture_start_monotonic is not None:
+                    _beep()  # Duration over while reconnecting.
                 break
             drain_markers()
             connection = None
@@ -644,6 +646,7 @@ def main():
                     now = time.monotonic()
                     host_session.heartbeat_if_due()
                     if session_deadline is not None and now >= session_deadline:
+                        _beep()  # The planned duration is over: tell the person recording.
                         raise StopIteration
                     if segments and segment_index + 1 < len(segments) and now >= segment_deadline:
                         segment_index += 1

@@ -80,9 +80,7 @@ def check_capture(path: Path, cfg: DatasetConfig = DatasetConfig(), labels_file:
         notes.append("no .meta.json found")
     elif not report["session"].get("room"):
         problems.append("no room in the session metadata")
-    if report["rate_hz"] is not None and report["rate_hz"] < MIN_RATE_HZ:
-        problems.append(f"CSI rate {report['rate_hz']:.0f} Hz (expected about 100)")
-    gaps = len(meta.get("disconnect_gaps") or []) + int(meta.get("unexplained_sequence_gaps") or 0)
+    gaps =len(meta.get("disconnect_gaps") or []) + int(meta.get("unexplained_sequence_gaps") or 0)
     if gaps:
         notes.append(f"{gaps} disconnection(s) or unexplained sequence gap(s) in the metadata")
 
@@ -99,6 +97,13 @@ def check_capture(path: Path, cfg: DatasetConfig = DatasetConfig(), labels_file:
     parsed = ParsedCapture(read.amplitudes.astype(np.float32), stamps, np.asarray(read.active_mask, dtype=bool), "")
     pieces, bounds, t0s, energies = _filter_segments(parsed, np.flatnonzero(parsed.active), cfg)
     report["duration_s"] = round(float(stamps[-1] - stamps[0]) / 1e6, 1)
+    # Frames per second over the whole capture. The metadata's rate comes from the longest
+    # gap-free stretch, which reads absurdly high when the link only delivers bursts.
+    if report["duration_s"] > 0:
+        report["rate_hz"] = (stamps.size - 1) / (float(stamps[-1] - stamps[0]) / 1e6)
+        if report["rate_hz"] < MIN_RATE_HZ:
+            problems.append(f"only {report['rate_hz']:.0f} CSI frames per second (expected about 100): "
+                            f"the link is failing, fix it before recording more")
     if not pieces:
         problems.append(f"no stretch of at least {cfg.min_segment_s + cfg.transient_s:g} s without gaps")
         return report

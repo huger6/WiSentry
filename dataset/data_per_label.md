@@ -65,7 +65,8 @@ All repetitions are recorded in **the same spot of the room**; there are no posi
 Board placement decides how strongly a fall shows up in the CSI.
 - **Measured strength.** In sala_hugo, and in cozinha_mateus with the emitter on top of the fridge, falls reached only 4–5× their capture's median, about as much as walking. In academy_3 they reached about 30×, and in cozinha_mateus with the emitter on a chair about 12×.
 - **What worked.** Both boards on tables or chairs, away from large metal objects (fridge, hi-fi), with open floor between them.
-- **Check a new setup before the batch.** Look at the first 2–3 falls in the `motion_energy` plot (`python -m ml_pipeline.visualization.generate <capture.csv>`). The fall should stand clearly above the rest of the capture, about 10× or more.
+- **Check a new setup before the batch.** Run `python -m ml_pipeline.training.check_recording` after each of the first 2–3 falls (it checks the latest capture in about a second), or look at them in the `motion_energy` plot (`python -m ml_pipeline.visualization.generate <capture.csv>`). The fall should stand clearly above the rest of the capture, about 10× or more.
+- **A few centimetres matter.** In sala_hugo on 2026-12-05, moving the emitter about 4 cm turned falls of about 60× (RSSI −53 dBm) into about 4× (RSSI −48 dBm). Keep checking during the session, and treat a change in RSSI of more than about 2 dB as a moved board.
 
 ### Session metadata
 

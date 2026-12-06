@@ -102,6 +102,7 @@ idf.py menuconfig      # receivers: "CSI capture configuration" (+ detectors: "W
 python -m ml_pipeline.data_collection.serial_collector --port COM19 --label fall_forward [--duration 60 --start-delay 5 --segment-plan plan.csv --session-file room.json --form]
 python -m ml_pipeline.preprocessing.pipeline [--regenerate y]
 python -m ml_pipeline.visualization.generate [path\to.csv] [--regenerate y] [--subcarriers variance --count 4]
+python -m ml_pipeline.training.check_recording [--last N | --from GEN | <capture.csv>]   # right after recording: fall strength (x capture median), F9 timing as training aligns it, RSSI, rate
 python -m ml_pipeline.data_collection.analyze_frames <capture.csv> --log <capture.log> [--stats <capture.stats.csv>]
 python -m ml_pipeline.preprocessing.sampling <capture.csv>        # sampling-rate / jitter / gap report
 python -m ml_pipeline.data_collection.shift_markers <test N> <seconds> [--dry-run]   # shift a capture's F9 markers (e.g. 14 -1)

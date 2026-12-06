@@ -70,6 +70,12 @@ A window on the far wall of this room has `y` = 4.5 at both ends: `"from": [0.5,
 "outline": [[0, 0], [5, 0], [5, 3], [3.5, 3], [3.5, 4.5], [0, 4.5]]
 ```
 
+A wall that ends inside the room, such as a partition between a kitchen and a living area, is walked along both sides: the outline goes to its end and comes back. If this room also had a wall from (3.5, 3) down to (3.5, 1.5):
+
+```json
+"outline": [[0, 0], [5, 0], [5, 3], [3.5, 3], [3.5, 1.5], [3.5, 3], [3.5, 4.5], [0, 4.5]]
+```
+
 ## Order of work
 
 1. Find (0, 0) and measure the two sides of the room and the ceiling.

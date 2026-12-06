@@ -141,6 +141,13 @@ def check_capture(path: Path, cfg: DatasetConfig = DatasetConfig(), labels_file:
     for event in events:
         outside[max(0, event.sample - span):event.sample + span + 1] = False
     other = float(energy[outside].max()) / median if outside.any() else 0.0
+    # In fall_recovered the person gets up after the fall, often with more movement than the
+    # fall itself; only movement before the fall competes with it.
+    rival = other
+    if label == "fall_recovered":
+        before = outside.copy()
+        before[min(event.sample for event in events):] = False
+        rival = float(energy[before].max()) / median if before.any() else 0.0
 
     for event in events:
         item = {
@@ -169,8 +176,8 @@ def check_capture(path: Path, cfg: DatasetConfig = DatasetConfig(), labels_file:
                             f"{STRONG_FALL:g}x or more)")
         elif item["strength"] < STRONG_FALL:
             notes.append(f"{where}: borderline fall ({item['strength']:g}x; aim for {STRONG_FALL:g}x or more)")
-        if other >= item["strength"]:
-            problems.append(f"{where}: another movement in this capture ({other:g}x) is as strong as the fall "
+        if rival >= item["strength"]:
+            problems.append(f"{where}: another movement in this capture ({rival:.0f}x) is as strong as the fall "
                             f"(keep still before and after it)")
         if item["at_s"] < MIN_BEFORE_S:
             problems.append(f"{where}: only {item['at_s']:.1f} s after the start (stand still for 6 s first)")

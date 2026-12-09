@@ -5,6 +5,9 @@ services:
   app:
     build: .
     image: wisentry-mobile
+    # The Android build tools for Linux (aapt2, NDK) exist only for x86_64. On a Mac with
+    # Apple Silicon this runs under Rosetta; on Windows it is the native platform.
+    platform: linux/amd64
     volumes:
       - .:/repo/mobile
       # The tests read these two folders.

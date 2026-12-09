@@ -184,7 +184,9 @@ esp_err_t lora_manager_start(void)
     ESP_LOGI(TAG, "SPI2 pins SCK=%d MISO=%d MOSI=%d CS=%d DIO0=%d RST=%d DIO1=unused",
              LORA_SX1276_SCK_GPIO, LORA_SX1276_MISO_GPIO, LORA_SX1276_MOSI_GPIO,
              LORA_SX1276_NSS_GPIO, LORA_SX1276_DIO0_GPIO, LORA_SX1276_RESET_GPIO);
-    int16_t status = s_radio.begin(868.1);
+    ConfigLoRa_t radio_config;
+    radio_config.frequency = LORA_EU868_CHANNEL_0_HZ;
+    int16_t status = s_radio.begin(radio_config);
     if (status != RADIOLIB_ERR_NONE) {
         ESP_LOGE(TAG, "SX1276/SPI initialization failed: %d", status);
         return ESP_FAIL;

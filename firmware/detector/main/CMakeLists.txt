@@ -1,6 +1,7 @@
 # Detector application: model loading, the detector task, provisioned configuration and
-# alerts to the backend. Capture, pings, Wi-Fi and the USB protocol come from the shared
-# csi_receiver component; the detector itself from fall_inference (firmware/components).
+# alerts (to the backend over Wi-Fi, or over LoRaWAN). Capture, pings, Wi-Fi and the USB
+# protocol come from the shared csi_receiver component; the detector itself from
+# fall_inference and the LoRa radio from lora_comms (firmware/components).
 
 # Default model package, embedded 4-byte aligned through a generated .S file
 # (export one with `python -m ml_pipeline.training.export build <run> --output
@@ -23,6 +24,7 @@ idf_component_register(
         "inference_task.c"
         "config_rules.c"
         "config_store.c"
+        "alert_transport.c"
         "uplink.c"
         "uplink/uplink_messages.c"
         "uplink/uplink_queue.c"

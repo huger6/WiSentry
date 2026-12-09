@@ -1,11 +1,11 @@
 idf_component_register(
-    SRCS "lora_manager.cpp" "lora_payload.cpp"
+    SRCS "lora_manager.cpp" "lora_payload.c"
     INCLUDE_DIRS "."
-    REQUIRES radiolib esp_timer nvs_flash
+    REQUIRES jgromes__radiolib esp_driver_gpio esp_driver_spi esp_timer nvs_flash
 )
 
-# Keep RadioLib and its included ESP-IDF HAL declarations compatible with this project's
-# 100 Hz FreeRTOS tick.
+# RadioLib's ESP-IDF HAL refuses to build below a 1000 Hz FreeRTOS tick; this project runs at
+# 100 Hz. lora_manager.cpp makes the waits cooperative and widens the RX windows instead.
 target_compile_definitions(${COMPONENT_LIB} PRIVATE RADIOLIB_RELAX_RTOS_TICK=1)
 idf_component_get_property(radiolib_component jgromes__radiolib COMPONENT_LIB)
 target_compile_definitions(${radiolib_component} PRIVATE RADIOLIB_RELAX_RTOS_TICK=1)

@@ -1,0 +1,36 @@
+menu "WiSentry LoRaWAN radio"
+
+config WISENTRY_LORA_DATARATE
+    int "EU868 uplink data rate (0 = SF12 ... 5 = SF7)"
+    range 0 5
+    default 3
+    help
+        Fixed data rate of every uplink (ADR is off, so the airtime stays predictable).
+        DR3 is SF9 at 125 kHz: a 5-byte payload takes about 185 ms on air. At DR0 and DR1
+        the RX1 window, which closes on a software timeout because DIO1 is not wired, runs
+        past the start of RX2, so only RX1 can receive downlinks.
+
+config WISENTRY_LORA_DUTY_CYCLE_MS_PER_HOUR
+    int "Airtime budget (ms per hour)"
+    range 1250 36000
+    default 36000
+    help
+        Each uplink waits until this budget allows it. 36000 is the legal 1 % of the EU868
+        868.0-868.6 MHz sub-band: about one uplink every 18 s at DR3. 1250 stays within
+        The Things Network fair use policy (30 s of airtime per day), at the cost of about
+        9 minutes between uplinks at DR3.
+
+config WISENTRY_LORA_TASK_PRIORITY
+    int "LoRa task priority"
+    range 1 5
+    default 1
+    help
+        Keep it below the detector and the uplink: the task spends seconds per uplink in
+        the RX windows, sleeping one tick at a time.
+
+config WISENTRY_LORA_TASK_STACK_SIZE
+    int "LoRa task stack size (bytes)"
+    range 4096 16384
+    default 8192
+
+endmenu

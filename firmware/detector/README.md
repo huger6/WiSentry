@@ -2,12 +2,14 @@
 
 This is the receiver with the on-device fall detector, and the basis of the final product.
 It captures CSI like the [collector](../collector/README.md), runs the detector on every
-frame and sends alerts to the backend.
+frame and sends alerts: to the backend over Wi-Fi, or over LoRaWAN
+([alert transport](#alert-transport-wi-fi-or-lorawan)).
 
 | Code | Where |
 |---|---|
 | Wi-Fi, pings, CSI capture, STAT diagnostics, USB collector protocol | [`components/csi_receiver`](../README.md) (shared with the collector) |
 | The pure-C detector: package parser, signal path, int8/int16 network, alarm rule | `components/fall_inference` |
+| LoRaWAN radio and payload | `components/lora_comms` |
 | Start-up, detector task, model store, configuration, alerts | `main/` |
 
 ## Build and flash
@@ -78,9 +80,22 @@ Turn it off for a receiver that only detects (the production build):
 
 The option can only be turned off while `WISENTRY_INFERENCE_ENABLE` is on.
 
+## Alert transport: Wi-Fi or LoRaWAN
+
+**WiSentry alert transport** (`WISENTRY_ALERT_TRANSPORT`) chooses where alarms, severities
+and heartbeats go. `main/alert_transport.c` routes them:
+
+- **Wi-Fi**: HTTPS to the backend, below.
+- **LoRaWAN**: 5-byte uplinks through The Things Network; the backend uplink does not
+  start. It is the default for now, for debugging; it is meant to become a fallback for the
+  Wi-Fi uplink later. Wiring, credentials, payload, duty cycle and the standalone radio test
+  are in [`docs/lorawan_test.md`](../../docs/lorawan_test.md).
+
+Wi-Fi to the access point stays on with either transport: it is the CSI source.
+
 ## Alerts to the backend
 
-Each alarm is sent to the backend twice ([contract](../../docs/backend_api.md)): `detected`
+With the Wi-Fi transport, each alarm is sent to the backend twice ([contract](../../docs/backend_api.md)): `detected`
 at once, then `assessed` with the severity about 20 s later. A heartbeat goes out every
 5 minutes and after every Wi-Fi connection.
 
@@ -112,10 +127,3 @@ at once, then `assessed` with the severity about 20 s later. A heartbeat goes ou
 
 The mock prints every event and heartbeat, plus the push it would send to the app.
 `--fail 503 --fail-count 3 --retry-after 5` exercises the retries.
-
-## LoRaWAN alerts
-
-The detector can additionally forward compact fall alerts over the SX1276 LoRa Bee. The
-component, ABP credential setup and isolated TTN first-transmission test are documented
-in [`docs/lorawan_test.md`](../../docs/lorawan_test.md). The standalone test skips Wi-Fi,
-CSI, TinyML and the backend.

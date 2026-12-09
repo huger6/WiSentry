@@ -6,7 +6,7 @@ Each firmware is its own ESP-IDF project. The code the receivers share lives onc
 | Folder | Firmware | Flash it for |
 |---|---|---|
 | [`collector/`](collector/README.md) | Receiver that streams CSI to `serial_collector.py` over USB. No model. | Recording datasets |
-| [`detector/`](detector/README.md) | Receiver with the on-device fall detector and alerts to the backend. Optionally also streams to `serial_collector.py`, to watch the detector live. | Testing the detector; the final product |
+| [`detector/`](detector/README.md) | Receiver with the on-device fall detector and alerts, to the backend over Wi-Fi or over LoRaWAN. Optionally also streams to `serial_collector.py`, to watch the detector live. | Testing the detector; the final product |
 | [`emitter/`](emitter/README.md) | SoftAP that answers the receiver's pings, with an optional router mode | The second board, always |
 | `components/` | Shared code, not a project | — |
 
@@ -20,8 +20,10 @@ The shared components:
   - Its settings appear in menuconfig under **CSI capture configuration**.
 - **`components/fall_inference/`**: the pure-C fall detector. It has no ESP-IDF headers, so
   the host tests compile the same files. Only the detector uses it.
-- **`components/lora_comms/`**: RadioLib-based EU868 ABP uplink on the SX1276, with a
-  non-blocking alert queue and a standalone TTN test mode in the detector project.
+- **`components/lora_comms/`**: LoRaWAN EU868 uplinks (ABP, RadioLib) through the SX1276
+  LoRa Bee, and the 5-byte payload they carry. Only the detector uses it, when its alerts
+  go over LoRa ([LoRaWAN](../docs/lorawan_test.md)). Its settings appear in menuconfig under
+  **WiSentry LoRaWAN radio**.
 
 A change to a component reaches both receivers at their next build. Settings are not
 shared: each project has its own `sdkconfig`. A setting both receivers should use, such as

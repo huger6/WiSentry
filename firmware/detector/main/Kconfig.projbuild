@@ -67,37 +67,60 @@ config WISENTRY_INFERENCE_BENCHMARK_WINDOWS
 
 endmenu
 
-menu "WiSentry LoRaWAN"
+menu "WiSentry alert transport"
 
-config WISENTRY_LORA_ENABLE
-    bool "Enable ABP LoRaWAN fall-alert uplink"
-    default n
+choice WISENTRY_ALERT_TRANSPORT
+    prompt "Fall alert transport"
+    default WISENTRY_ALERT_TRANSPORT_LORA
     help
-        Start the SX1276 LoRaWAN transmitter and enqueue each TinyML fall alert for
-        delivery on EU868. ABP credentials are kept in the ignored local file
-        firmware/components/lora_comms/lora_secrets.h.
+        How alarms, severities and heartbeats leave the receiver. Wi-Fi stays on with
+        either choice, because the access point's replies are the CSI source.
+
+config WISENTRY_ALERT_TRANSPORT_WIFI
+    bool "Wi-Fi: HTTPS to the backend"
+    help
+        The uplink of docs/backend_api.md. Needs a backend URL and token, and a route to
+        the internet (emitter router mode or a real router).
+
+config WISENTRY_ALERT_TRANSPORT_LORA
+    bool "LoRaWAN through The Things Network (debug)"
+    help
+        5-byte EU868 uplinks (docs/lorawan_test.md); the backend uplink does not start.
+        Needs ABP credentials in firmware/components/lora_comms/lora_secrets.h. LoRa is
+        meant to become a fallback for the Wi-Fi uplink; for debugging it replaces it.
+
+endchoice
 
 config WISENTRY_LORA_ROOM_ID
-    int "One-byte room identifier for LoRaWAN payloads"
+    int "Room ID in LoRa payloads"
     range 0 255
     default 1
+    depends on WISENTRY_ALERT_TRANSPORT_LORA || WISENTRY_LORA_STANDALONE_TEST
 
-config WISENTRY_LORA_TASK_PRIORITY
-    int "LoRa transmission task priority"
-    range 1 5
-    default 1
+config WISENTRY_LORA_HEARTBEAT_INTERVAL_MIN
+    int "LoRa heartbeat interval (minutes, 0 = none)"
+    range 0 1440
+    default 30
+    depends on WISENTRY_ALERT_TRANSPORT_LORA
+    help
+        Besides these, a heartbeat goes out at boot and at the first Wi-Fi connection.
+        Every heartbeat costs airtime that falls may need: see
+        WISENTRY_LORA_DUTY_CYCLE_MS_PER_HOUR.
 
-config WISENTRY_LORA_TASK_STACK_SIZE
-    int "LoRa transmission task stack size (bytes)"
-    range 4096 16384
-    default 8192
-
-config TEST_LORA_STANDALONE
-    bool "Standalone LoRaWAN gateway test (no Wi-Fi CSI or TinyML)"
+config WISENTRY_LORA_STANDALONE_TEST
+    bool "Standalone LoRaWAN test (no Wi-Fi, CSI or detector)"
     default n
     help
-        Bypass the detector startup and send [01 00 64] at boot, then [01 01 5F]
-        every 30 seconds. Requires valid ABP credentials in lora_secrets.h.
+        Skip the receiver entirely and exercise the LoRa path alone: a heartbeat at boot,
+        then a simulated fall (detected, then assessed 20 s later) every
+        WISENTRY_LORA_STANDALONE_INTERVAL_S. Needs ABP credentials in lora_secrets.h.
+        Do not leave it running on The Things Network.
+
+config WISENTRY_LORA_STANDALONE_INTERVAL_S
+    int "Seconds between simulated falls"
+    range 60 3600
+    default 120
+    depends on WISENTRY_LORA_STANDALONE_TEST
 
 endmenu
 

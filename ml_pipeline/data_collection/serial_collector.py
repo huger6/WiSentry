@@ -10,6 +10,7 @@ import json
 import queue
 import re
 import struct
+import sys
 import threading
 import time
 from datetime import datetime
@@ -61,7 +62,8 @@ def parse_args():
     parser.add_argument('--person-position')
     parser.add_argument('--activity')
     parser.add_argument('--form', action='store_true', help='Prompt for session metadata before the countdown.')
-    parser.add_argument('--hotkey', default='F9', help='Global function key for event markers (default: F9).')
+    parser.add_argument('--hotkey', default='F9', help='Global function key for event markers (default: F9). '
+                        'Windows only: elsewhere each Enter in the terminal is a marker.')
     parser.add_argument('--segment-plan', type=Path, help='CSV with name,duration columns for sequential segments.')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--raw-dump', type=Path,
@@ -147,13 +149,29 @@ def _function_key_to_vk(key: str) -> int:
     return 0x70 + int(key[1:]) - 1
 
 
-class GlobalHotkey:
+class _MarkerSource:
+    """Event marker presses, timed when they happen and collected by the capture loop."""
+
+    def __init__(self):
+        self._presses: queue.Queue = queue.Queue()
+
+    def drain(self) -> list[datetime]:
+        """Return and clear all press times (wall clock, captured at the key press)."""
+        presses = []
+        while True:
+            try:
+                presses.append(self._presses.get_nowait())
+            except queue.Empty:
+                return presses
+
+
+class GlobalHotkey(_MarkerSource):
     """Register and pump on the SAME thread; WM_HOTKEY goes to the registering thread."""
 
     def __init__(self, key: str):
+        super().__init__()
         self.key = key
         self._vk = _function_key_to_vk(key)
-        self._presses: queue.Queue = queue.Queue()
         self._ready = threading.Event()
         self._error: OSError | None = None
         self._thread_id: int | None = None
@@ -171,15 +189,6 @@ class GlobalHotkey:
             ctypes.windll.user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
         self._thread.join(timeout=1)
 
-    def drain(self) -> list[datetime]:
-        """Return and clear all press times (wall clock, captured at the key press)."""
-        presses = []
-        while True:
-            try:
-                presses.append(self._presses.get_nowait())
-            except queue.Empty:
-                return presses
-
     def _run(self) -> None:
         user32 = ctypes.windll.user32
         message = ctypes.wintypes.MSG()
@@ -196,6 +205,44 @@ class GlobalHotkey:
                     self._presses.put(datetime.now().astimezone())
         finally:
             user32.UnregisterHotKey(None, HOTKEY_ID)
+
+
+class TerminalMarker(_MarkerSource):
+    """Markers typed in the collector's own terminal: each Enter is one marker.
+
+    Used where GlobalHotkey cannot work, because it relies on the Windows API (macOS, Linux).
+    The terminal must have the keyboard focus.
+    """
+
+    def __init__(self, stream=None):
+        super().__init__()
+        self._stream = stream if stream is not None else sys.stdin
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self) -> 'TerminalMarker':
+        # Enter pressed during the countdown would otherwise become markers at the start.
+        if self._stream is sys.stdin and sys.stdin.isatty():
+            import termios
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+        self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        pass                                  # A blocked read cannot be interrupted; the thread is a daemon.
+
+    def _run(self) -> None:
+        while self._stream.readline():        # One line per Enter; empty at end of input.
+            self._presses.put(datetime.now().astimezone())
+
+
+def event_markers(key: str) -> _MarkerSource:
+    """The marker source of this platform: the global function key on Windows, Enter elsewhere."""
+    return GlobalHotkey(key) if sys.platform == 'win32' else TerminalMarker()
+
+
+def marker_hint(key: str) -> str:
+    """How to mark an event on this platform, for the start message."""
+    return f'Press global {key}' if sys.platform == 'win32' else 'Press Enter in this terminal'
 
 
 class EventLog:
@@ -522,8 +569,8 @@ def main():
     _beep()
     metadata['start_time'] = iso_now()
     _write_metadata(metadata_path, metadata)
-    print(f'Listening on {args.port}; saving CSI to {output_path}. Press global {args.hotkey} to mark events; Ctrl+C stops capture.')
-    hotkey = GlobalHotkey(args.hotkey).start()
+    print(f'Listening on {args.port}; saving CSI to {output_path}. {marker_hint(args.hotkey)} to mark events; Ctrl+C stops capture.')
+    hotkey = event_markers(args.hotkey).start()
     events = EventLog(events_path)
     writes: queue.Queue = queue.Queue(maxsize=8192)
     writer_done = threading.Event()

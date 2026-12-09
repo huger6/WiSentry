@@ -17,7 +17,7 @@ Recording targets **per room** for every label in `dataset/labels.md`. Every roo
 | After the event | 12–14 s (see [Fall timings](#fall-timings)) | at least 10 s after the last event |
 | Capture length | 20 s (`fall_recovered`: 30 s) | 30–60 s |
 
-- Press F9 **at impact**, not before the movement starts. The trainer aligns each marker to the motion-energy peak in [marker − 2 s, marker + 3 s].
+- Press F9 **at impact**, not before the movement starts (on macOS: Enter in the collector's terminal). The trainer aligns each marker to the motion-energy peak in [marker − 2 s, marker + 3 s].
 - Events closer than 15 s get merged by the 10 s alarm refractory period and by marker alignment.
 
 ### Fall timings

@@ -8,7 +8,9 @@ Each firmware is its own ESP-IDF project. The code the receivers share lives onc
 | [`collector/`](collector/README.md) | Receiver that streams CSI to `serial_collector.py` over USB. No model. | Capture without a model |
 | [`detector/`](detector/README.md) | Receiver with the on-device fall detector and alerts to the backend. Also streams to `serial_collector.py`, while the detector runs. | Recording datasets; testing the detector without setup |
 | [`detector_ble/`](detector_ble/README.md) | The detector, plus setup over Bluetooth or USB: Wi-Fi, room, backend, model and firmware. | The final product; trying the mobile app |
-| [`emitter/`](emitter/README.md) | SoftAP that answers the receiver's pings, with an optional router mode | The second board, always |
+| [`detector_offline/`](detector_offline/README.md) | The detector without a backend: streams to `serial_collector.py`, runs the model and only logs the falls. Always joins the emitter set in menuconfig, whatever is in NVS. | Recording datasets where the emitter has no Internet |
+| [`emitter/`](emitter/README.md) | SoftAP that answers the receiver's pings, with an optional router mode | The second board, when the receiver must reach the backend |
+| [`emitter_offline/`](emitter_offline/README.md) | The emitter as it was before router mode (commit `ea91b1d`): SoftAP only, no Internet | The second board, for recording without an upstream network |
 | `components/` | Shared code, not a project | — |
 
 The shared components:
@@ -55,7 +57,7 @@ also prints its project name and version.
 The ESP-IDF environment must be active. From the repository root:
 
 ```powershell
-cd firmware\collector        # or firmware\detector, firmware\detector_ble, firmware\emitter
+cd firmware\collector        # or firmware\detector, firmware\detector_ble, firmware\detector_offline, firmware\emitter, firmware\emitter_offline
 idf.py build
 idf.py flash monitor         # Ctrl+] closes the monitor
 ```
@@ -70,7 +72,7 @@ is no longer used and can be deleted.
 
 To switch a board between projects, run `idf.py flash` from the other
 project. A plain `flash` rewrites the bootloader, the partition table and the application.
-The collector uses the default single-app partition table. Both detectors use the same one
+The collector uses the default single-app partition table. Every detector uses the same one
 ([`detector/partitions.csv`](detector/partitions.csv)). The NVS partition is in the same
 place in all of them, so a detector keeps its configuration.
 

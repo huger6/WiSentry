@@ -37,13 +37,13 @@ The session fields are `room`, `setup`, `esp32_position`, `router_position`, `es
 [Emitter ESP32-C5]  SoftAP, 5 GHz only, ch 36 by default
         ^  ICMP echo requests every PING_INTERVAL_MS (10 ms)
         |  echo replies = QoS data frames -> CSI at about 100 Hz
-[Receiver ESP32-C5] firmware/detector (datasets + on-device model), firmware/collector (capture only), firmware/detector_ble (setup over BLE/USB)
+[Receiver ESP32-C5] firmware/detector (datasets + on-device model), firmware/collector (capture only), firmware/detector_ble (setup over BLE/USB), firmware/detector_offline (datasets + model, no backend)
         --USB Serial/JTAG, binary protocol v2-->  host PC (Python collector)
 ```
 
 - **Datasets are recorded with `firmware/detector`, on purpose** (USB collector on, `WISENTRY_USB_COLLECTOR`). Every capture since 2026-11-26 (cozinha_mateus, sala_rodrigo, the newer academy_3) has a `wisentry_detector` `firmware_id`. The CSI path is the same `csi_receiver` code as in `firmware/collector`, and the detector's ALARM/SEVERITY and statistics lines end up in the capture's `.log`. `firmware/collector` (capture only, no model) still works for recording.
 - Flash and start the emitter before the receiver. The receiver joins the emitter's SSID and channel automatically, so both must use the same SSID and password.
-- **Emitter router mode** (`EMITTER_UPLINK_ENABLE`): the emitter also joins a 5 GHz upstream network and forwards the receiver's traffic through NAPT, so alerts reach the backend. Its SoftAP then follows the upstream channel (one radio).
+- **Emitter router mode** (`EMITTER_UPLINK_ENABLE`): the emitter also joins a 5 GHz upstream network and forwards the receiver's traffic through NAPT, so alerts reach the backend. Its SoftAP then follows the upstream channel (one radio). On in the tracked `sdkconfig` since 2026-12-03. Without its upstream network the emitter probably keeps scanning and the CSI rate drops to about 25 Hz (archived sala_rodrigo captures of 2026-12-08). `firmware/emitter_offline` (since 2026-12-09) is the emitter of commit `ea91b1d`, before router mode: SoftAP only.
 - **Backend.** The API is specified in `docs/backend_api.md`, and a colleague implements it on another branch, so changes to that contract must be agreed with them. `tools/mock_backend.py` implements the device-facing part for tests.
 - The collector holds the COM port (default `COM19`). Stop it before running `idf.py flash`.
 - The receiver's firmware ID is `<project>/<version>`, for example `wisentry_collector/7551e61-dirty`. The project name is always `wisentry_<folder>`, checked by `tests/test_firmware_layout.py`.
@@ -130,7 +130,7 @@ python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-refer
 python -m ml_pipeline.training.export inspect <package.wsm>
 ```
 
-Labels must come from `dataset/labels.md`, which defines discrete events (`fall_*`, `sit_abrupt`, ...) and continuous states (`empty_room`, `walking`, ...). Falls from a chair are out of scope since 2026-12-01: their label and captures were removed, so do not record them or add a label for them. During capture, the global hotkey (F9 by default) writes event markers to `<capture>.events.csv`. `map_buds.ahk` maps the play/pause button on earbuds to F9.
+Labels must come from `dataset/labels.md`, which defines discrete events (`fall_*`, `sit_abrupt`, ...) and continuous states (`empty_room`, `walking`, ...). Falls from a chair are out of scope since 2026-12-01: their label and captures were removed, so do not record them or add a label for them. During capture, the global hotkey (F9 by default) writes event markers to `<capture>.events.csv`. `map_buds.ahk` maps the play/pause button on earbuds to F9. The hotkey uses the Windows API; on macOS and Linux (since 2026-12-09) each Enter typed in the collector's own terminal is a marker instead, and Enter pressed during the countdown is discarded.
 
 ## Architecture
 
@@ -143,7 +143,9 @@ One ESP-IDF project per firmware; the code the receivers share is in components.
 | `firmware/collector/` | Capture-only receiver (datasets are recorded with `firmware/detector`): `main/main.c` only starts telemetry → Wi-Fi → CSI capture → pings. Default single-app partitions. | `csi_receiver` (its `CMakeLists.txt` lists only that component dir) |
 | `firmware/detector/` | Receiver with the detector: `main/` holds only `main.c`. Custom `partitions.csv`. | `csi_receiver`, `detector_app`, `fall_inference`, `provisioning` |
 | `firmware/detector_ble/` | The detector plus setup over BLE and USB. Same partitions (checked by a test). No built-in network: a new board opens setup by itself. | same as `detector`, plus ESP-IDF `protocomm` and NimBLE |
+| `firmware/detector_offline/` | The detector without a backend (since 2026-12-09), for recording where the emitter has no Internet: never calls `uplink_start`, ignores the NVS configuration and always joins `WIFI_SSID`. Its `sdkconfig` and partitions are copies of the detector's; a test keeps their capture settings equal. Falls appear only as ALARM/SEVERITY lines in the capture's `.log`. | same as `detector` |
 | `firmware/emitter/` | SoftAP (+ router mode) | ESP-IDF only |
+| `firmware/emitter_offline/` | The emitter before router mode (code, menu and `sdkconfig` of commit `ea91b1d`), for recording without an upstream network | ESP-IDF only |
 | `firmware/components/csi_receiver/` | `wifi_connection.c`, `traffic_generator.c`, `diagnostics.c`, `tasks/csi_capture.c`, and the USB protocol (`tasks/telemetry.c`, `host_session.c`, `protocol_codec.c`, `session_fsm.c`). Its `Kconfig.projbuild` is the "CSI capture configuration" menu. | both receivers |
 | `firmware/components/fall_inference/` | Pure-C detector | both detectors |
 | `firmware/components/detector_app/` | `inference_task.c`, `model_store.c`, `config_store.c`, `uplink*`, `model/default_model.wsm`. Its `Kconfig.projbuild` holds the "WiSentry fall detection" and "WiSentry backend" menus. | both detectors |

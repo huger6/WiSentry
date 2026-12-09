@@ -7,8 +7,8 @@ import secrets
 
 from sqlalchemy.orm import Session
 
-from backend.app.database import Base, create_database_engine
-from backend.app.models import Device
+from backend.app.database import check_schema, create_database_engine
+from backend.app.models import DEFAULT_HEARTBEAT_INTERVAL_S, Device
 
 
 MIN_HEARTBEAT_INTERVAL_S = 60
@@ -20,7 +20,7 @@ def register_device(
     device_id: str,
     room_id: str,
     room_name: str,
-    heartbeat_interval_s: int = 300,
+    heartbeat_interval_s: int = DEFAULT_HEARTBEAT_INTERVAL_S,
 ) -> str:
     """Cria ou atualiza o registo do dispositivo e devolve o token Bearer uma única vez."""
     if not re.fullmatch(r"wisentry-[0-9a-f]{12}", device_id):
@@ -66,11 +66,11 @@ def main() -> None:
     parser.add_argument("--device-id", required=True)
     parser.add_argument("--room-id", required=True)
     parser.add_argument("--room-name", required=True)
-    parser.add_argument("--heartbeat-interval-s", type=int, default=300)
+    parser.add_argument("--heartbeat-interval-s", type=int, default=DEFAULT_HEARTBEAT_INTERVAL_S)
     args = parser.parse_args()
 
     engine = create_database_engine()
-    Base.metadata.create_all(engine)
+    check_schema(engine)
     with Session(engine) as session:
         token = register_device(
             session,

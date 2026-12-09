@@ -22,30 +22,119 @@ flutter test
 flutter build apk --debug
 ```
 
-## Configurar um ESP32-C5 por BLE
+## Executar com Docker, sem instalar o Flutter
 
-Na lista principal, escolha **Adicionar dispositivo**. Conceda as permissões
-Bluetooth pedidas, coloque o receiver em modo de configuração e siga o fluxo da
-app: selecionar o WiSentry anunciado, introduzir o PoP da etiqueta, SSID,
-palavra-passe Wi-Fi e nome da sala. A app valida a identidade com Espressif
-Security 1 antes de enviar os dados cifrados. A configuração BLE é local e não
-altera a integração Firebase/FCM.
+Com o Docker Desktop ligado, na pasta `mobile`:
 
-O fluxo requer Android e um BLE MTU de pelo menos 189. Os detalhes do protocolo,
-permissões por versão do Android, preparação manual da etiqueta PoP, ações do
-botão BOOT e recuperação estão em [provisioning.md](../docs/provisioning.md).
+```powershell
+docker compose build                                      # só da primeira vez; demora
+docker compose run --rm app flutter test
+docker compose run --rm app flutter build apk --debug
+```
+
+O ficheiro fica em `build/app/outputs/flutter-apk/app-debug.apk`. Copie-o para o telemóvel e
+abra-o. Para usar a API na internet, junte ao comando
+`--dart-define=WISENTRY_API_URL=https://api.example.com`.
+
+Para usar o `flutter run`, o telemóvel (Android 11 ou mais recente) liga-se por Wi-Fi, porque o
+Docker no Windows não vê o cabo USB. Ative **Depuração sem fios** nas opções de programador,
+toque em **Emparelhar com código**, e abra uma linha de comandos:
+
+```powershell
+docker compose run --rm app
+```
+
+```bash
+adb pair IP:PORTA_DE_EMPARELHAR
+adb connect IP:PORTA_DE_LIGACAO
+flutter run
+```
+
+As duas portas são diferentes e mudam de vez em quando. Emparelhar só é preciso uma vez.
+
+## Os menus
+
+| Menu | O que tem |
+|---|---|
+| **Início** | Se está tudo bem, um alerta por ver (o ecrã fica vermelho) e o que falta fazer |
+| **Alertas** | O histórico, por dia, com filtros. Em cada alerta: o que fazer, ligar ao 112 ou aos outros cuidadores, e dizer se foi mesmo uma queda |
+| **Recetores** | O estado de cada um, as dimensões da sala e a configuração |
+| **Definições** | Conta e o seu número, notificações, testes e informação para programadores |
+
+Um alerta por ver aparece em todos os menus, numa faixa vermelha. O histórico vem da API
+(`GET /v1/caregivers/me/alerts`) e junta-se ao que está no telemóvel. Ficam só no telemóvel: se o
+alerta foi visto e se foi mesmo uma queda. Num telemóvel novo, os alertas com mais
+de 24 horas aparecem no histórico, mas não ficam por ver.
+
+**Cuidadores.** Quem tem a app é o cuidador, por isso a app nunca lhe propõe ligar a si mesmo.
+Os alertas de um recetor chegam a todos os seus cuidadores. Se houver outros, o alerta diz quem
+mais foi avisado e permite ligar aos que deixaram o número (**Definições > O seu número**). Outra
+pessoa junta-se configurando o recetor na app dela, com o código da etiqueta.
+
+## Configurar um recetor
+
+Em **Início** ou **Recetores**, escolha **Configurar**. São 8 passos, um por página. O botão da
+lista, em cima, mostra todos; os dois opcionais podem saltar-se.
+
+1. **Encontrar o recetor**, por Bluetooth ou cabo USB-C (precisa de USB OTG).
+2. **Código da etiqueta**, de 24 caracteres. Por cabo não é pedido. Em testes, também pode
+   escrever `root`, se o firmware o aceitar.
+3. **Rede Wi-Fi**.
+4. **Nome da sala**, e associar o recetor à conta.
+5. **Testar a ligação**.
+6. **Dimensões da sala** (opcional).
+7. **Modelo** (opcional): os modelos publicados na API, com o que está em uso marcado. Os
+   firmwares instalam-se por cabo, com `tools/provision.py`.
+8. **Começar a detetar**.
+
+Enquanto mede a sala, a app mantém a ligação ao recetor. Se ela cair, oferece ligar de novo. Só
+funciona em Android. Os detalhes estão em [provisioning.md](../docs/provisioning.md).
+
+Um recetor configurado fica guardado no telemóvel, mesmo sem API. O código da etiqueta não.
+
+Com **Associar à minha conta** ligado, a app regista o recetor na API e escreve o token
+nele. Se a app usar a API por HTTPS, o recetor usa o mesmo endereço. Para indicar outro:
+
+```powershell
+flutter run --dart-define=WISENTRY_DEVICE_API_URL=https://api.example.com
+```
+
+## Dimensões da sala
+
+| Forma | Como |
+|---|---|
+| **Com a câmara** | Aponta-se, de perto, para onde cada parede toca no chão (dois pontos na parede da porta, um em cada outra), e encosta-se o telemóvel ao recetor e ao router. A porta, as placas, a zona habitual e o teto são opcionais. Precisa de um telemóvel com ARCore (Serviços Google Play para RA). |
+| **Escrever as medidas** | Em metros, ou em passos (1 passo = 0,7 m). Depois toca-se no desenho para pôr o recetor e o router. |
+
+Nos dois casos, escolhe-se em que está cada placa (mesa, parede…), o que propõe logo a altura. No
+fim aparece a planta, onde se podem juntar móveis, portas e janelas.
+
+- **Contas:** a câmara dá pontos do chão, o sítio do próprio telemóvel e uma linha de visão para o
+  teto (`MeasureActivity.kt`). O retângulo da sala e as posições calculam-se em
+  `lib/services/room_scan.dart`: a parede da porta dá a direção, e as outras três a largura e a
+  profundidade.
+- **Porque não os cantos:** ficam muitas vezes tapados por móveis, e um ponto do chão apontado de
+  longe, rasante, erra cerca de 30 cm por cada grau de inclinação. Por isso a câmara só aceita
+  pontos do chão a pelo menos 20° abaixo do horizonte (a menos de ~3,8 m com o telemóvel a 1,4 m).
+- **O chão:** o ARCore encontra planos horizontais, desenhados a verde. Um plano a menos de 0,9 m
+  do telemóvel, ou acima de outro mais baixo, é um móvel e não é aceite.
+- **Privacidade:** nenhuma imagem é guardada nem enviada.
+- **Sem Internet, ou antes de o recetor estar na conta:** a sala fica no telemóvel e segue sozinha
+  mais tarde.
+
+Ainda não escolhe o modelo: isso está planeado em [rooms.md](../docs/rooms.md).
 
 ## Modo de demonstração
 
-Sem configuração Firebase funcional, a aplicação arranca em **Modo de demonstração**.
-Use **Simular queda** para criar uma ocorrência fictícia. Estes eventos são
-identificados como `DEMONSTRAÇÃO` e ficam guardados localmente, incluindo o
-reconhecimento, entre reinícios. O reconhecimento é apenas local nesta versão;
-não é enviado para nenhum backend.
+No ecrã de início de sessão, introduza `root` no email e `root` na palavra-passe
+para entrar sem Firebase. É uma autenticação fictícia, apenas para
+demonstrações: não dá acesso à API nem regista o token FCM, e a sessão mantém-se
+até **Terminar sessão**. Sem configuração Firebase funcional, é a única forma de
+entrar.
 
-Depois de configurar Firebase, a aplicação continua a disponibilizar **Simular
-queda**. Assim é possível distinguir claramente entre eventos fictícios e
-notificações reais recebidas pelo FCM.
+Em **Definições**, **Simular uma queda** cria uma ocorrência fictícia, com a palavra
+*Demonstração*, e **Testar a notificação** mostra como é um aviso. Com uma conta real também
+funcionam.
 
 ## Ativar Firebase/FCM
 
@@ -91,11 +180,6 @@ utilizador forçar a paragem da aplicação.
 
 ## Limitações e próximos passos
 
-- Ainda não há um fluxo de associação disponível na app nem administração de
-  salas ou sincronização do reconhecimento de alertas com o backend. A
-  associação atual é feita apenas por um comando administrativo no backend.
-- A lista mostra o último sinal recebido, mas ainda não sincroniza continuamente
-  o estado dos detetores.
-- A app comunica com o backend por HTTPS em produção e recebe os alertas via
-  FCM; o emparelhamento seguro entre cuidador e dispositivo ainda tem de ser
-  definido.
+- Dizer que um alerta foi visto, ou se foi uma queda, não é sincronizado com o backend.
+- As salas descritas na app são sempre retângulos, sem móveis rodados.
+- A medição com a câmara ainda não foi experimentada num telemóvel.

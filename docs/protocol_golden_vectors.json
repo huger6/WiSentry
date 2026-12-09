@@ -48,6 +48,18 @@
       "type": "STATUS",
       "payload": "0001d2040000000000000000000000640000001400000003000000010000000900000002000000",
       "frame": "c35a020827000001d20400000000000000000000006400000014000000030000000100000009000000020000005d46dbde"
+    },
+    {
+      "name": "provision_get_info",
+      "type": "PROVISION",
+      "payload": "0107",
+      "frame": "c35a020902000107b00e6cdc"
+    },
+    {
+      "name": "provision_result_setup_required",
+      "type": "PROVISION_RESULT",
+      "payload": "83070c",
+      "frame": "c35a020a030083070cd4e84c49"
     }
   ]
 }

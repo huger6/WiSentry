@@ -1,6 +1,7 @@
 # Collector firmware
 
-This is the receiver for recording datasets. It joins the [emitter](../emitter/README.md)'s
+This is the capture-only receiver. Datasets are recorded with the
+[detector](../detector/README.md), which streams the same CSI while its model runs. It joins the [emitter](../emitter/README.md)'s
 SoftAP, pings it every 10 ms and captures the CSI of the replies. During a session it
 streams the CSI, STAT and LOG frames to `serial_collector.py` over USB Serial/JTAG
 ([protocol](../../docs/protocol.md)). It runs no model and makes no connection to the
@@ -35,6 +36,6 @@ holds the COM port.
 ## Checking the firmware
 
 At the start of every capture, `serial_collector.py` prints the receiver's firmware ID.
-With this firmware it reads `wisentry_collector/<version>`. Any other ID means a different
-firmware is flashed, and the collector prints a warning
+With this firmware it reads `wisentry_collector/<version>`; with the detector,
+`wisentry_detector/<version>`
 ([which firmware is on the board?](../README.md#which-firmware-is-on-the-board)).

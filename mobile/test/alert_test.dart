@@ -99,6 +99,75 @@ void main() {
     );
   });
 
+  test('guarda a resposta do cuidador e conta-a como visto', () {
+    final answered = repository
+        .setOutcome([sample()], 'evento-1', AlertOutcome.fall)
+        .single;
+    expect(answered.pending, isFalse);
+    expect(Alert.fromJson(answered.toJson())?.outcome, AlertOutcome.fall);
+    expect(
+      Alert.fromJson(answered.toJson()..['outcome'] = 'nova')?.outcome,
+      isNull,
+    );
+  });
+
+  test('o histórico não volta a pôr por ver o que já foi visto', () {
+    final seen = sample(acknowledged: true);
+    final recent = Alert(
+      eventId: 'evento-2',
+      roomId: 'sala-1',
+      roomName: 'Sala',
+      occurredAt: date.add(const Duration(hours: 30)),
+    );
+    final merged = repository.mergeHistory(
+      [seen],
+      [recent, sample().copyWith(severity: 'recovered', roomName: 'Quarto')],
+      now: date.add(const Duration(hours: 31)),
+    );
+    expect(merged, hasLength(2));
+    expect(merged.first.pending, isTrue);
+    expect(merged.last.acknowledged, isTrue);
+    expect(
+      (merged.last.severity, merged.last.roomName),
+      ('recovered', 'Quarto'),
+    );
+  });
+
+  test('um alerta que chegou por notificação fica por ver até ser visto', () {
+    final merged = repository.mergeHistory(
+      [sample()],
+      [sample()],
+      now: date.add(const Duration(days: 5)),
+    );
+    expect(merged.single.pending, isTrue);
+  });
+
+  test('um alerta antigo que só o histórico conhece não fica por ver', () {
+    final merged = repository.mergeHistory(const [], [
+      sample(),
+    ], now: date.add(const Duration(hours: 25)));
+    expect(merged.single.pending, isFalse);
+    expect(merged.single.acknowledged, isFalse);
+    expect(Alert.fromJson(merged.single.toJson())?.fromHistory, isTrue);
+  });
+
+  test('sabe de que recetor é o alerta', () {
+    expect(
+      sample(eventId: 'wisentry-a0b1c2d3e4f5-12-3').deviceId,
+      'wisentry-a0b1c2d3e4f5',
+    );
+    expect(sample(eventId: 'demo-1').deviceId, isNull);
+  });
+
+  test('o telemóvel guarda só os mais recentes', () async {
+    SharedPreferences.setMockInitialValues({});
+    await repository.save([
+      for (var i = 0; i < AlertRepository.maxAlerts + 5; i++)
+        sample(eventId: 'evento-$i'),
+    ]);
+    expect(await repository.load(), hasLength(AlertRepository.maxAlerts));
+  });
+
   test('alterações seguidas partem da lista guardada mais recente', () async {
     SharedPreferences.setMockInitialValues({});
 

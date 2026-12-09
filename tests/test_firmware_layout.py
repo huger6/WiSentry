@@ -12,8 +12,8 @@ from ml_pipeline.data_collection.serial_collector import (DATASET_FIRMWARE, FIRM
                                                           _declared_config, firmware_project)
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECTS = ('collector', 'detector', 'emitter')
-RECEIVERS = ('collector', 'detector')
+PROJECTS = ('collector', 'detector', 'detector_ble', 'emitter')
+RECEIVERS = ('collector', 'detector', 'detector_ble')
 
 
 @pytest.mark.parametrize('folder', PROJECTS)
@@ -42,14 +42,48 @@ def test_collector_defaults_to_the_dataset_firmware():
     assert (FIRMWARE_DIR / DATASET_FIRMWARE / 'sdkconfig').is_file()
 
 
-def test_detector_reaches_the_shared_components_and_collector_only_the_receiver():
-    detector = (ROOT / 'firmware/detector/CMakeLists.txt').read_text()
+def test_detectors_reach_the_shared_components_and_collector_only_the_receiver():
     collector = (ROOT / 'firmware/collector/CMakeLists.txt').read_text()
-    assert '../components"' in detector
+    for folder in ('detector', 'detector_ble'):
+        assert '../components"' in (ROOT / 'firmware' / folder / 'CMakeLists.txt').read_text()
     assert '../components/csi_receiver"' in collector
 
 
+def test_both_detectors_use_the_same_partitions():
+    # A board can switch between them without losing its configuration or its model.
+    tables = [(ROOT / 'firmware' / folder / 'partitions.csv').read_text() for folder in ('detector', 'detector_ble')]
+    assert tables[0] == tables[1]
+
+
+@pytest.mark.parametrize('config', ('sdkconfig', 'sdkconfig.defaults'))
+@pytest.mark.parametrize('line', ['CONFIG_IDF_TARGET="esp32c5"', 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y',
+                                  'CONFIG_BT_NIMBLE_ENABLED=y', 'CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=517',
+                                  'CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=8192', 'CONFIG_WIFI_SSID=""',
+                                  'CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y',
+                                  'CONFIG_PARTITION_TABLE_CUSTOM=y'])
+def test_detector_ble_settings_that_setup_depends_on(config, line):
+    lines = (ROOT / 'firmware/detector_ble' / config).read_text().splitlines()
+    assert line in lines
+    # idf.py may reset a value that its "# default:" mark says nobody chose.
+    assert lines[lines.index(line) - 1] != '# default:' or line == 'CONFIG_IDF_TARGET="esp32c5"'
+
+
+@pytest.mark.parametrize('folder', ('detector', 'detector_ble'))
+def test_every_source_listed_in_cmake_exists(folder):
+    main = ROOT / 'firmware' / folder / 'main'
+    listed = set(re.findall(r'"([\w/]+\.c)"', (main / 'CMakeLists.txt').read_text()))
+    assert listed == {path.name for path in main.glob('*.c')}
+
+
+@pytest.mark.parametrize('component', ('csi_receiver', 'detector_app', 'fall_inference', 'provisioning'))
+def test_every_component_source_exists_and_is_listed(component):
+    folder = ROOT / 'firmware/components' / component
+    listed = set(re.findall(r'"([\w/]+\.c)"', (folder / 'CMakeLists.txt').read_text()))
+    assert listed == {path.relative_to(folder).as_posix() for path in folder.rglob('*.c')}
+
+
 @pytest.mark.parametrize('firmware_id, project', [
+    ('wisentry_detector_ble/7551e61', 'detector_ble'),
     ('wisentry_collector/7551e61-dirty', 'collector'),
     ('wisentry_detector/v0.2-3-gabc1234', 'detector'),
     ('9cb2007', None),          # builds from before the firmware/<project> layout

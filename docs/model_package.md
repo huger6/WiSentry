@@ -15,7 +15,7 @@ The receiver runs exactly one package at a time:
 
 | Source | Where | How it gets there |
 |---|---|---|
-| Default | Embedded in the application image | Built in from `firmware/detector/main/model/default_model.wsm` |
+| Default | Embedded in the application image | Built in from `firmware/components/detector_app/model/default_model.wsm` |
 | Uploaded | `model` flash partition (256 KB) | Provisioning over BLE or USB ([provisioning.md](provisioning.md)); later, downloaded from the backend |
 
 - **Which one runs.** The uploaded package runs when one is stored and passes
@@ -405,7 +405,7 @@ python -m ml_pipeline.training.export inspect <package.wsm>
 
 `<run>` is a run directory, a run id under `models/runs`, or a name under `models/registry`.
 The package goes to `<run>/model.wsm` unless `--output` is given. To change the model
-embedded in the firmware, write it to `firmware/detector/main/model/default_model.wsm`.
+embedded in the firmware, write it to `firmware/components/detector_app/model/default_model.wsm`.
 
 ## Validation rules
 
@@ -414,7 +414,7 @@ The model store checks, in this order:
 1. The size is between 32 + 32 bytes and the `model` partition size (256 KB), and equals
    `total_size`.
 2. The SHA-256 trailer matches. For packages received over provisioning, it must also
-   match the hash announced in `MODEL_BEGIN`.
+   match the hash announced in `UPLOAD_BEGIN`.
 3. `magic`, `format_version == 1` and `header_size == 32`.
 4. Sections:
    - every section lies inside the file;

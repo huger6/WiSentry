@@ -1,16 +1,16 @@
 # Detector firmware
 
-This is the receiver with the on-device fall detector, and the basis of the final product.
+This is the receiver with the on-device fall detector. [`detector_ble`](../detector_ble/README.md)
+adds setup over Bluetooth and USB to it.
 It captures CSI like the [collector](../collector/README.md), runs the detector on every
-frame and sends alerts: to the backend over Wi-Fi, or over LoRaWAN
-([alert transport](#alert-transport-wi-fi-or-lorawan)).
+frame and sends alerts to the backend.
 
 | Code | Where |
 |---|---|
 | Wi-Fi, pings, CSI capture, STAT diagnostics, USB collector protocol | [`components/csi_receiver`](../README.md) (shared with the collector) |
 | The pure-C detector: package parser, signal path, int8/int16 network, alarm rule | `components/fall_inference` |
-| LoRaWAN radio and payload | `components/lora_comms` |
-| Start-up, detector task, model store, configuration, alerts | `main/` |
+| Detector task, model store, configuration, alerts | `components/detector_app` (shared with `detector_ble`) |
+| Start-up | `main/` |
 
 ## Build and flash
 
@@ -30,8 +30,8 @@ The detector uses the custom table in [`partitions.csv`](partitions.csv) on 4 MB
 | Partition | Size | Use |
 |---|---:|---|
 | `nvs` | 24 KB | Wi-Fi driver data, the provisioned configuration and the boot counter |
-| `otadata`, `ota_0`, `ota_1` | 8 KB, 2 × 1792 KB | `idf.py flash` writes the application to `ota_0`. `ota_1` is reserved for future updates over the air. |
-| `model` | 256 KB | The model package uploaded through [provisioning](../../docs/provisioning.md), if any. Otherwise the default package embedded in the application runs. |
+| `otadata`, `ota_0`, `ota_1` | 8 KB, 2 × 1792 KB | `idf.py flash` writes the application to `ota_0`. `ota_1` is used only by `detector_ble`, to install a new firmware. |
+| `model` | 256 KB | The model package uploaded with `detector_ble`, if any. Otherwise the default package embedded in the application runs. |
 | `coredump` | 64 KB | Reserved for `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH` |
 
 ## Fall detection
@@ -40,7 +40,9 @@ The detector (`components/fall_inference`, pure C) runs on every CSI frame:
 
 - **Model.** A model package ([format](../../docs/model_package.md)) holds the signal
   processing, the int8/int16 network and the alarm rule.
-  - The default package is built in from `main/model/default_model.wsm`.
+  - The default package is built in from `components/detector_app/model/default_model.wsm`.
+    Since 2026-12-04 it is the distilled 4-room student of run
+    `20261203_211423_cnn_gru_capture_f0ad3c`, exported with `--threshold 0.6`.
   - An uploaded package in the `model` partition replaces it when it validates.
 - **Tasks.** The detector task runs at priority 3, below telemetry. CSI capture stays on
   even without a USB session.
@@ -49,12 +51,11 @@ The detector (`components/fall_inference`, pure C) runs on every CSI frame:
   [`docs/firmware-validation.md`](../../docs/firmware-validation.md) lists the log lines
   and the measurements still pending.
 - **Configuration.** The options are under **WiSentry fall detection** in menuconfig.
-  Turning `WISENTRY_INFERENCE_ENABLE` off leaves capture only. For dataset recording, use
-  the collector instead.
+  Turning `WISENTRY_INFERENCE_ENABLE` off leaves capture only.
 - **Changing the default model:**
 
   ```powershell
-  python -m ml_pipeline.training.export build <run_id> --output firmware\detector\main\model\default_model.wsm
+  python -m ml_pipeline.training.export build <run_id> --output firmware\components\detector_app\model\default_model.wsm
   ```
 
   Add `--float-reference` to let the boot benchmark also time the float engine.
@@ -67,8 +68,8 @@ the same files with clang, gcc or MSVC and compare them with the training code.
 `WISENTRY_USB_COLLECTOR` (under **WiSentry fall detection**) is on by default:
 
 - In a session, `serial_collector.py` records CSI, STAT and LOG while the detector runs.
-  This is for watching the detector live, not for datasets: the collector warns that the
-  firmware is not `collector`.
+  This is how datasets are recorded (since 2026-11-26). The detector's ALARM, SEVERITY and
+  statistics lines end up in the capture's `.log`.
 - The telemetry task copies each frame to the detector through
   `telemetry_set_frame_observer(inference_feed)`.
 
@@ -80,33 +81,21 @@ Turn it off for a receiver that only detects (the production build):
 
 The option can only be turned off while `WISENTRY_INFERENCE_ENABLE` is on.
 
-## Alert transport: Wi-Fi or LoRaWAN
-
-**WiSentry alert transport** (`WISENTRY_ALERT_TRANSPORT`) chooses where alarms, severities
-and heartbeats go. `main/alert_transport.c` routes them:
-
-- **Wi-Fi**: HTTPS to the backend, below.
-- **LoRaWAN**: 5-byte uplinks through The Things Network; the backend uplink does not
-  start. It is the default for now, for debugging; it is meant to become a fallback for the
-  Wi-Fi uplink later. Wiring, credentials, payload, duty cycle and the standalone radio test
-  are in [`docs/lorawan_test.md`](../../docs/lorawan_test.md).
-
-Wi-Fi to the access point stays on with either transport: it is the CSI source.
-
 ## Alerts to the backend
 
-With the Wi-Fi transport, each alarm is sent to the backend twice ([contract](../../docs/backend_api.md)): `detected`
+Each alarm is sent to the backend twice ([contract](../../docs/backend_api.md)): `detected`
 at once, then `assessed` with the severity about 20 s later. A heartbeat goes out every
-5 minutes and after every Wi-Fi connection.
+minute (the backend's `heartbeat_interval_s`), and about 22 s after every Wi-Fi connection,
+once the detector has measured the CSI rate with the link up.
 
-- **Delivery** (`main/uplink.c`):
+- **Delivery** (`components/detector_app/uplink.c`):
   - it runs in a task at priority 2, below the detector, so TLS handshakes never delay
     detection;
   - waiting messages sit in a 16-message queue;
   - a message goes to NVS only when its first attempt fails;
   - retries follow the contract: backoff, `Retry-After`, and 15 minutes after 401/403.
-- **Configuration** (`main/config_store.c`). The Wi-Fi credentials, backend URL, device
-  token and room come from NVS once the receiver is provisioned. Until then, each falls
+- **Configuration** (`components/detector_app/config_store.c`). The Wi-Fi credentials, backend URL, device
+  token and room come from NVS once the receiver is configured with `detector_ble`. Until then, each falls
   back to Kconfig:
   - Wi-Fi: **CSI capture configuration**;
   - backend: **WiSentry backend** (`WISENTRY_DEV_BACKEND_URL`, `WISENTRY_DEV_DEVICE_TOKEN`,

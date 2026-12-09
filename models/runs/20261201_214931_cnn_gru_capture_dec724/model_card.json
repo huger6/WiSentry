@@ -1,0 +1,944 @@
+{
+  "run_id": "20261201_214931_cnn_gru_capture_dec724",
+  "created": "2026-12-01T21:49:31",
+  "model": "cnn_gru",
+  "split": "capture",
+  "channels": 52,
+  "subcarriers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52
+  ],
+  "dataset_key": "3e1fb7e233-655f2d",
+  "dataset_config": {
+    "band": "movement",
+    "target_fs": 100.0,
+    "fs_tolerance": 0.05,
+    "segment_gap_factor": 5.0,
+    "min_segment_s": 2.0,
+    "transient_s": 1.0,
+    "hampel_window": 7,
+    "hampel_sigmas": 3.0,
+    "hampel_min_scale": 1.0,
+    "normalization": "none",
+    "rms_window_s": 2.0,
+    "marker_before_s": 2.0,
+    "marker_after_s": 3.0,
+    "energy_window_s": 0.5,
+    "max_discarded_fraction": 0.1
+  },
+  "window_config": {
+    "window_s": 4.0,
+    "hop_s": 0.25,
+    "positive_after_start_s": 0.5,
+    "positive_before_end_s": 1.0,
+    "ignore_before_fall_s": 1.5,
+    "ignore_after_fall_s": 1.0
+  },
+  "model_config": {
+    "arch": "cnn_gru",
+    "mix_channels": 16,
+    "conv_channels": [
+      32,
+      32
+    ],
+    "kernels": [
+      7,
+      5
+    ],
+    "strides": [
+      2,
+      2
+    ],
+    "gru_hidden": 48,
+    "tcn_channels": 32,
+    "tcn_dilations": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32
+    ],
+    "tcn_kernel": 3,
+    "dropout": 0.25
+  },
+  "train_config": {
+    "lr": 0.003,
+    "weight_decay": 0.01,
+    "batch_size": 256,
+    "max_epochs": 60,
+    "patience": 10,
+    "min_steps_per_epoch": 20,
+    "max_steps_per_epoch": 400,
+    "positive_fraction": 0.25,
+    "hard_negative_weight": 3.0,
+    "label_smoothing": 0.05,
+    "mining_every": 0,
+    "mining_fraction": 0.02,
+    "mining_min_prob": 0.5,
+    "mining_weight": 5.0,
+    "mining_fall_captures": false,
+    "ema_epochs": 2.0,
+    "distill": false,
+    "distill_weight": 0.7,
+    "validation_fraction": 0.2,
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "augment": true,
+    "amp": false,
+    "device": "auto",
+    "augment_config": {
+      "global_gain_sigma": 0.2,
+      "subcarrier_gain_sigma": 0.15,
+      "noise_fraction": 0.05,
+      "max_mask_fraction": 0.1,
+      "time_stretch": 0.2
+    }
+  },
+  "postprocess": {
+    "votes_needed": 2,
+    "votes_window": 3,
+    "refractory_s": 10.0,
+    "target_recall": 0.95,
+    "fixed_threshold": 0.8,
+    "match_before_s": 1.5,
+    "match_after_s": 1.0,
+    "severity_window_s": 20.0,
+    "severity_min_s": 5.0,
+    "gate_window_s": 0.5,
+    "gate_recall": 0.99,
+    "gate_margin": 0.5
+  },
+  "threshold": 0.8,
+  "gate_threshold": null,
+  "stillness_threshold": 0.736239017275116,
+  "fall_labels": [
+    "fall_forward",
+    "fall_backward",
+    "fall_side_left",
+    "fall_side_right",
+    "fall_recovered"
+  ],
+  "normalization": {
+    "mean": [
+      -0.00027541027520783246,
+      0.00016131355368997902,
+      -7.453691796399653e-05,
+      -0.00031933814170770347,
+      -0.000316610123263672,
+      3.347027814015746e-05,
+      4.013321449747309e-05,
+      -9.896495612338185e-05,
+      -0.00015794046339578927,
+      -0.00034465445787645876,
+      -0.0002775976900011301,
+      -2.702922392927576e-05,
+      -0.0002283240610267967,
+      -0.0005116029642522335,
+      -0.0004012317513115704,
+      -0.0005955505184829235,
+      -0.00020086941367480904,
+      -0.0005241231410764158,
+      -0.00048454280477017164,
+      -0.0005439798696897924,
+      -0.0005212584510445595,
+      -0.0006032215314917266,
+      -0.000562288798391819,
+      -0.00011929442553082481,
+      -0.0001757972640916705,
+      -0.0005146718467585742,
+      -0.0002926366578321904,
+      3.551680038071936e-06,
+      0.00011369642015779391,
+      0.00013036686868872494,
+      -0.00015400093980133533,
+      -5.122390575706959e-05,
+      6.597331957891583e-05,
+      0.00028696117806248367,
+      0.00042314542224630713,
+      0.0005716492887586355,
+      0.0006799240945838392,
+      0.0009754994534887373,
+      0.0012835231609642506,
+      0.0013891112757846713,
+      0.0014217603020370007,
+      0.0013716488610953093,
+      0.0014893694315105677,
+      0.001782952924259007,
+      0.0016678543761372566,
+      0.0017566448077559471,
+      0.0017479099333286285,
+      0.001536968513391912,
+      0.001460674568079412,
+      0.0014012892497703433,
+      0.001546843210235238,
+      0.0011288283858448267
+    ],
+    "std": [
+      1.3472217321395874,
+      1.339128017425537,
+      1.292448878288269,
+      1.241579294204712,
+      1.2133138179779053,
+      1.1688518524169922,
+      1.1158432960510254,
+      1.0561072826385498,
+      1.0161516666412354,
+      0.9846707582473755,
+      0.943017840385437,
+      0.8782191872596741,
+      0.8311828374862671,
+      0.8188621997833252,
+      0.81659334897995,
+      0.7776935696601868,
+      0.7627906799316406,
+      0.7662925720214844,
+      0.77504962682724,
+      0.7827991247177124,
+      0.8093906044960022,
+      0.8484331369400024,
+      0.9251350164413452,
+      0.95438551902771,
+      1.0029875040054321,
+      1.0683767795562744,
+      1.188488483428955,
+      1.2404454946517944,
+      1.2788336277008057,
+      1.3459339141845703,
+      1.3779873847961426,
+      1.419966697692871,
+      1.4624511003494263,
+      1.5132942199707031,
+      1.5314602851867676,
+      1.577963948249817,
+      1.5973000526428223,
+      1.6236839294433594,
+      1.6641212701797485,
+      1.6968976259231567,
+      1.7185966968536377,
+      1.7311079502105713,
+      1.7365984916687012,
+      1.8041396141052246,
+      1.8155673742294312,
+      1.8367009162902832,
+      1.8781321048736572,
+      1.9011304378509521,
+      1.9224616289138794,
+      1.9488255977630615,
+      1.9614681005477905,
+      1.9682995080947876
+    ]
+  },
+  "training_captures": [
+    {
+      "stem": "test277_20261125_165552_470082",
+      "label": "chores",
+      "sha1": "064c14b5f40160fa02ddd1bc40d0d84494f28083",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test278_20261125_165916_864906",
+      "label": "chores",
+      "sha1": "e2a55dc3f03680d71fc0790157c290f8a041e8ac",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test327_20261125_182408_628800",
+      "label": "crouch_kneel",
+      "sha1": "547524d4414b13e828b0faa251730f731ef73043",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test328_20261125_182448_711401",
+      "label": "crouch_kneel",
+      "sha1": "c8c92b5795e2b2f81ac084086c4d82f4921dd55b",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test329_20261125_182607_439055",
+      "label": "crouch_kneel",
+      "sha1": "9b1bcbe8e286f0dbf522d59bd9a6639a1fbdf396",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test330_20261125_182650_966088",
+      "label": "crouch_kneel",
+      "sha1": "62a2f437946d799eab18fc17f000a574ebceba2f",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test331_20261125_182728_593152",
+      "label": "crouch_kneel",
+      "sha1": "5d1d2cd20661e10959df2aa4ad1a44ab3ba482e4",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test332_20261125_182900_700315",
+      "label": "crouch_kneel",
+      "sha1": "5b8a4cc5c7d1634cca59a1b62b523112a1e11bf2",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test333_20261125_182930_345800",
+      "label": "crouch_kneel",
+      "sha1": "b29d9b9ab64e7e8d66ebee73a3ba5e2acefbeb5c",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test334_20261125_183033_041161",
+      "label": "crouch_kneel",
+      "sha1": "6d8b9bf5621c873a3bd48df5fc7b2f6b44938cff",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test335_20261125_183101_676218",
+      "label": "crouch_kneel",
+      "sha1": "7078d96c6fd7a3d53f62d75046a3db2ea71aa7bc",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test336_20261125_183134_237814",
+      "label": "crouch_kneel",
+      "sha1": "b365375cacb9d8515ab3f65deb9538eb5eccdc8f",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test290_20261125_174725_404178",
+      "label": "empty_adjacent_activity",
+      "sha1": "1db8212e9e748e0e7999244e08db8e6a1df3cf07",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test232_20261124_192250_178140",
+      "label": "empty_room",
+      "sha1": "6c6179e110185ce473ceac62e78998a440f2d9d2",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test233_20261124_193144_047819",
+      "label": "empty_room",
+      "sha1": "311ec582d09b2267644aeae19769ade554ef736f",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test252_20261125_162614_238083",
+      "label": "fall_backward",
+      "sha1": "e9bafcba1696f6a0cc50cf3112dbfce42d158b68",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test253_20261125_162802_052122",
+      "label": "fall_backward",
+      "sha1": "12830799074b92c673b7a6d937dae8407769c70b",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test254_20261125_162907_334177",
+      "label": "fall_backward",
+      "sha1": "63222d5dfdb53db10823bcdfad569367f542162e",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test255_20261125_162958_273413",
+      "label": "fall_backward",
+      "sha1": "d72b08d1fa3cabff30b3ed2095faccd289b7b892",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test256_20261125_163057_375476",
+      "label": "fall_backward",
+      "sha1": "c22d1d9e1de0ab487664c13293c89d1c3cf1a444",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test30_20261118_175332_499564",
+      "label": "fall_backward",
+      "sha1": "0858e4f5ce6eb9b74796d65b3c1d62ed6b8eec9d",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test31_20261118_175414_373202",
+      "label": "fall_backward",
+      "sha1": "4255ebc6d6217b531e051a02637fa8e347a05323",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test32_20261118_180332_705055",
+      "label": "fall_backward",
+      "sha1": "21aa99585bb5e909a45be48afbf14258104f8916",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test33_20261118_180442_508919",
+      "label": "fall_backward",
+      "sha1": "ce0450a7d4d49d2f0de9b303e855a98cacb5c0bf",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test34_20261118_180556_550635",
+      "label": "fall_backward",
+      "sha1": "2178cfc07d9039d0b7602d51019f04f0e1265015",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test35_20261118_180645_018962",
+      "label": "fall_backward",
+      "sha1": "aa8a0eca317b7f424024d46bb34491f61e92018c",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test36_20261118_180800_708473",
+      "label": "fall_backward",
+      "sha1": "aa3d7e73886144784519ce87a38877cb13f5dc07",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test11_20261118_170603_121205",
+      "label": "fall_forward",
+      "sha1": "b80fb10bfd93933a0aa62601dd397e2d1fc3286d",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test12_20261118_170638_498488",
+      "label": "fall_forward",
+      "sha1": "9391571d140fe792bb2a1c1ca9314288990e8b2c",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test239_20261125_160401_844456",
+      "label": "fall_forward",
+      "sha1": "dce107c832f102aca6df7163fe33328cfa08e7bf",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test261_20261125_163803_193793",
+      "label": "fall_forward",
+      "sha1": "61cc98aa64822dd5db8e35f0d7da92c4bf72bd8a",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test262_20261125_163848_568635",
+      "label": "fall_forward",
+      "sha1": "acbae900ff627b97c0c4a63f90a227d4e5c4adf5",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test263_20261125_163926_255501",
+      "label": "fall_forward",
+      "sha1": "8abe69ea6597992b1294d53e6b9848a1c804fc50",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test264_20261125_164004_925993",
+      "label": "fall_forward",
+      "sha1": "f226ff9ac0b8fececbf894de678f157da8068ec8",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test3_20261118_165323_205428",
+      "label": "fall_forward",
+      "sha1": "72fc3b6b84abfe9ad56e72f23f4ea1309b42291e",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test4_20261118_165431_890796",
+      "label": "fall_forward",
+      "sha1": "1f71769e29a1310f64a373794807745bbcae9c8e",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test5_20261118_165530_889718",
+      "label": "fall_forward",
+      "sha1": "5aa62ee709e19c3d82a9faf95f2998c0ba77682a",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test7_20261118_165758_508443",
+      "label": "fall_forward",
+      "sha1": "41f956a02e39f6034246f3852ba9a58f98a70097",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test8_20261118_170149_121464",
+      "label": "fall_forward",
+      "sha1": "cb5d48020edd9995f1d6e6cce10ef50af1201d24",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test9_20261118_170444_938665",
+      "label": "fall_forward",
+      "sha1": "989bb237aa9720c9ba7a2bd9ca8c99bc831a0cd7",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test265_20261125_164318_655506",
+      "label": "fall_recovered",
+      "sha1": "ecd10b1736721e229025cb7942f7f55bfe6f04f9",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test266_20261125_164441_966215",
+      "label": "fall_recovered",
+      "sha1": "069ab114d1bd6fbfcd0a7b2700d4962ec7d1a0d8",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test267_20261125_164528_396178",
+      "label": "fall_recovered",
+      "sha1": "ef535021e91457e992662f764cbb733d9ffa89a7",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test268_20261125_164620_564714",
+      "label": "fall_recovered",
+      "sha1": "3052b39a33dcf3efe56ff02d16decbeefe5981e2",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test269_20261125_164704_454980",
+      "label": "fall_recovered",
+      "sha1": "df4005b412756b2ad7b9003254f8b03e897312e5",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test270_20261125_164745_035859",
+      "label": "fall_recovered",
+      "sha1": "a8e6a271047365b63424eb958a6679a4c4ff4e27",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test271_20261125_164846_826550",
+      "label": "fall_recovered",
+      "sha1": "5cd2cfbe37c7081de32b9206210b488191a83988",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test272_20261125_164945_937981",
+      "label": "fall_recovered",
+      "sha1": "665799a30b9c1e995ae08b7aa6d2586162a2ca01",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test273_20261125_165030_245756",
+      "label": "fall_recovered",
+      "sha1": "670a7479e02bc2c5d6951ee007e8e5642fa6c325",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test274_20261125_165121_747908",
+      "label": "fall_recovered",
+      "sha1": "5609a02a006e805a7d23ac82d12a8ffedb642b53",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test275_20261125_165217_253153",
+      "label": "fall_recovered",
+      "sha1": "8f5abcf996de2d28a0c08c6647b357adc1f202aa",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test276_20261125_165303_451776",
+      "label": "fall_recovered",
+      "sha1": "73543eee9f79f0f799e045e8428d983b272e2651",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test248_20261125_162048_550042",
+      "label": "fall_side_left",
+      "sha1": "44abf0112fe0f1db38fd609e3425b21219b340cc",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test250_20261125_162352_067047",
+      "label": "fall_side_left",
+      "sha1": "2ec0ebe112d70d047db89c6da3fd2e8085c3f6a0",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test22_20261118_174028_686046",
+      "label": "fall_side_right",
+      "sha1": "68474e904a642699b8f235f1c3bd5d2b3466a0e4",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test24_20261118_174449_173666",
+      "label": "fall_side_right",
+      "sha1": "5ad5d24f86cbdfee4579f631fa685fe7bf6708fd",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test257_20261125_163317_875295",
+      "label": "fall_side_right",
+      "sha1": "fd78ae97e22c0c03c3208d998c763f923ab835cc",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test258_20261125_163416_170393",
+      "label": "fall_side_right",
+      "sha1": "020618527af94af4748e7534d17f866dd3ba4c67",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test259_20261125_163555_960224",
+      "label": "fall_side_right",
+      "sha1": "f52f3ef9d9e2c4718f3f49afbe6d7b8ec04d90f9",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test260_20261125_163651_943240",
+      "label": "fall_side_right",
+      "sha1": "85f6a1975abab06ee61dfb381a04ddc6c7700d23",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test26_20261118_174713_611726",
+      "label": "fall_side_right",
+      "sha1": "9d6daeb1f34ad04dc62a5e0901d0e528ba547056",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test27_20261118_174751_801120",
+      "label": "fall_side_right",
+      "sha1": "21181a84cefa9e82e82928534c98798bb38ca053",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test291_20261125_175305_444375",
+      "label": "lie_down_fast",
+      "sha1": "4b77e20fd97d503d534a332f80b3033e3cc7d142",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test292_20261125_175350_836907",
+      "label": "lie_down_fast",
+      "sha1": "58efb0e3466e993ec4fc2ce82c840b874aa246d1",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test293_20261125_175427_269944",
+      "label": "lie_down_fast",
+      "sha1": "2d0e319d1cc2527143ce645d71edd2d9a059291e",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test294_20261125_175520_273776",
+      "label": "lie_down_fast",
+      "sha1": "0e67e34eb18b041f8c1109b5746ec20782add3fc",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test295_20261125_175555_155692",
+      "label": "lie_down_fast",
+      "sha1": "62219ed48742b98ad54239b92873f02485c83603",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test296_20261125_175645_943357",
+      "label": "lie_down_fast",
+      "sha1": "0fb91487706ed524a3430fddf35a4353aacd7c4c",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test297_20261125_175729_547424",
+      "label": "lie_down_fast",
+      "sha1": "e9c520f0eb23973897849a43d341da08d4b378d8",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test298_20261125_175809_909766",
+      "label": "lie_down_fast",
+      "sha1": "55ea1378353203e4e0395ee6f73ad4a1c7ad9f20",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test300_20261125_180028_019759",
+      "label": "lie_down_fast",
+      "sha1": "bd174d93bb45fccc3e69b742e3d521088d97a1db",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test301_20261125_180107_940304",
+      "label": "lie_down_fast",
+      "sha1": "6f7703839b24823ab709b18001f1ce47fb2f681c",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test302_20261125_180146_191293",
+      "label": "lie_down_fast",
+      "sha1": "da77518ac5cbd07120271a662ac56bde53134ed5",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test279_20261125_170451_706881",
+      "label": "lying",
+      "sha1": "addff163d526f813874b650c2a3d280af4a9bed9",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test226_20261124_183126_155659",
+      "label": "random",
+      "sha1": "6a59b5fbbffe01b4b03368da199534dcac664dba",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test227_20261124_183834_557085",
+      "label": "random",
+      "sha1": "a005ec7ea26f7ac34890389daa98b1bf5047df67",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test228_20261124_185154_299126",
+      "label": "random",
+      "sha1": "216cff1c75f565b7fe54793c199cda2f26ac1495",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test229_20261124_190609_733316",
+      "label": "random",
+      "sha1": "af6b09db953c44fc46856b2f563b78293b6cc9ca",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test281_20261125_171154_772400",
+      "label": "sedentary_activity",
+      "sha1": "4c0495b653380bb7a1f283907197b9d832b245a8",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test285_20261125_172635_055743",
+      "label": "sedentary_activity",
+      "sha1": "2065acbb4678dd5061674e1dab0f076434d40640",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test304_20261125_180451_508248",
+      "label": "sit_abrupt",
+      "sha1": "0800c3d4cbb863827fcc23936be350f1a87e3ca3",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test305_20261125_180623_207639",
+      "label": "sit_abrupt",
+      "sha1": "395c9bcd3e01eaea07f518da57afb8b52532486d",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test306_20261125_180651_306612",
+      "label": "sit_abrupt",
+      "sha1": "fcdc8e528e2cbcbbf1f71f7de197b649b0b2f7c0",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test307_20261125_180727_442525",
+      "label": "sit_abrupt",
+      "sha1": "7f0ab9cb1cd54a936b85ed48e23cf596d847e616",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test308_20261125_180759_157940",
+      "label": "sit_abrupt",
+      "sha1": "c5ac61d776d7213888a040e7f8dafcb2c2deccff",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test312_20261125_181054_423559",
+      "label": "sit_abrupt",
+      "sha1": "316fb552f8b3dd01347ab056d3eb346282315bab",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test314_20261125_181203_530159",
+      "label": "sit_abrupt",
+      "sha1": "91e07f37109481f1eb4a52b826fd00209e74d15a",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test286_20261125_173056_426777",
+      "label": "sitting",
+      "sha1": "5f515892ed90e5acb5bb84660bee5e7b7e0fb71f",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test288_20261125_174024_583090",
+      "label": "sitting",
+      "sha1": "f688d8556f11bcf7442a9b90ebe1c2fdb50fda7e",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test287_20261125_173657_359793",
+      "label": "standing",
+      "sha1": "88677b9955e47313a581262b12ca872d1cd34141",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test317_20261125_181515_684059",
+      "label": "stumble_recovered",
+      "sha1": "a786fd4b7ae493bb7cef75ed1de6c1b21bc2f65b",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test319_20261125_181658_810564",
+      "label": "stumble_recovered",
+      "sha1": "b3c2bc38db6e7a199d7669b3a23f25ed14ba7b5c",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test321_20261125_181939_806249",
+      "label": "stumble_recovered",
+      "sha1": "d181f4efdabf5d2a7e648bb6453d646e16f08079",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test322_20261125_182014_975683",
+      "label": "stumble_recovered",
+      "sha1": "b9f43f645a2e244344670ae4082cb3e75c57fa99",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test323_20261125_182048_301479",
+      "label": "stumble_recovered",
+      "sha1": "36f6921245e4741c4efda5b1da89fa0eaf5f9d45",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test324_20261125_182126_845451",
+      "label": "stumble_recovered",
+      "sha1": "3cefac5a7121ee53a5835db650dff73d3556780e",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test325_20261125_182200_278537",
+      "label": "stumble_recovered",
+      "sha1": "8dba51a6acd7d2a26d1612dac33b0a1c5880e4de",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test326_20261125_182234_797180",
+      "label": "stumble_recovered",
+      "sha1": "3ce4c88e40309dc42b3375e39fd069cb1b1d7b03",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test280_20261125_171001_858513",
+      "label": "vigorous",
+      "sha1": "0a61a264081293ec472f3b20d11c431e1437f59b",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test284_20261125_172424_132393",
+      "label": "vigorous",
+      "sha1": "fbfda394fab12246ffa1775aab6c48c3d5a3e119",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test230_20261124_190919_746289",
+      "label": "walking",
+      "sha1": "e475878ec64e4bb0d9512cd0ef7c73368b2fe621",
+      "room": "academy_3"
+    },
+    {
+      "stem": "test231_20261124_191527_935850",
+      "label": "walking",
+      "sha1": "94f225ff8904220a3439dc9cdb0f8abfc0580938",
+      "room": "academy_3"
+    }
+  ],
+  "rooms": [
+    "academy_3"
+  ],
+  "excluded_labels": [],
+  "init_from": null,
+  "freeze_front": false,
+  "cv_pooled": {
+    "fall_events": 141,
+    "fall_detected": 96,
+    "fall_recall": 0.6808510638297872,
+    "false_alarms_per_hour": 12.353615377048355,
+    "state_hours": 3.6426583333333333,
+    "false_alarms_total": 81,
+    "fall_recall_fold_mean": 0.6807407407407408,
+    "fall_recall_fold_std": 0.11217759777724207,
+    "window_ap_fold_mean": 0.7588859297500624,
+    "window_ap_fold_std": 0.09495319502892888,
+    "window_f1_fold_mean": 0.6733686509264436,
+    "window_f1_fold_std": 0.0895426623063196,
+    "latency_median_s": 1.4,
+    "state_hours_distinct": 1.2142194444444445,
+    "seed_spread": {
+      "folds": 5,
+      "fall_recall": 0.06661308050293123,
+      "false_alarms_per_hour": 3.3823472878712963,
+      "window_ap": 0.037807671456785374
+    }
+  },
+  "cost": {
+    "parameters": 21601,
+    "macs_per_window": 2733552,
+    "hop_latency_ms": 2.4118500004988164,
+    "train_windows_per_s": 38880.3817828939
+  },
+  "versions": {
+    "python": "3.14.10",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "torch": "2.14.1+cu130",
+    "sklearn": "1.9.1"
+  },
+  "git": {
+    "commit": "986df19b52b7d8ec761d8bd5f93c7dc53c926131",
+    "dirty": true
+  }
+}

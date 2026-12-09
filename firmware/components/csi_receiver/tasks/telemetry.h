@@ -24,6 +24,12 @@ void telemetry_set_capture_always_on(bool always_on);
 // detector's inference_feed). Set it before telemetry_start; the collector leaves it unset.
 typedef void (*telemetry_frame_observer_t)(const csi_packet_t *packet);
 void telemetry_set_frame_observer(telemetry_frame_observer_t observer);
+// Answer setup requests (PROVISION frames, docs/provisioning.md) that arrive over USB. The
+// handler runs in the telemetry task, writes at most `capacity` bytes and returns the
+// response length (0 = no response). Firmware without setup leaves it unset and ignores them.
+typedef size_t (*telemetry_provision_handler_t)(const uint8_t *request, size_t length,
+                                                uint8_t *response, size_t capacity);
+void telemetry_set_provision_handler(telemetry_provision_handler_t handler);
 void telemetry_set_session_running(bool running);
 bool telemetry_send_control(uint8_t type, const uint8_t *payload, uint16_t length);
 void telemetry_reset_tx_drops(void);

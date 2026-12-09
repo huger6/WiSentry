@@ -1,8 +1,943 @@
 {
-  "sala_hugo": {
-    "dimensions_m": [5, 4.5]
-  },
-  "academy_3": {
-    "dimensions_m": [7.5, 4.6]
+  "schema": 2,
+  "rooms": {
+    "sala_hugo": {
+      "kind": "living_room",
+      "size": [
+        5,
+        4.5
+      ],
+      "ceiling": 2.5,
+      "walls": "brick",
+      "openings": [
+        {
+          "kind": "door",
+          "from": [
+            2.6,
+            0
+          ],
+          "to": [
+            3.3,
+            0
+          ]
+        },
+        {
+          "kind": "window",
+          "from": [
+            2.4,
+            4.5
+          ],
+          "to": [
+            3.85,
+            4.5
+          ]
+        },
+        {
+          "kind": "window",
+          "from": [
+            5,
+            2.2
+          ],
+          "to": [
+            5,
+            2.85
+          ]
+        }
+      ],
+      "furniture": [
+        {
+          "kind": "hi-fi",
+          "x": [
+            0,
+            0.7
+          ],
+          "y": [
+            3.8,
+            4.5
+          ],
+          "height": 1.07,
+          "material": null
+        },
+        {
+          "kind": "furniture",
+          "x": [
+            0,
+            0.7
+          ],
+          "y": [
+            0.9,
+            3.65
+          ],
+          "height": 2.1,
+          "material": null
+        },
+        {
+          "kind": "furniture",
+          "x": [
+            1.2,
+            2.3
+          ],
+          "y": [
+            0,
+            0.55
+          ],
+          "height": 0.55,
+          "material": null
+        },
+        {
+          "kind": "footstool",
+          "x": [
+            4.35,
+            5
+          ],
+          "y": [
+            2.5,
+            3
+          ],
+          "height": 0.4,
+          "material": null
+        },
+        {
+          "kind": "desk",
+          "x": [
+            4.3,
+            5
+          ],
+          "y": [
+            0,
+            0.9
+          ],
+          "height": 0.8,
+          "material": null
+        },
+        {
+          "kind": "TV furniture",
+          "corners": [
+            [
+              3.5,
+              4.15
+            ],
+            [
+              4.1,
+              4.45
+            ],
+            [
+              4.9,
+              4.35
+            ],
+            [
+              5,
+              3.6
+            ],
+            [
+              4.8,
+              3.25
+            ]
+          ],
+          "height": 0.9,
+          "material": null
+        },
+        {
+          "kind": "sofa",
+          "x": [
+            1.45,
+            2.4
+          ],
+          "y": [
+            3.6,
+            4.3
+          ],
+          "height": 0.9,
+          "material": null
+        },
+        {
+          "kind": "sofa",
+          "x": [
+            1.4,
+            2.2
+          ],
+          "y": [
+            1.4,
+            3.4
+          ],
+          "height": 0.9,
+          "material": null
+        },
+        {
+          "kind": "sofa",
+          "corners": [
+            [
+              3.05,
+              1.6
+            ],
+            [
+              4.85,
+              2.1
+            ],
+            [
+              5,
+              1.55
+            ],
+            [
+              3.2,
+              0.9
+            ]
+          ],
+          "height": 0.65,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            0.05,
+            0.7
+          ],
+          "y": [
+            0,
+            0.65
+          ],
+          "height": 0.76,
+          "material": null,
+          "round": true
+        },
+        {
+          "kind": "table",
+          "x": [
+            3.27,
+            3.87
+          ],
+          "y": [
+            3.18,
+            3.78
+          ],
+          "height": 0.42,
+          "material": "glass",
+          "round": true
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.95,
+            4.25
+          ],
+          "y": [
+            0.15,
+            0.6
+          ],
+          "height": 0.5,
+          "material": null
+        },
+        {
+          "kind": "tall lamp",
+          "x": [
+            1,
+            1.35
+          ],
+          "y": [
+            4,
+            4.4
+          ],
+          "height": 1.55,
+          "material": null
+        },
+        {
+          "kind": "ceiling lamp",
+          "x": [
+            2.25,
+            2.75
+          ],
+          "y": [
+            2,
+            2.5
+          ],
+          "bottom": 1.9,
+          "height": 2.5,
+          "material": null,
+          "round": true
+        }
+      ],
+      "fall_area": {
+        "corners": [
+          [
+            2.2,
+            2.35
+          ],
+          [
+            2.4,
+            2.7
+          ],
+          [
+            3.25,
+            3.25
+          ],
+          [
+            4,
+            2.95
+          ],
+          [
+            2.6,
+            1.95
+          ]
+        ]
+      },
+      "note": "Positions read from a hand drawing (2026-12-03), about 0.2 m off; heights measured 2026-12-04. Metal legs: glass table, desk, ceiling lamp.",
+      "setups": {
+        "corner_hifi": {
+          "receiver": {
+            "x": 4.8,
+            "y": 0,
+            "height": 1.72,
+            "on": "wall",
+            "note": "canto direita da porta"
+          },
+          "emitter": {
+            "x": 0.3,
+            "y": 4.3,
+            "height": 1.12,
+            "on": "appliance",
+            "note": "canto aparelhagem"
+          },
+          "recorded_as": [
+            {
+              "esp32_position": "canto direita da porta",
+              "router_position": "canto aparelhagem"
+            }
+          ]
+        },
+        "corner_hifi_low": {
+          "receiver": {
+            "x": 4.8,
+            "y": 0,
+            "height": 1.72,
+            "on": "wall",
+            "note": "canto direito porta (same place as corner_hifi)"
+          },
+          "emitter": {
+            "x": 0.5,
+            "y": 4.3,
+            "height": 0.62,
+            "on": "shelf",
+            "note": "canto aparelhagem baixo: 0.2 m further along x than in corner_hifi, same y, lower"
+          },
+          "recorded_as": [
+            {
+              "esp32_position": "canto direito porta",
+              "router_position": "canto aparelhagem baixo"
+            }
+          ],
+          "note": "05/12: 794-806, 854 at -53 dBm (falls ~60x); 811-852 (emitter 4 cm left, -48 dBm, ~4x) archived. 06/12: 859-955, -60 to -50 dBm, falls 8-284x"
+        }
+      }
+    },
+    "academy_3": {
+      "kind": "classroom",
+      "size": [
+        4.6,
+        7.5
+      ],
+      "ceiling": null,
+      "walls": null,
+      "openings": null,
+      "furniture": null,
+      "fall_area": null,
+      "setups": {
+        "front_right_back_left": {
+          "receiver": {
+            "x": 4.6,
+            "y": 6,
+            "height": 2,
+            "on": "wall",
+            "note": "mesa frente direita"
+          },
+          "emitter": {
+            "x": 0.15,
+            "y": 1.9,
+            "height": 0.9,
+            "on": "table",
+            "note": "mesa tras esquerda"
+          },
+          "recorded_as": [
+            {
+              "esp32_position": "mesa frente direita",
+              "router_position": "mesa tras lado esquerdo"
+            },
+            {
+              "esp32_position": "mesa frente direita",
+              "router_position": "mesa tras esquerda"
+            }
+          ]
+        }
+      }
+    },
+    "cozinha_mateus": {
+      "kind": "kitchen",
+      "size": [
+        4.3,
+        4.5
+      ],
+      "outline": [
+        [
+          0,
+          0
+        ],
+        [
+          4.3,
+          0
+        ],
+        [
+          4.3,
+          4.5
+        ],
+        [
+          1.3,
+          4.5
+        ],
+        [
+          1.3,
+          1.05
+        ],
+        [
+          1.3,
+          2.35
+        ],
+        [
+          0,
+          2.35
+        ]
+      ],
+      "ceiling": null,
+      "walls": null,
+      "openings": [
+        {
+          "kind": "door",
+          "from": [
+            3.65,
+            0
+          ],
+          "to": [
+            4.1,
+            0
+          ]
+        },
+        {
+          "kind": "door",
+          "from": [
+            1.3,
+            3.35
+          ],
+          "to": [
+            1.3,
+            3.85
+          ]
+        },
+        {
+          "kind": "window",
+          "from": [
+            2.35,
+            4.5
+          ],
+          "to": [
+            3.45,
+            4.5
+          ]
+        },
+        {
+          "kind": "window",
+          "from": [
+            0.4,
+            2.35
+          ],
+          "to": [
+            0.9,
+            2.35
+          ]
+        }
+      ],
+      "furniture": [
+        {
+          "kind": "kitchen counter",
+          "corners": [
+            [
+              0,
+              0
+            ],
+            [
+              1.3,
+              0
+            ],
+            [
+              1.3,
+              0.6
+            ],
+            [
+              0.6,
+              0.6
+            ],
+            [
+              0.6,
+              1.75
+            ],
+            [
+              1.3,
+              1.75
+            ],
+            [
+              1.3,
+              2.35
+            ],
+            [
+              0,
+              2.35
+            ]
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "fridge",
+          "x": [
+            1.95,
+            2.55
+          ],
+          "y": [
+            0,
+            0.55
+          ],
+          "height": null,
+          "material": "metal"
+        },
+        {
+          "kind": "bar chair",
+          "x": [
+            2.55,
+            2.9
+          ],
+          "y": [
+            0.15,
+            0.45
+          ],
+          "height": null,
+          "material": null,
+          "round": true
+        },
+        {
+          "kind": "furniture",
+          "x": [
+            1.3,
+            1.95
+          ],
+          "y": [
+            0,
+            0.4
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "sofa",
+          "x": [
+            1.3,
+            2.05
+          ],
+          "y": [
+            1.4,
+            3.2
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            3.0,
+            4.3
+          ],
+          "y": [
+            2.6,
+            3.9
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.2,
+            3.5
+          ],
+          "y": [
+            3.9,
+            4.1
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.8,
+            4.1
+          ],
+          "y": [
+            3.9,
+            4.1
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.2,
+            3.6
+          ],
+          "y": [
+            2.55,
+            2.75
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.85,
+            4.25
+          ],
+          "y": [
+            2.55,
+            2.75
+          ],
+          "height": null,
+          "material": null
+        }
+      ],
+      "fall_area": {
+        "corners": [
+          [
+            2.5,
+            2.55
+          ],
+          [
+            2.85,
+            2.65
+          ],
+          [
+            4.1,
+            1.55
+          ],
+          [
+            4.1,
+            1.05
+          ],
+          [
+            3.75,
+            0.8
+          ],
+          [
+            2.5,
+            2.1
+          ]
+        ]
+      },
+      "note": "Positions read from a hand drawing (2026-12-06), about 0.2 m off; heights not measured yet. One space: the kitchen part is x 0 to 1.3, y 0 to 2.35.",
+      "setups": {
+        "emitter_on_chair": {
+          "receiver": {
+            "x": 4.3,
+            "y": 3.4,
+            "height": 2.1,
+            "on": "wall",
+            "note": "mesa da cozinha em frente à porta"
+          },
+          "emitter": {
+            "x": 2.7,
+            "y": 0.2,
+            "height": 0.9,
+            "on": "chair",
+            "note": "em cima de cadeira de bar ao lado do frigorifico"
+          },
+          "recorded_as": [
+            {
+              "esp32_position": "mesa da cozinha em frente à porta",
+              "router_position": "em cima de cadeira ao lado do frigorifico"
+            }
+          ]
+        },
+        "emitter_on_fridge": {
+          "receiver": {
+            "x": 4.3,
+            "y": 3.4,
+            "height": 2.1,
+            "on": "wall",
+            "note": "mesa da cozinha em frente à porta"
+          },
+          "emitter": {
+            "x": 2.5,
+            "y": 0.3,
+            "height": 2.15,
+            "on": "fridge",
+            "note": "em cima do frigorifico"
+          },
+          "recorded_as": [
+            {
+              "esp32_position": "mesa da cozinha em frente à porta",
+              "router_position": "em cima do frigorifico"
+            }
+          ]
+        }
+      }
+    },
+    "sala_rodrigo": {
+      "kind": "living_room",
+      "size": [
+        4.4,
+        6
+      ],
+      "outline": [
+        [
+          0,
+          0
+        ],
+        [
+          4.2,
+          0
+        ],
+        [
+          4.2,
+          1.35
+        ],
+        [
+          4.4,
+          1.35
+        ],
+        [
+          4.4,
+          6
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "ceiling": 2.53,
+      "walls": null,
+      "openings": [
+        {
+          "kind": "door",
+          "from": [
+            1.4,
+            0
+          ],
+          "to": [
+            2.5,
+            0
+          ]
+        },
+        {
+          "kind": "window",
+          "from": [
+            0.85,
+            6
+          ],
+          "to": [
+            3.8,
+            6
+          ]
+        }
+      ],
+      "furniture": [
+        {
+          "kind": "cat scratcher",
+          "x": [
+            0.1,
+            0.45
+          ],
+          "y": [
+            5.4,
+            5.85
+          ],
+          "height": 1.61,
+          "material": null
+        },
+        {
+          "kind": "cat scratcher",
+          "x": [
+            0.15,
+            0.5
+          ],
+          "y": [
+            4.65,
+            4.9
+          ],
+          "height": null,
+          "material": null,
+          "round": true
+        },
+        {
+          "kind": "fireplace",
+          "x": [
+            0,
+            0.85
+          ],
+          "y": [
+            2.6,
+            4.45
+          ],
+          "height": null,
+          "material": null
+        },
+        {
+          "kind": "TV",
+          "x": [
+            0,
+            0.65
+          ],
+          "y": [
+            0.95,
+            2.4
+          ],
+          "height": 1.13,
+          "material": null
+        },
+        {
+          "kind": "big chair",
+          "x": [
+            3.35,
+            4.2
+          ],
+          "y": [
+            0,
+            0.95
+          ],
+          "height": 0.9,
+          "material": null
+        },
+        {
+          "kind": "sofa",
+          "x": [
+            3.25,
+            4.2
+          ],
+          "y": [
+            1.75,
+            3.8
+          ],
+          "height": 0.98,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            1.65,
+            2.9
+          ],
+          "y": [
+            4.55,
+            5.55
+          ],
+          "height": 0.77,
+          "material": null,
+          "round": true
+        },
+        {
+          "kind": "chair",
+          "x": [
+            1.25,
+            1.6
+          ],
+          "y": [
+            4.75,
+            5.1
+          ],
+          "height": 0.8,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            2.9,
+            3.25
+          ],
+          "y": [
+            4.7,
+            5.05
+          ],
+          "height": 0.8,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            2.15,
+            2.5
+          ],
+          "y": [
+            5.5,
+            5.85
+          ],
+          "height": 0.8,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            2.15,
+            2.5
+          ],
+          "y": [
+            4.2,
+            4.55
+          ],
+          "height": 0.8,
+          "material": null
+        }
+      ],
+      "fall_area": {
+        "corners": [
+          [
+            2.2,
+            4.05
+          ],
+          [
+            3.3,
+            4.25
+          ],
+          [
+            2.35,
+            2.1
+          ],
+          [
+            1.35,
+            2.5
+          ]
+        ]
+      },
+      "note": "Positions read from a hand drawing (2026-12-06), about 0.2 m off; ceiling, board and furniture heights measured the same day.",
+      "setups": {
+        "corner_chair_scratcher": {
+          "receiver": {
+            "x": 4.15,
+            "y": 1.2,
+            "height": 1.85,
+            "on": "wall",
+            "note": "canto cadeira"
+          },
+          "emitter": {
+            "x": 0.4,
+            "y": 5.5,
+            "height": 0.5,
+            "on": "other",
+            "note": "canto arranhador, na parte de baixo do arranhador"
+          },
+          "recorded_as": [
+            {
+              "esp32_position": "canto cadeira",
+              "router_position": "canto arranhador"
+            }
+          ]
+        }
+      }
+    }
   }
 }

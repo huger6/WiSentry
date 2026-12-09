@@ -26,10 +26,10 @@ Options:
   serial port. It is disabled by default and uses only the path you provide;
   it does not default to `dataset/`.
 - `--firmware-config PATH`: firmware `sdkconfig` to read declared values from.
-  By default the collector starts with `firmware/collector/sdkconfig`. After
-  START_ACK it switches to the sdkconfig of the project named in the receiver's
-  firmware ID (`wisentry_<project>/<version>`), prints that ID, and warns when
-  the receiver does not run `firmware/collector`, the firmware for datasets.
+  By default the collector starts with `firmware/detector/sdkconfig`, the
+  firmware datasets are recorded with. After START_ACK it switches to the
+  sdkconfig of the project named in the receiver's firmware ID
+  (`wisentry_<project>/<version>`) and prints that ID.
   Firmware settings are no longer duplicated as capture command options.
 - `--session-file FILE.json`: load room, positions, distance, and activity
   context from JSON. Direct context options override the corresponding file
@@ -37,10 +37,12 @@ Options:
 - `--subcarrier-mask`: optional mask identifier/description stored in metadata.
 - `--start-delay SECONDS`: beep during a countdown before capture begins.
 - `--duration SECONDS`: stop automatically and close output files.
-- `--notes TEXT`, `--room`, `--esp32-position`, `--router-position`,
+- `--notes TEXT`, `--room`, `--setup`, `--esp32-position`, `--router-position`,
   `--esp32-router-distance`, `--person-position`, and
   `--activity`: session context stored in metadata. Use `--form` to enter these
-  fields interactively before the countdown.
+  fields interactively before the countdown. `--setup` names the board placement in
+  `dataset/rooms.json` ([docs/rooms.md](../../docs/rooms.md)); the collector warns when the
+  placement is not described there, and records anyway.
 - `--hotkey KEY`: global function key that writes an event marker (default `F9`).
 - `--segment-plan FILE.csv`: sequential named segments from a CSV with
   `name,duration` columns (duration in seconds). Transitions beep and are

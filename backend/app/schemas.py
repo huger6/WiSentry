@@ -1,19 +1,25 @@
 """Modelos Pydantic dos pedidos e respostas do contrato de dispositivos versão 1."""
 
+import json
 import re
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class DevicePayload(BaseModel):
-    # Ignora campos futuros, conforme exigido pelo contrato versionado da API.
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+    # Aceita campos futuros sem os interpretar e guarda-os no payload para investigação.
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
 
     # Usa um alias porque "schema" também é um atributo da classe BaseModel do Pydantic.
     schema_version: Literal[1] = Field(alias="schema")
     device_id: str = Field(pattern=r"^wisentry-[0-9a-f]{12}$")
+
+    def to_storage(self) -> dict:
+        """Devolve todos os campos recebidos num formato que o PostgreSQL aceita."""
+        # Passar por JSON troca NaN e infinito por null; o PostgreSQL recusa esses valores.
+        return json.loads(self.model_dump_json(by_alias=True))
 
 
 class EventPayload(DevicePayload):
@@ -83,6 +89,34 @@ class CaregiverIdentity(BaseModel):
 
     uid: str
     email: str | None = None
+    name: str | None = None
+    phone: str | None = None
+
+
+PHONE_PATTERN = re.compile(r"\+?[0-9 ()-]{6,24}")
+
+
+class CaregiverUpdate(BaseModel):
+    """O que o cuidador muda no seu perfil. Um número vazio ou nulo apaga-o."""
+
+    phone: str | None
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, value: str | None) -> str | None:
+        value = (value or "").strip()
+        if not value:
+            return None
+        if not PHONE_PATTERN.fullmatch(value) or sum(c.isdigit() for c in value) < 6:
+            raise ValueError("phone must be a phone number")
+        return value
+
+
+class OtherCaregiver(BaseModel):
+    """Outro cuidador do mesmo recetor: avisado dos mesmos alertas."""
+
+    name: str | None
+    phone: str | None
 
 
 class FcmTokenRegistration(BaseModel):
@@ -105,3 +139,84 @@ class CaregiverDeviceSummary(BaseModel):
     room_name: str
     last_seen: datetime | None
     last_heartbeat: dict | None
+    # Os outros cuidadores deste recetor, sem o email de cada um.
+    other_caregivers: list[OtherCaregiver] = Field(default_factory=list)
+
+
+class AlertSummary(BaseModel):
+    """Uma possível queda, com a avaliação mais recente."""
+
+    event_id: str
+    device_id: str
+    room_id: str
+    room_name: str
+    occurred_at: datetime
+    severity: Literal["pending", "no_recovery", "recovered", "unknown"]
+
+
+ROOM_NAME_MAX_BYTES = 48
+
+
+def check_room_name(value: str) -> str:
+    """Aplica as regras do recetor (config_rules.c), para ele não recusar o nome depois."""
+    if not 1 <= len(value.encode("utf-8")) <= ROOM_NAME_MAX_BYTES:
+        raise ValueError(f"room_name must have 1 to {ROOM_NAME_MAX_BYTES} bytes")
+    if any(ord(character) < 0x20 or ord(character) == 0x7F for character in value):
+        raise ValueError("room_name must not have control characters")
+    return value
+
+
+class DeviceClaimRequest(BaseModel):
+    """Pedido da app para registar o recetor que o utilizador está a configurar."""
+
+    device_id: str = Field(pattern=r"^wisentry-[0-9a-f]{12}$")
+    room_id: str = Field(pattern=r"^[A-Za-z0-9._-]{1,36}$")
+    room_name: str
+    # SHA-256 que só se calcula com o código da etiqueta (docs/backend_api.md).
+    label_proof: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    _room_name = field_validator("room_name")(check_room_name)
+
+
+class DeviceClaimReceipt(BaseModel):
+    """Token a escrever no recetor. Só é devolvido uma vez."""
+
+    device_id: str
+    device_token: str
+    expires_at: datetime
+
+
+class DeviceUpdate(BaseModel):
+    """Campos de um recetor que o cuidador pode alterar."""
+
+    room_name: str
+
+    _room_name = field_validator("room_name")(check_room_name)
+
+
+class RoomDescription(BaseModel):
+    """Sala descrita na app; description é nulo enquanto ninguém a descreveu."""
+
+    description: dict | None
+    updated_at: datetime | None
+
+
+class ModelSummary(BaseModel):
+    """Modelo que o cuidador pode instalar."""
+
+    model_id: str
+    sha256: str
+    size: int
+    rooms: list[str]
+    notes: str
+    created_at: datetime
+
+
+class FirmwareSummary(BaseModel):
+    """Versão de firmware que o cuidador pode instalar."""
+
+    version: str
+    sha256: str
+    size: int
+    notes: str
+    created_at: datetime

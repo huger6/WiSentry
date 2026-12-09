@@ -7,14 +7,20 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     JSON,
+    LargeBinary,
     String,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.database import Base
+
+# Um sinal de vida por minuto: a app mostra dados com no máximo 1 min e um recetor é dado como
+# desligado ao fim de 3 min (3 sinais em falta). Era 300 s até 2026-12-05.
+DEFAULT_HEARTBEAT_INTERVAL_S = 60
 
 
 class Device(Base):
@@ -28,7 +34,7 @@ class Device(Base):
     room_id: Mapped[str] = mapped_column(String(128), nullable=False)
     room_name: Mapped[str] = mapped_column(String(128), nullable=False)
     heartbeat_interval_s: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=300
+        Integer, nullable=False, default=DEFAULT_HEARTBEAT_INTERVAL_S
     )
     last_seen: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -76,6 +82,10 @@ class Caregiver(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+    # Nome do perfil Firebase; fica vazio nas contas criadas sem nome.
+    name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Escrito pelo próprio na app. Só o veem os cuidadores dos mesmos recetores.
+    phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class CaregiverDevice(Base):
@@ -180,3 +190,119 @@ class NotificationDelivery(Base):
         DateTime(timezone=True), nullable=True
     )
     last_error: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class DeviceLabel(Base):
+    """Prova do código da etiqueta de um recetor, exigida para o registar de novo."""
+
+    __tablename__ = "device_labels"
+
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.device_id", ondelete="CASCADE"), primary_key=True
+    )
+    # SHA-256 da prova enviada pela app. Nulo: um administrador libertou o recetor e o
+    # próximo registo define a prova.
+    proof_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class DeviceRoom(Base):
+    """Descrição da sala onde está um recetor, feita na app (docs/rooms.md)."""
+
+    __tablename__ = "device_rooms"
+
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.device_id", ondelete="CASCADE"), primary_key=True
+    )
+    description: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class DeviceClaim(Base):
+    """Registo pendente de um recetor, até este usar o token que lhe foi escrito."""
+
+    __tablename__ = "device_claims"
+    __table_args__ = (
+        UniqueConstraint(
+            "device_id", "caregiver_uid", name="uq_device_claims_device_caregiver"
+        ),
+    )
+
+    claim_id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    # Não é uma chave estrangeira: o recetor pode ainda não existir.
+    device_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    caregiver_uid: Mapped[str] = mapped_column(
+        ForeignKey("caregivers.uid", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    proof_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    room_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    room_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+
+
+class DeviceClaimAttempt(Base):
+    """Pedido de registo, aceite ou não, para limitar quantos cada cuidador faz por hora."""
+
+    __tablename__ = "device_claim_attempts"
+
+    attempt_id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    caregiver_uid: Mapped[str] = mapped_column(
+        ForeignKey("caregivers.uid", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+
+
+class Artifact(Base):
+    """Modelo ou firmware publicado por um administrador."""
+
+    __tablename__ = "artifacts"
+
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    # ID do modelo ou versão do firmware.
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size: Mapped[int] = mapped_column(Integer, nullable=False)
+    rooms: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    notes: Mapped[str] = mapped_column(String(512), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+
+class ArtifactContent(Base):
+    """Ficheiro de um artefacto. Fica à parte para as listas não carregarem os ficheiros."""
+
+    __tablename__ = "artifact_contents"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["kind", "name"], ["artifacts.kind", "artifacts.name"], ondelete="CASCADE"
+        ),
+    )
+
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)

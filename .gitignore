@@ -3,16 +3,20 @@
 .vscode/
 .pytest_cache/
 *.stats.csv
+*.stats.csv.bak
 *.meta.json
 # Session metadata (room, positions) is needed for room splits and
 # room-aware model selection, so capture metadata is tracked.
 !dataset/raw/**/*.meta.json
+!dataset/archive/**/*.meta.json
 *build/
 # menuconfig's backup of the previous configuration; the tracked sdkconfig is enough.
 sdkconfig.old
 firmware/components/lora_comms/lora_secrets.h
 dataset/cache/
-models/runs/
+# Trained models are tracked; only logs and replay caches are not.
+models/runs/comparison_logs/
+models/runs/*/replay_cache/
 # Generated outputs: regenerate them from dataset/raw with the preprocessing and
 # visualization CLIs instead of committing them.
 dataset/processed/

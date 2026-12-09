@@ -1,0 +1,97 @@
+{
+  "protocol_version": 2,
+  "session_id": 2904958046,
+  "firmware_id": "wisentry_detector/3c6140b",
+  "start_ack": {
+    "host_time": "2026-12-06T17:43:18.137+00:00",
+    "device_timestamp_us": 8756284340,
+    "status": 0
+  },
+  "discarded_before_ack": 0,
+  "session_restarts": 0,
+  "status_count": 133,
+  "last_status": {
+    "state": 1,
+    "wifi_connected": true,
+    "uptime_us": 8935663209,
+    "reason": 0,
+    "session_id": 2904958046,
+    "rx_bytes": 52114,
+    "frames_ok": 3701,
+    "crc_errors": 0,
+    "version_errors": 0,
+    "cmd_dropped": 0,
+    "ack_send_fail": 0
+  },
+  "port": "COM20",
+  "subcarrier_mask": null,
+  "session": {
+    "room": "sala_hugo",
+    "esp32_position": "canto direito porta",
+    "router_position": "canto aparelhagem baixo",
+    "notes": "hugo"
+  },
+  "firmware_config": {
+    "path": "C:\\Users\\hugoa\\Desktop\\WiSentry\\firmware\\detector\\sdkconfig",
+    "declared": {
+      "csi_session_heartbeat_timeout_ms": 5000,
+      "csi_session_max_config": 64,
+      "wifi_connect_timeout_ms": 30000,
+      "csi_expected_len": 0,
+      "ping_interval_ms": 10,
+      "ping_timeout_ms": 30,
+      "ping_payload_size": 16,
+      "telemetry_stats_period_ms": 1000,
+      "expected_ping_replies_per_second": 100.0,
+      "expected_csi_sampling_hz": 100.0,
+      "csi_expected_len_bytes": 0
+    }
+  },
+  "start_time": "2026-12-06T17:43:18.137+00:00",
+  "start_delay_seconds": 4.0,
+  "disconnect_gaps": [],
+  "serial_port_opened_at": "2026-12-06T17:43:17+00:00",
+  "end_time": "2026-12-06T17:46:18+00:00",
+  "frames": 18910,
+  "crc_errors": 0,
+  "resyncs": 0,
+  "sequence_gaps": 0,
+  "timestamp_jumps": [],
+  "segment": {
+    "rows": 18021,
+    "duration_s": 180.189847,
+    "start_timestamp_us": 8756293942
+  },
+  "device_loss_counters": 0,
+  "device_loss_explained": 0,
+  "unexplained_sequence_gaps": 0,
+  "channel_rssi_summary": {
+    "start": {
+      "device_timestamp_us": 8756293942,
+      "channel": 36,
+      "rssi_dbm": -51
+    },
+    "end": {
+      "last_channel": 36,
+      "last_rssi_dbm": -51,
+      "channels_seen": {
+        "36": 18021
+      },
+      "rssi_min_dbm": -52,
+      "rssi_max_dbm": -49,
+      "rssi_mean_dbm": -50.99633760612618
+    }
+  },
+  "measured": {
+    "effective_sampling_hz": 99.99000099433297,
+    "ping_replies_per_second": 100.00507520045092,
+    "ping_replies": 17947,
+    "stat_elapsed_seconds": 179.460892,
+    "dominant_csi_length_bytes": 106,
+    "csi_length_counts": {
+      "106": 18021
+    }
+  },
+  "firmware_config_warnings": [],
+  "planned_duration_seconds": 180.0
+}

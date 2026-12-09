@@ -1,0 +1,63 @@
+# Settings of the setup over BLE and USB. The detector settings are in
+# components/detector_app and the capture settings in components/csi_receiver.
+menu "WiSentry setup (BLE and USB)"
+
+config WISENTRY_BOOT_BUTTON_GPIO
+    int "BOOT button GPIO (active low)"
+    range 0 28
+    default 28
+
+config WISENTRY_LED_GPIO
+    int "LED GPIO"
+    range 0 28
+    default 15
+
+config WISENTRY_LED_ACTIVE_LOW
+    bool "The LED lights up when its GPIO is low"
+    default n
+
+config WISENTRY_SETUP_IDLE_S
+    int "Setup closes after this long without requests (s)"
+    range 60 3600
+    default 600
+    help
+        Setup then ends and the receiver detects again. A receiver with no Wi-Fi network
+        to join stays in setup until it is configured.
+
+config WISENTRY_SETUP_WIFI_FAIL_S
+    int "Setup opens after this long without Wi-Fi (s)"
+    range 60 7200
+    default 600
+    help
+        Only on a configured receiver. Without Wi-Fi there is no CSI, so detection is
+        already stopped. During this setup, the receiver keeps trying the stored network
+        and goes back to detecting when it works.
+
+config WISENTRY_SETUP_WIFI_RETRY_S
+    int "Time between those tries (s)"
+    range 10 600
+    default 60
+
+config WISENTRY_WIFI_TEST_TIMEOUT_S
+    int "Longest Wi-Fi connection test (s)"
+    range 10 120
+    default 30
+
+config WISENTRY_SETUP_ROOT_CODE
+    bool "Also accept the code 'root' over Bluetooth (tests only)"
+    default n
+    help
+        For tests without a label. While setup is open, anyone within Bluetooth range can
+        then configure the receiver, read its label code and install a firmware on it.
+        Not accepted when setup opened by itself because Wi-Fi failed. Turn it off on a
+        receiver that someone depends on.
+
+config WISENTRY_CONFIRM_FIRMWARE_S
+    int "A new firmware is kept after running this long (s)"
+    range 5 300
+    default 30
+    help
+        If a firmware installed over BLE or USB resets before this time, the bootloader
+        goes back to the previous one. Needs CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE.
+
+endmenu

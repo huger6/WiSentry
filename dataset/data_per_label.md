@@ -54,24 +54,19 @@ Why these times:
 
 ### Variation
 
-Spread every label's repetitions over these **position zones**, relative to the line between the receiver and the emitter:
+All repetitions are recorded in **the same spot of the room**; there are no position zones.
 
-| Zone | Where |
-|---|---|
-| A | On the receiver–emitter line |
-| B | Beside the line (about 1 m off it) |
-| C | Far from the line (opposite side of the room or a corner) |
-
-- Also vary the **direction** of the movement relative to the line.
+- Vary the **direction** of the movement relative to the line between the receiver and the emitter.
 - With more than one person, **split the repetitions between people**.
-- Fall on a mat for safety, and move the mat between zones so the model does not learn "mat = fall".
+- Fall on a mat for safety, and leave it in place during the room's other captures too, so the model does not learn "mat = fall".
 
 ### Board placement
 
 Board placement decides how strongly a fall shows up in the CSI.
 - **Measured strength.** In sala_hugo, and in cozinha_mateus with the emitter on top of the fridge, falls reached only 4–5× their capture's median, about as much as walking. In academy_3 they reached about 30×, and in cozinha_mateus with the emitter on a chair about 12×.
 - **What worked.** Both boards on tables or chairs, away from large metal objects (fridge, hi-fi), with open floor between them.
-- **Check a new setup before the batch.** Look at the first 2–3 falls in the `motion_energy` plot (`python -m ml_pipeline.visualization.generate <capture.csv>`). The fall should stand clearly above the rest of the capture, about 10× or more.
+- **Check a new setup before the batch.** Run `python -m ml_pipeline.training.check_recording` after each of the first 2–3 falls (it checks the latest capture in about a second), or look at them in the `motion_energy` plot (`python -m ml_pipeline.visualization.generate <capture.csv>`). The fall should stand clearly above the rest of the capture, about 10× or more.
+- **A few centimetres matter.** In sala_hugo on 2026-12-05, moving the emitter about 4 cm turned falls of about 60× (RSSI −53 dBm) into about 4× (RSSI −48 dBm). Keep checking during the session, and treat a change in RSSI of more than about 2 dB as a moved board.
 
 ### Session metadata
 
@@ -80,8 +75,9 @@ Use one `--session-file` per room. Fill in the fields per capture with `--form` 
 | Field | Rule |
 |---|---|
 | `room` | Same exact text in every capture of that room. Splits group on this value. |
-| `person_position` | Zone `A`, `B` or `C`, plus a short free-text detail if useful. |
-| `esp32_position`, `router_position`, `esp32_router_distance` | Measured once per room setup. |
+| `setup` | Where the two boards are: one of the room's setups in `rooms.json` ([docs/rooms.md](../docs/rooms.md)). Moving a board is a new setup. |
+| `person_position` | Optional short free text, if the spot differs from the usual one. |
+| `esp32_position`, `router_position`, `esp32_router_distance` | Free text from before `setup` existed. Not needed when `setup` is given. |
 | `activity`, `notes` | Variant details, e.g. fall direction for `fall_recovered`, or what happened in a `random` capture. Also write who took part in `notes` (e.g. `hugo`, `hugo+rodrigo`): it is kept for the project statistics only, and training never reads it. |
 
 Keys outside these fields are dropped by the collector.
@@ -90,10 +86,10 @@ Keys outside these fields are dropped by the collector.
 
 | Label | Target per room | Distribution |
 |---|---|---|
-| `fall_forward` | 12 | 4 per zone, split between people |
-| `fall_backward` | 12 | 4 per zone, split between people |
-| `fall_side_left` | 8 | 3 / 3 / 2 over zones A / B / C |
-| `fall_side_right` | 8 | 3 / 3 / 2 over zones A / B / C |
+| `fall_forward` | 12 | Split between people |
+| `fall_backward` | 12 | Split between people |
+| `fall_side_left` | 8 | |
+| `fall_side_right` | 8 | |
 | `fall_recovered` | 12 | 4 forward, 4 backward, 4 sideways; get up within ~5 s |
 | **Total** | **52** | |
 
@@ -156,7 +152,7 @@ If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room`
 - **Variety to cover:**
   - playing with a toy, running
   - jumping down from furniture (the most fall-like: impact plus a sudden movement)
-  - walking on the receiver–emitter line (zone A) and off it (zones B and C)
+  - walking on the receiver–emitter line and off it
   - sleeping or grooming, as the calm case
 - **Keep the cat away from the boards.** A cat lying on the receiver or the emitter changes the antenna, so the capture measures that and not the cat's movement.
 - **Capture length:** 3–5 min each, in at least 2 sessions per room.

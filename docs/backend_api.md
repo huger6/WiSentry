@@ -10,7 +10,7 @@ the firmware without a real backend.
 Receiver --HTTPS POST /v1/events-----> Backend --FCM--> Caregiver app
          --HTTPS POST /v1/heartbeat--> (device status, "detector online")
 
-App --(backend's own API, not part of this contract)--> Backend   register a device, get its token
+App --HTTPS /v1/caregivers/me/devices--> Backend   register a receiver, get its token
 App --BLE/USB provisioning (provisioning.md)---------> Receiver  Wi-Fi, backend URL, token, room
 ```
 
@@ -21,6 +21,9 @@ App --BLE/USB provisioning (provisioning.md)---------> Receiver  Wi-Fi, backend 
   - The server certificate must chain to a public CA in the ESP-IDF certificate bundle
     (Let's Encrypt, Google Trust Services as used by Firebase/Cloud Run, and so on).
     Self-signed certificates are not supported.
+  - Render sends `GTS Root R4` signed by `GlobalSign Root CA`, a root that the ESP-IDF bundle
+    no longer has. The detectors therefore set `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY`,
+    so that the chain can stop at `GTS Root R4`. Without it, setup reports a TLS error.
   - Plain HTTP works only with firmware built with the laboratory option
     `CONFIG_WISENTRY_ALLOW_HTTP`, for the mock backend.
 - **Endpoints.** The receiver stores a base URL (`backend_url`, e.g.
@@ -43,6 +46,9 @@ App --BLE/USB provisioning (provisioning.md)---------> Receiver  Wi-Fi, backend 
 
 - `boot_count` is kept in NVS and increases at every boot. `sequence` restarts at 1 on
   every boot.
+- When NVS holds no counter (first boot, or after the NVS partition was erased),
+  `boot_count` starts at a random value between 1 and 2^31 − 1. Otherwise an erased
+  receiver would repeat old event IDs, and the backend would drop new falls as duplicates.
 - An `event_id` is therefore unique without a clock, and it stays the same when a message
   is retried or survives a reboot in the persistent queue.
 
@@ -94,7 +100,7 @@ Each fall is reported in two stages, both with the same `event_id`:
 
 | Field | Type | Notes |
 |---|---|---|
-| `schema` | int | `1`. A backend must ignore fields it does not know. |
+| `schema` | int | `1`. A backend must accept fields it does not know, and keep them in the event log. |
 | `device_id` | string | Must match the device the token belongs to. |
 | `event_id` | string | Idempotency key. |
 | `stage` | string | `detected` or `assessed`. |
@@ -116,8 +122,9 @@ from it.
 ## `POST /v1/heartbeat`
 
 Sent:
-- every `heartbeat_interval_s` (default 300 s);
-- right after Wi-Fi connects;
+- every `heartbeat_interval_s` (default 60 s; 300 s before 2026-12-05);
+- about 22 s after Wi-Fi connects (two detector statistics periods), so that `csi_rate_hz`
+  and `state` already describe the connected receiver;
 - once during provisioning, to test the token (`COMMIT_CONFIG` in
   [provisioning.md](provisioning.md)).
 
@@ -223,22 +230,139 @@ When a detector goes offline, the backend sends:
 The app displays an offline notification. Device association and status are
 available in the authenticated device list.
 
+## Caregivers of a receiver
+
+Every caregiver linked to a receiver gets its pushes. In the app, the caregiver is the person
+holding the phone, so it offers to call the **other** caregivers of the receiver.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /v1/caregivers/me` | `uid`, `email`, `name` and `phone` of the caregiver |
+| `PATCH /v1/caregivers/me` | `{"phone": "+351 912 345 678"}` sets the caregiver's own number; `null` or `""` clears it. 422 when it is not a phone number. |
+| `GET /v1/caregivers/me/devices` | Each device also has `other_caregivers`: `[{"name", "phone"}]`, without the caller |
+
+- The phone is optional and written by its owner. Only the caregivers of the same receivers see
+  it, together with the name. Emails are never shared.
+- A second caregiver joins by setting up the receiver in their own app, with the label code.
+
+## Alert history
+
+`GET /v1/caregivers/me/alerts`, with a Firebase ID token, answers the caregiver's latest
+falls, newest first (200 at most). A push can be lost, or the phone can be new: without this
+list, those falls would never appear in the app.
+
+```json
+[
+  {
+    "event_id": "wisentry-a0b1c2d3e4f5-12-3",
+    "device_id": "wisentry-a0b1c2d3e4f5",
+    "room_id": "sala-01",
+    "room_name": "Sala de estar",
+    "occurred_at": "2026-11-24T17:00:00Z",
+    "severity": "no_recovery"
+  }
+]
+```
+
+- `severity` is `pending` until the `assessed` stage arrives.
+- The room is the device's current one.
+- Falls received before the device was linked to the caregiver are left out: they may belong
+  to another family.
+- Seeing an alert, and saying whether it was a real fall, stay on the phone.
+
+## Registering a receiver from the app
+
+```
+App      -> API       POST /v1/caregivers/me/devices   (with a proof of the label code)
+API      -> App       201 {device_token}               pending; the old token still works
+App      -> Receiver  SET_CONFIG backend_url + device_token, COMMIT_CONFIG (BLE or USB)
+Receiver -> API       first request with the new token
+API                   activates the token and links the caregiver
+```
+
+All these endpoints need `Authorization: Bearer <firebase_id_token>`.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /v1/caregivers/me/devices` | Creates a pending claim. 201 with the token, shown **once**. |
+| `PATCH /v1/caregivers/me/devices/{device_id}` | Changes `room_name`. 204, or 404 when not linked. |
+| `DELETE /v1/caregivers/me/devices/{device_id}` | Removes only this caregiver. 204, or 404. |
+
+```json
+{ "device_id": "wisentry-a0b1c2d3e4f5", "room_id": "sala-01", "room_name": "Sala", "label_proof": "5b634e93..." }
+```
+
+```json
+{ "device_id": "wisentry-a0b1c2d3e4f5", "device_token": "<43 characters>", "expires_at": "2026-12-02T18:30:00Z" }
+```
+
+- **`label_proof`** is the SHA-256, in lowercase hex, of
+  `wisentry-label-v1:<device_id>:<label code>`. It shows that the user has the label or the
+  cable, without sending the code. A `device_id` alone is not secret.
+- **`room_id` and `room_name`** follow the receiver's own rules
+  ([provisioning.md](provisioning.md#config-fields)).
+- **A claim** is valid for 30 minutes. A new one by the same caregiver for the same receiver
+  replaces it.
+
+**Who may claim a receiver:**
+
+| Receiver | Allowed |
+|---|---|
+| Never registered, or freed by an administrator | Anyone |
+| Registered with a label proof | Whoever sends the same proof |
+| Any other case | Only its single caregiver |
+
+The rule is checked again when the token is first used. Everyone else gets 403; an
+administrator can free the receiver with `python -m backend.app.release_device`.
+
+**Limits.** 10 claims per caregiver per hour, refused ones included; then 429 with
+`Retry-After`.
+
+## Room description
+
+A caregiver can describe the room of a receiver in the app: size, furniture, and where the
+receiver and the router are. It will be used to choose a model ([rooms.md](rooms.md)).
+
+| Endpoint | What it does |
+|---|---|
+| `GET /v1/caregivers/me/devices/{device_id}/room` | `description` and `updated_at`, both null when nobody described it |
+| `PUT /v1/caregivers/me/devices/{device_id}/room` | Replaces the description. The body is the description. |
+
+- **Format.** [room_description_example.json](room_description_example.json): the fields of a
+  room, with `receiver` and `emitter` in the place of `setups`. Both boards must be complete;
+  the other fields may be null.
+- **Errors.** 422 with every mistake in `detail`; 404 when the receiver is not linked to the
+  caregiver.
+- **Privacy.** Only linked caregivers see it. It is deleted when the last one leaves, and when
+  an administrator frees the receiver.
+
+## Model and firmware files
+
+| Endpoint | Answer |
+|---|---|
+| `GET /v1/models` | `model_id`, `sha256`, `size`, `rooms`, `notes`, `created_at` of each model |
+| `GET /v1/models/{model_id}/file` | The `.wsm` bytes |
+| `GET /v1/firmware` | `version`, `sha256`, `size`, `notes`, `created_at` of each `detector_ble` firmware |
+| `GET /v1/firmware/{version}/file` | The `.bin` bytes |
+
+The app lists the models only; since 2026-12-05 it no longer installs firmwares, which go through
+`tools/provision.py`. The firmware endpoints stay for tools.
+
+They need a Firebase ID token. The app checks the SHA-256 after the download, and the
+receiver checks the file again. There is no upload endpoint: an administrator publishes files
+with `python -m backend.app.add_artifact`.
+
 ## What the real backend must implement
 
 1. **Device registry.**
    - Store `device_id`, a hash of the device token (SHA-256, compared in constant time),
      `room_id`, `room_name`, the caregivers linked to the device, `last_seen` and the
      last heartbeat.
-2. **Registration for the app.** This is the backend's own API, outside this contract.
-   - The authenticated app registers a device by its `device_id` (read with
-     `GET_INFO` during provisioning).
-   - The backend generates a token (32 random bytes, base64url, 43 characters) and
-     returns it once.
-   - The app then sends it to the receiver with `SET_CONFIG`.
-   - Re-registering the device replaces the token.
+2. **Registration for the app.** See
+   [Registering a receiver from the app](#registering-a-receiver-from-the-app).
 3. **Caregiver FCM tokens.**
-   - An endpoint where the app registers and refreshes its FCM token. The app already
-     obtains the token and watches for refreshes, but does not send it anywhere yet.
+   - `POST` and `DELETE /v1/caregivers/me/fcm-tokens`: the app registers and refreshes its
+     FCM token, and removes it when the caregiver signs out.
 4. **`POST /v1/events`.**
    - Authenticate, then validate the body and check that `device_id` matches the
      token.
@@ -250,7 +374,7 @@ available in the authenticated device list.
 5. **`POST /v1/heartbeat`.** Authenticate, update `last_seen` and the status, and answer
    2xx.
 6. **Offline detection.** A periodic job marks a device offline when `last_seen` is
-   older than 3 × its heartbeat interval (15 min by default) and notifies its caregivers
+   older than 3 × its heartbeat interval (3 min by default) and notifies its caregivers
    once. This covers a known gap of the app: it cannot yet tell whether the detector is
    running.
 7. **Rate limiting.**

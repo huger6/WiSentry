@@ -28,8 +28,8 @@ from typing import Callable
 
 import numpy as np
 
-from .config import (REPORT_DIR, RUNS_DIR, DatasetConfig, ModelConfig, PostprocessConfig, TrainConfig,
-                     WindowConfig, config_hash)
+from .config import (REPORT_DIR, RUNS_DIR, AugmentConfig, DatasetConfig, ModelConfig, PostprocessConfig,
+                     TrainConfig, WindowConfig, config_hash)
 from .dataset import Dataset, WindowIndex, build_dataset, build_windows
 from .evaluate import (average_precision, capture_seconds, choose_threshold, evaluate, operating_points,
                        operating_points_by_room, pool, pool_by_room, pool_operating_points, seed_spread,
@@ -503,9 +503,9 @@ def _resolve_configs(args: argparse.Namespace, init):
                             augment=not args.no_augment, amp=args.amp, device=args.device,
                             mining_every=args.mining_every, ema_epochs=args.ema_epochs,
                             distill=args.distill, distill_weight=args.distill_weight)
-    if args.time_stretch:
-        augment_cfg = replace(train_cfg.augment_config, time_stretch=args.time_stretch)
-        train_cfg = replace(train_cfg, augment_config=augment_cfg)
+    augment_cfg = replace(train_cfg.augment_config, time_stretch=args.time_stretch,
+                          global_gain_sigma=args.gain_sigma, noise_fraction=args.noise_fraction)
+    train_cfg = replace(train_cfg, augment_config=augment_cfg)
 
     return dataset_cfg, window_cfg, model_cfg, train_cfg
 
@@ -940,6 +940,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--amp", action="store_true", help="float16 autocast on CUDA (kept only if it helps)")
     parser.add_argument("--no-augment", action="store_true")
     parser.add_argument("--time-stretch", type=float, default=0.0, help="e.g. 0.1 for +/-10%% stretch")
+    parser.add_argument("--gain-sigma", type=float, default=AugmentConfig.global_gain_sigma, metavar="SIGMA",
+                        help="Spread of the random log-normal gain applied to each training window, so that a "
+                             "window's overall level says little about a fall (networks). 0.7 covers about "
+                             "1/4x to 4x (default %(default)s)")
+    parser.add_argument("--noise-fraction", type=float, default=AugmentConfig.noise_fraction, metavar="F",
+                        help="Gaussian noise added to each training window, relative to the window's RMS; larger "
+                             "values make strong falls look more like weak ones (networks; default %(default)s)")
     parser.add_argument("--mining-every", type=int, default=defaults_train.mining_every, metavar="EPOCHS",
                         help="Epochs between hard-negative mining passes (networks); 0 disables (default %(default)s)")
     parser.add_argument("--ema-epochs", type=float, default=defaults_train.ema_epochs, metavar="EPOCHS",
@@ -981,6 +988,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--distill trains networks; it does not apply to the baseline")
     if not 0 < args.distill_weight <= 1:
         parser.error("--distill-weight must be in (0, 1]")
+    if args.time_stretch < 0:
+        parser.error("--time-stretch must be 0 (off) or a positive fraction")
+    if args.gain_sigma < 0:
+        parser.error("--gain-sigma must be 0 or more")
+    if args.noise_fraction < 0:
+        parser.error("--noise-fraction must be 0 (off) or more")
 
     return args
 

@@ -1,0 +1,1292 @@
+{
+  "run_id": "20261203_215155_cnn_gru_capture_65c5a6",
+  "created": "2026-12-03T21:51:55",
+  "model": "cnn_gru",
+  "split": "capture",
+  "channels": 52,
+  "subcarriers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52
+  ],
+  "dataset_key": "3e1fb7e233-655f2d",
+  "dataset_config": {
+    "band": "movement",
+    "target_fs": 100.0,
+    "fs_tolerance": 0.05,
+    "segment_gap_factor": 5.0,
+    "min_segment_s": 2.0,
+    "transient_s": 1.0,
+    "hampel_window": 7,
+    "hampel_sigmas": 3.0,
+    "hampel_min_scale": 1.0,
+    "normalization": "none",
+    "rms_window_s": 2.0,
+    "marker_before_s": 2.0,
+    "marker_after_s": 3.0,
+    "energy_window_s": 0.5,
+    "max_discarded_fraction": 0.1
+  },
+  "window_config": {
+    "window_s": 4.0,
+    "hop_s": 0.25,
+    "positive_after_start_s": 0.5,
+    "positive_before_end_s": 1.0,
+    "ignore_before_fall_s": 1.5,
+    "ignore_after_fall_s": 1.0
+  },
+  "model_config": {
+    "arch": "cnn_gru",
+    "mix_channels": 16,
+    "conv_channels": [
+      32,
+      32
+    ],
+    "kernels": [
+      7,
+      5
+    ],
+    "strides": [
+      2,
+      2
+    ],
+    "gru_hidden": 48,
+    "tcn_channels": 32,
+    "tcn_dilations": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32
+    ],
+    "tcn_kernel": 3,
+    "dropout": 0.25
+  },
+  "train_config": {
+    "lr": 0.003,
+    "weight_decay": 0.01,
+    "batch_size": 256,
+    "max_epochs": 60,
+    "patience": 10,
+    "min_steps_per_epoch": 20,
+    "max_steps_per_epoch": 400,
+    "positive_fraction": 0.25,
+    "hard_negative_weight": 3.0,
+    "label_smoothing": 0.05,
+    "mining_every": 2,
+    "mining_fraction": 0.02,
+    "mining_min_prob": 0.5,
+    "mining_weight": 5.0,
+    "mining_fall_captures": false,
+    "ema_epochs": 2.0,
+    "distill": false,
+    "distill_weight": 0.7,
+    "validation_fraction": 0.2,
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "augment": true,
+    "amp": false,
+    "device": "auto",
+    "augment_config": {
+      "global_gain_sigma": 0.2,
+      "subcarrier_gain_sigma": 0.15,
+      "noise_fraction": 0.05,
+      "max_mask_fraction": 0.1,
+      "time_stretch": 0.2
+    }
+  },
+  "postprocess": {
+    "votes_needed": 2,
+    "votes_window": 3,
+    "refractory_s": 10.0,
+    "target_recall": 0.95,
+    "fixed_threshold": 0.8,
+    "match_before_s": 1.5,
+    "match_after_s": 1.0,
+    "severity_window_s": 20.0,
+    "severity_min_s": 5.0,
+    "gate_window_s": 0.5,
+    "gate_recall": 0.99,
+    "gate_margin": 0.5
+  },
+  "threshold": 0.8,
+  "gate_threshold": null,
+  "stillness_threshold": 0.23829254523290883,
+  "fall_labels": [
+    "fall_forward",
+    "fall_backward",
+    "fall_side_left",
+    "fall_side_right",
+    "fall_recovered"
+  ],
+  "normalization": {
+    "mean": [
+      0.0005970985512249172,
+      0.0005777194164693356,
+      0.0003746669681277126,
+      0.0003493627591524273,
+      0.00027269625570625067,
+      0.00038453246816061437,
+      0.0003000901488121599,
+      0.00030349043663591146,
+      0.00031385262263938785,
+      5.867557774763554e-05,
+      -2.983337253681384e-05,
+      0.00012529075320344418,
+      6.31647853879258e-05,
+      1.8729415387497284e-05,
+      -8.326402166858315e-05,
+      -1.8585487850941718e-05,
+      4.790464663528837e-05,
+      -0.000156247042468749,
+      -0.00014311517588794231,
+      -0.00019565570983104408,
+      -0.0001733762037474662,
+      -0.00016366933414246887,
+      -0.00012554907880257815,
+      -0.0001993439655052498,
+      -0.00017760797345545143,
+      -0.00011407791316742077,
+      -9.842787403613329e-05,
+      -0.00015795737272128463,
+      -0.00014282960910350084,
+      -4.1136958316201344e-05,
+      -0.0001679320994298905,
+      -5.455340215121396e-05,
+      -6.951979594305158e-05,
+      -1.3757244232692756e-05,
+      -7.656119578314247e-07,
+      -0.0001189013128168881,
+      4.5012824557488784e-05,
+      -0.00015532450925093144,
+      -6.536388355016243e-06,
+      -1.2777632946381345e-05,
+      0.00011856133642140776,
+      0.00012045064067933708,
+      -0.00011061453551519662,
+      0.00015255843754857779,
+      8.942682325141504e-05,
+      7.68053432693705e-05,
+      6.367451715050265e-05,
+      0.00011373565212124959,
+      7.239758997457102e-05,
+      -1.0796079550345894e-05,
+      4.7499965148745105e-05,
+      0.0001259587734239176
+    ],
+    "std": [
+      2.0224857330322266,
+      2.0136513710021973,
+      1.948607325553894,
+      1.8727458715438843,
+      1.8405083417892456,
+      1.7728687524795532,
+      1.6953216791152954,
+      1.6375519037246704,
+      1.574453353881836,
+      1.5209128856658936,
+      1.4554250240325928,
+      1.394232153892517,
+      1.3336267471313477,
+      1.2952016592025757,
+      1.2765189409255981,
+      1.2144522666931152,
+      1.185458779335022,
+      1.1493934392929077,
+      1.1349942684173584,
+      1.0961512327194214,
+      1.0839613676071167,
+      1.0603164434432983,
+      1.0828782320022583,
+      1.0497848987579346,
+      1.049980878829956,
+      1.0612421035766602,
+      1.1007555723190308,
+      1.1258609294891357,
+      1.142088532447815,
+      1.191284418106079,
+      1.2045483589172363,
+      1.2468606233596802,
+      1.2856950759887695,
+      1.341723084449768,
+      1.3685451745986938,
+      1.4300711154937744,
+      1.462206482887268,
+      1.5190136432647705,
+      1.577460527420044,
+      1.640884280204773,
+      1.693556785583496,
+      1.7467962503433228,
+      1.793312668800354,
+      1.900508165359497,
+      1.952856183052063,
+      2.0255608558654785,
+      2.107600450515747,
+      2.156782627105713,
+      2.2187118530273438,
+      2.263324737548828,
+      2.3014864921569824,
+      2.3322532176971436
+    ]
+  },
+  "training_captures": [
+    {
+      "stem": "test469_20261201_151142_472179",
+      "label": "bend_pickup",
+      "sha1": "8ce189f392d2c2499f1484bc616a5027cff51a2a",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test470_20261201_151210_173736",
+      "label": "bend_pickup",
+      "sha1": "69c9e93e9d0b61e220cf59a9b435032a4a85ecff",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test471_20261201_151237_141076",
+      "label": "bend_pickup",
+      "sha1": "a700db0dad442faa601a8a42fc8209f14e1857cc",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test472_20261201_151306_150909",
+      "label": "bend_pickup",
+      "sha1": "584531a326d39fa7250cdd94b5999806a1266ce1",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test473_20261201_151344_846858",
+      "label": "bend_pickup",
+      "sha1": "7d195a37a52bae937d59712f8ec26274f69134dd",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test474_20261201_151420_427090",
+      "label": "bend_pickup",
+      "sha1": "21bd1cd72a9f17502377701abbd4b22a2337bcca",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test475_20261201_151451_596126",
+      "label": "bend_pickup",
+      "sha1": "f15d8bebf6f20e90f6c069aedc1ea394a1052250",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test476_20261201_151519_510456",
+      "label": "bend_pickup",
+      "sha1": "ff3d3e6d670e64d34b011a69d1550a7a0e544a42",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test793_20261202_155618_945663",
+      "label": "chores",
+      "sha1": "27bce7af194204caf39e08d86ecb327cb86b94e7",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test459_20261201_145838_052942",
+      "label": "crouch_kneel",
+      "sha1": "a4434c541820b7584121231ead5920891beaf45f",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test460_20261201_145916_012101",
+      "label": "crouch_kneel",
+      "sha1": "ddd6b75630d876036962e046624876d3a9ec8da3",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test461_20261201_150027_740216",
+      "label": "crouch_kneel",
+      "sha1": "daf0e50d3c6d273c0005f2a317c3f3f8e66f6af9",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test462_20261201_150116_274595",
+      "label": "crouch_kneel",
+      "sha1": "f38966119598e54d642895ff697669cbf14aa80e",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test463_20261201_150248_456379",
+      "label": "crouch_kneel",
+      "sha1": "86548eb2c7324dc63ddd2ea6e4a212495d5297de",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test464_20261201_150322_512358",
+      "label": "crouch_kneel",
+      "sha1": "91f2df64a9ae3bdf6638e9783e4992c3fb67635e",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test465_20261201_150411_401543",
+      "label": "crouch_kneel",
+      "sha1": "a55858a3143b17ef540d3404c909b1224d8a04ed",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test466_20261201_150447_815774",
+      "label": "crouch_kneel",
+      "sha1": "1ec02d69765fea49a4e7752861643356c801992b",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test467_20261201_150904_064640",
+      "label": "crouch_kneel",
+      "sha1": "47e06288f0c1cecd988c6dee753bcf12820ddbf5",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test468_20261201_150936_534712",
+      "label": "crouch_kneel",
+      "sha1": "3352b7fe14c9b41d8f6c064a89c668cf89a32056",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test764_20261202_151731_134188",
+      "label": "door_pass",
+      "sha1": "81f1ee92c9db9e8917e45fba97a09ef5562930e4",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test765_20261202_151824_614691",
+      "label": "door_pass",
+      "sha1": "8a61c2008404b494feb2669120e6db19fd4fb00e",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test766_20261202_151852_410135",
+      "label": "door_pass",
+      "sha1": "b148e27892208d0eeafc4288feb51782e372f1f7",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test767_20261202_151920_388842",
+      "label": "door_pass",
+      "sha1": "f99be280c333d84eb9d65865abe85def2cec6ada",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test768_20261202_151943_260666",
+      "label": "door_pass",
+      "sha1": "a4def852cd4152f9cf46c892c51c6dabdbc282bf",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test769_20261202_152005_889974",
+      "label": "door_pass",
+      "sha1": "a9d2cbcf84b74a008f0b39c2911ba62cb39cc5b2",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test770_20261202_152036_269785",
+      "label": "door_pass",
+      "sha1": "81474d0d8b1071529082f4c4542daae894c7f607",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test771_20261202_152058_715591",
+      "label": "door_pass",
+      "sha1": "b1af7baa20cff07ecf3920422f863608f5c3d696",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test772_20261202_152227_154022",
+      "label": "door_slam",
+      "sha1": "cb74193ed5596eceafefc6e2a5680ad2f17b0afc",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test773_20261202_152257_505929",
+      "label": "door_slam",
+      "sha1": "da834bddf3228ed941f4c6728eba476efa52302a",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test774_20261202_152323_716896",
+      "label": "door_slam",
+      "sha1": "eca878148c8ef2c5a5c779afbcb264b54c74b885",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test775_20261202_152402_787563",
+      "label": "door_slam",
+      "sha1": "a05bbe8ee7cb1060c4053db16fe1a29ca683484a",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test776_20261202_152432_457717",
+      "label": "door_slam",
+      "sha1": "ab93ebcadb0df27ce748894a6544567a2242c38c",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test777_20261202_152500_310222",
+      "label": "door_slam",
+      "sha1": "9891de586ee1e6d48f5b23cbcd22e9201e0b0bfb",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test778_20261202_152525_529965",
+      "label": "door_slam",
+      "sha1": "59f3b2c6a8bf2c083cc6d2ac52145bd71e140e16",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test487_20261201_154300_801903",
+      "label": "drop_object",
+      "sha1": "b6d7b96306e876b44717617471ec37a18afb105c",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test488_20261201_154328_751604",
+      "label": "drop_object",
+      "sha1": "6f0c5dda3e3e102506bf45a4de41888635028e89",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test489_20261201_154354_914158",
+      "label": "drop_object",
+      "sha1": "26191392dc2f73bc8d491a1391c59ee31f4ed0df",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test491_20261201_154501_249177",
+      "label": "drop_object",
+      "sha1": "8451178969cb3b361b036e1a34ea78bfcbf19ca6",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test493_20261201_154555_497844",
+      "label": "drop_object",
+      "sha1": "5b0724e9826b96e072edd2d40cf5efc5c2e804ec",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test494_20261201_154621_745783",
+      "label": "drop_object",
+      "sha1": "e769abe9cadae26caf9500477c43b5ec6a8122b0",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test762_20261202_151336_524021",
+      "label": "drop_object",
+      "sha1": "2c308e883363b44c490ce6fb0b57a58478daff41",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test763_20261202_151412_619785",
+      "label": "drop_object",
+      "sha1": "0827f1775cfe54546a4d1ba5a1e3d055ea6e2c9e",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test787_20261202_153319_044692",
+      "label": "empty_adjacent_activity",
+      "sha1": "a110d24032cd85fe31a65a745998e2a4bed04e11",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test400_20261201_115743_093809",
+      "label": "empty_room",
+      "sha1": "3e2e1a8f5241b87fc52457f69abcadea257794d5",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test401_20261201_120505_551103",
+      "label": "empty_room",
+      "sha1": "b7ced5b40fb4f9fda05be1e6f0197cd848ac5747",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test354_20261130_171629_397111",
+      "label": "fall_backward",
+      "sha1": "328f441cfe75c85af7ede8160336e9b200413ca0",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test355_20261130_171702_357742",
+      "label": "fall_backward",
+      "sha1": "4cbc0fe0436adee8a7a1c628263279d981240f7d",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test358_20261130_171911_720320",
+      "label": "fall_backward",
+      "sha1": "52deb31e5b83fd665ed23bc7295b2d4ee049731f",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test361_20261130_172109_486160",
+      "label": "fall_backward",
+      "sha1": "2e939d639d57f3c461dd8ad2bd5433b4a3dea931",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test362_20261130_172146_207938",
+      "label": "fall_backward",
+      "sha1": "7da9e8e6a177e49dbab7b48f7e407e2bda65cfe8",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test363_20261130_172219_846925",
+      "label": "fall_backward",
+      "sha1": "bea8c33f1746d44440179a6a23f5fb0bfad14858",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test417_20261201_140208_774929",
+      "label": "fall_backward",
+      "sha1": "88ea24e2313fc1097faa6a19dd0e8729a5aaaa73",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test418_20261201_140244_816226",
+      "label": "fall_backward",
+      "sha1": "f0a8977ade3e9b8bbdbc083539e1c352bf2ccf0e",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test419_20261201_140921_007430",
+      "label": "fall_backward",
+      "sha1": "af1b88b162a357c88f3b3cd89bf6c5f444284ce0",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test420_20261201_140955_448033",
+      "label": "fall_backward",
+      "sha1": "d4abcedbf8040189174e839dab3ade7aee00bfb6",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test421_20261201_141031_914923",
+      "label": "fall_backward",
+      "sha1": "4c74cd4419f59307d5ae04c9ce4facb1e32b56da",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test422_20261201_141104_278568",
+      "label": "fall_backward",
+      "sha1": "e7142ca94a4defde848606b2e77eac65fdaf0e6f",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test340_20261130_170016_285823",
+      "label": "fall_forward",
+      "sha1": "ade8728dca383d71bdb275913cc171e9a53c119a",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test344_20261130_170515_797987",
+      "label": "fall_forward",
+      "sha1": "bba0db686d6bee102a1ea4a4d15564bd7aa0be7d",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test348_20261130_170957_535290",
+      "label": "fall_forward",
+      "sha1": "fd8675818f776e6471e1525f2dc5e855c03b53b7",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test350_20261130_171234_093094",
+      "label": "fall_forward",
+      "sha1": "a287b6083dd793ecfe545beed2d4a7098ab0f2fd",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test380_20261201_111604_848808",
+      "label": "fall_forward",
+      "sha1": "02998788647837d63c0d7d712fe5b45089d41bab",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test381_20261201_111648_559433",
+      "label": "fall_forward",
+      "sha1": "928dbc29cbde1275b6a85a73c637bec2ad19011a",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test382_20261201_111733_229482",
+      "label": "fall_forward",
+      "sha1": "764c39bb897782d14b3d831684afa3b5dcff7397",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test383_20261201_111820_156331",
+      "label": "fall_forward",
+      "sha1": "59a8f5e9cefb22771538bd9cba914a1dc4980f57",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test406_20261201_134749_710327",
+      "label": "fall_forward",
+      "sha1": "06b2ec5280310a3bb2329ace09498e6802e5b652",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test407_20261201_134838_430044",
+      "label": "fall_forward",
+      "sha1": "78f55658d8ff88f3899605c4e4b3c486fbd7170c",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test408_20261201_134937_115719",
+      "label": "fall_forward",
+      "sha1": "5de9d738b5ef1beb71b11c45243240d879362171",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test409_20261201_135020_978820",
+      "label": "fall_forward",
+      "sha1": "76f5f26a62ba6cb485c2e9f290f2ab78d2a4d0f6",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test387_20261201_113542_554761",
+      "label": "fall_recovered",
+      "sha1": "89997849d60d12e32cd6be5e0fdabc25f3748e2e",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test388_20261201_113622_063507",
+      "label": "fall_recovered",
+      "sha1": "dcb0195a0d56f5e894b1c1748889e33f7e88d8ea",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test389_20261201_113716_343594",
+      "label": "fall_recovered",
+      "sha1": "2721cb3345d2ef6fe2564a5ba8a5f081e41f105f",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test390_20261201_113756_607933",
+      "label": "fall_recovered",
+      "sha1": "aea4db9be755e9846ff3d08fc5a302d47511f1db",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test391_20261201_113901_848681",
+      "label": "fall_recovered",
+      "sha1": "3c95392514459e9620042d2ce39837608b396cc8",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test392_20261201_114056_226692",
+      "label": "fall_recovered",
+      "sha1": "46fa851ddd1668aabbc777b65eebd2362d2362c5",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test393_20261201_114140_443318",
+      "label": "fall_recovered",
+      "sha1": "c24f474bc743b054e9b8069333df1f544c527098",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test394_20261201_114222_150584",
+      "label": "fall_recovered",
+      "sha1": "a0252977b83b0bcc66242aca864076eab75e4e76",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test396_20261201_114352_234804",
+      "label": "fall_recovered",
+      "sha1": "2dc644b0a4a37dec0dfc319b0eae3b5fffc36a8f",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test397_20261201_114436_339494",
+      "label": "fall_recovered",
+      "sha1": "4b3056c73533b6e68a6f74c1fdf096587d23c4bb",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test398_20261201_114516_694353",
+      "label": "fall_recovered",
+      "sha1": "cb9e643c4632db1d6fec81724bcde6205f842756",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test761_20261202_151040_267227",
+      "label": "fall_recovered",
+      "sha1": "288c5fec0b63e5677d3da5507885ac0e134100cb",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test364_20261130_172337_144982",
+      "label": "fall_side_left",
+      "sha1": "528a5d1f9f1f36e1db8a83dd85b7d3d8361f51d4",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test368_20261130_173331_189880",
+      "label": "fall_side_left",
+      "sha1": "d7daf009aadf7c7826c4bbba0303768765b5fbac",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test371_20261130_173617_711104",
+      "label": "fall_side_left",
+      "sha1": "e5ecea898a2ea9c2ea43edbec683b9a2fb195da9",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test384_20261201_112247_770751",
+      "label": "fall_side_left",
+      "sha1": "2523dbb0579d72e080a138b75a9dbf542fb886d1",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test410_20261201_135318_972432",
+      "label": "fall_side_left",
+      "sha1": "ecd93f2a00f179ed298e251ba18204366b63356e",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test411_20261201_135357_444283",
+      "label": "fall_side_left",
+      "sha1": "a5f77b8b0e2789e1616ec8822698274cf27bd7ee",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test412_20261201_135437_738942",
+      "label": "fall_side_left",
+      "sha1": "57880bf2c63c592ea844827e4e2192b7ba9c832e",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test413_20261201_135535_339029",
+      "label": "fall_side_left",
+      "sha1": "7877d0b244abd2d9fe3f319ca8fea376c75c437f",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test374_20261130_173926_004068",
+      "label": "fall_side_right",
+      "sha1": "b4096acb20d1a0aa20c3b73789657f71302a9ca8",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test377_20261130_174147_857806",
+      "label": "fall_side_right",
+      "sha1": "b3897130aa332414382e58d6891ee19388f5c458",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test378_20261130_174241_508802",
+      "label": "fall_side_right",
+      "sha1": "dd93f43a8f1af42db62103803747a2b804f345fe",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test385_20261201_112350_639177",
+      "label": "fall_side_right",
+      "sha1": "061735040519736e3a81acd88d0efd7b621b8e9f",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test386_20261201_112508_944958",
+      "label": "fall_side_right",
+      "sha1": "a952c1f936631bf543381f0aa5034c9e1b4cee4a",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test414_20261201_135837_773715",
+      "label": "fall_side_right",
+      "sha1": "b750203da880505dbecbdb5f732276711c9ce404",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test415_20261201_135912_626098",
+      "label": "fall_side_right",
+      "sha1": "eb5f53da3cb27c0ebf526122a22e6d5e9a7bfc61",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test416_20261201_140008_298486",
+      "label": "fall_side_right",
+      "sha1": "f3106c81b35e3306532a3757df4d33650642f6c2",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test779_20261202_152631_951523",
+      "label": "jump_stomp_clap",
+      "sha1": "da634b63ec872eeeda350b1c8a5c31fbd0636e92",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test780_20261202_152656_732463",
+      "label": "jump_stomp_clap",
+      "sha1": "8b113e2eb0ac91513c705b1a5826d0d069dd11c3",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test781_20261202_152726_028936",
+      "label": "jump_stomp_clap",
+      "sha1": "05d6da8b9bdfa8a00c28e387d0ce38efe309cad9",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test782_20261202_152850_392101",
+      "label": "jump_stomp_clap",
+      "sha1": "a3c55afb05aaa59f18f7626a1864f907884b7420",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test783_20261202_152913_003446",
+      "label": "jump_stomp_clap",
+      "sha1": "ef8d0b3f90104288308a209e5ffa02894af9688f",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test784_20261202_152939_125860",
+      "label": "jump_stomp_clap",
+      "sha1": "85551d84b7f93efc80e76dc511f676e5f04a8119",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test785_20261202_153004_617921",
+      "label": "jump_stomp_clap",
+      "sha1": "84cec510c80eea02333e9c8c1abc668ec45d7f46",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test786_20261202_153028_270537",
+      "label": "jump_stomp_clap",
+      "sha1": "c00d4d4f9bcc57576682f1b5002a55becb0d8c4f",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test423_20261201_141859_264270",
+      "label": "lie_down_fast",
+      "sha1": "c30515798235c3b095f59388561a51900a7a5748",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test424_20261201_141928_557114",
+      "label": "lie_down_fast",
+      "sha1": "cd38941af806611cae0abeea58b5db8e7fd9b9e9",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test425_20261201_141955_806389",
+      "label": "lie_down_fast",
+      "sha1": "2a2231603d38bf13dd2badf3280e7e7db8b866b6",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test426_20261201_142037_735523",
+      "label": "lie_down_fast",
+      "sha1": "0a41545e68d605eacf6d3b84bd5477836bf018a5",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test427_20261201_142115_272700",
+      "label": "lie_down_fast",
+      "sha1": "41bf81669c779c8a39e2f0f069adc2c77039904c",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test428_20261201_142237_267387",
+      "label": "lie_down_fast",
+      "sha1": "325b55639953207af1a334a96b740b12f8a5f802",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test429_20261201_142322_782761",
+      "label": "lie_down_fast",
+      "sha1": "038d1e51dcc62fd1cb8db5cf4c333c525385cc0e",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test430_20261201_142426_834974",
+      "label": "lie_down_fast",
+      "sha1": "1dd46f5c23f5ec806d5b46327efef0193ca70136",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test431_20261201_142529_681466",
+      "label": "lie_down_fast",
+      "sha1": "41df3021e33aa38494d2cf39185926f7bee44e05",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test432_20261201_142622_937937",
+      "label": "lie_down_fast",
+      "sha1": "40a80e0fdbf1fc9bd26ee6e06e2ea25a28dba1e8",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test433_20261201_142714_161329",
+      "label": "lie_down_fast",
+      "sha1": "384e927d8b368c1a185cf9850d4e04f43f86df44",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test434_20261201_142800_637211",
+      "label": "lie_down_fast",
+      "sha1": "d66a636bbb595ef28635060178d91ccedae1679b",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test792_20261202_154939_587268",
+      "label": "lying",
+      "sha1": "1c03a24df6b724b0f2d95280a441fd684e656471",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test402_20261201_121354_007415",
+      "label": "random",
+      "sha1": "76a2f4af31f91b68422ad760cde0d146b1615632",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test403_20261201_123149_651536",
+      "label": "random",
+      "sha1": "210bd609600b31026693a3581a969ed2ccefc78f",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test405_20261201_133601_171580",
+      "label": "random",
+      "sha1": "f833dd5e613e3ccb57eabf6ee20fe3906eeba5ff",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test790_20261202_154155_707221",
+      "label": "sedentary_activity",
+      "sha1": "a2f2b5e59a921b979e974bfcfc55f3cf44c18cf8",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test791_20261202_154534_633989",
+      "label": "sedentary_activity",
+      "sha1": "8fa2d6dd2f4c0c711d9d16b084ea11911a544575",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test435_20261201_143330_484166",
+      "label": "sit_abrupt",
+      "sha1": "a0bbec6fb365264a7d2d58628b0e07cb58c10ce8",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test436_20261201_143828_437719",
+      "label": "sit_abrupt",
+      "sha1": "ad2090e0a93fc1f889b2dc7f631f212cbf1137b6",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test437_20261201_143856_760657",
+      "label": "sit_abrupt",
+      "sha1": "695a7f92cbb8599f3288cba4f71264bb3d64bc01",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test438_20261201_143936_728690",
+      "label": "sit_abrupt",
+      "sha1": "3859a9fc90dee2148353a6f6624149a9713f89bb",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test439_20261201_144007_723215",
+      "label": "sit_abrupt",
+      "sha1": "2aa113f3602930d940651d2e39ca7ff3b01494e9",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test440_20261201_144050_711541",
+      "label": "sit_abrupt",
+      "sha1": "4587c999ecf9201dee9eff09b107100a33032dc1",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test441_20261201_144140_533587",
+      "label": "sit_abrupt",
+      "sha1": "23e3c776c6be1b7c8edc16fd17de61aa0fcf228f",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test442_20261201_144211_130389",
+      "label": "sit_abrupt",
+      "sha1": "0b8e61c6afd8156a22ae24d6c721f00f741c2b1a",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test443_20261201_144246_774290",
+      "label": "sit_abrupt",
+      "sha1": "0b439d59d252225b1b7d8f2ec4a233c1204e3bef",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test444_20261201_144316_459559",
+      "label": "sit_abrupt",
+      "sha1": "0078bfbfc19b75dc45f2f1447591a6af5dbb4269",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test445_20261201_144350_874541",
+      "label": "sit_abrupt",
+      "sha1": "421a085ea6030e5be69427e2b5855a6003e3bbf0",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test446_20261201_144430_443087",
+      "label": "sit_abrupt",
+      "sha1": "b9404acb47c31fad5d1831f26c0954c3202bcc1a",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test404_20261201_125630_045479",
+      "label": "sitting",
+      "sha1": "71a24dacb9e3f9ba4fba3d3ab37ad3968df57879",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test479_20261201_153812_086263",
+      "label": "stand_up_fast",
+      "sha1": "fb07b522707f4497febb76d31258c1ed638a7c51",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test480_20261201_153839_068637",
+      "label": "stand_up_fast",
+      "sha1": "d5db3efa4c8922265e27b7645d62ff05f72596c0",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test481_20261201_153906_365402",
+      "label": "stand_up_fast",
+      "sha1": "d4ad8555e3b00d63901aac9eb6b1be038e0bb438",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test482_20261201_153946_408086",
+      "label": "stand_up_fast",
+      "sha1": "a8d59760c44a73272a85e5ac4c8118a84a5cf8d1",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test483_20261201_154014_166626",
+      "label": "stand_up_fast",
+      "sha1": "f9a4b50a934e4614e20313fb6abf0ebc079ef28a",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test484_20261201_154041_353795",
+      "label": "stand_up_fast",
+      "sha1": "568c7533db7fa311043b7228b5661f7a7cd0bb97",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test485_20261201_154115_714514",
+      "label": "stand_up_fast",
+      "sha1": "8588c5a90166d0b426df06a25053ee81fdf7c7e4",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test486_20261201_154152_749206",
+      "label": "stand_up_fast",
+      "sha1": "338554b7dca6ece59e5debce80439dd93b5d9e30",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test478_20261201_153147_011151",
+      "label": "standing",
+      "sha1": "4e6e1694ebb96aaaa9047ca58e112b9990302819",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test447_20261201_145011_210305",
+      "label": "stumble_recovered",
+      "sha1": "e259e08afbd1acad52799e8c1ec170e0995218fa",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test448_20261201_145048_047170",
+      "label": "stumble_recovered",
+      "sha1": "3ebad0aca4adfafb2f1e6e35c9c09fe07173425b",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test449_20261201_145117_401836",
+      "label": "stumble_recovered",
+      "sha1": "5918ee856fde6d6bc1c1895c9671386f92942080",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test450_20261201_145147_725745",
+      "label": "stumble_recovered",
+      "sha1": "fbd838b05e6005839c7d5e6827f96af2c4b670c5",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test451_20261201_145218_145615",
+      "label": "stumble_recovered",
+      "sha1": "34af17021fd0333a22ab84bf03d096e9d3566718",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test452_20261201_145254_282964",
+      "label": "stumble_recovered",
+      "sha1": "e4d00eddf5b33ace6b93365e17e2613bb201175a",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test453_20261201_145324_199589",
+      "label": "stumble_recovered",
+      "sha1": "9058313ed9031401a32506c0c7867badf8d7b374",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test454_20261201_145408_283311",
+      "label": "stumble_recovered",
+      "sha1": "ce08db996d8c485b9676f8df9ad55b5dc677a074",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test455_20261201_145435_944004",
+      "label": "stumble_recovered",
+      "sha1": "21687f9e159d0fe20008c91eaedd036b865bdcbe",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test456_20261201_145509_458801",
+      "label": "stumble_recovered",
+      "sha1": "c7eaf198a51028a36355cd7bea3e19b4434ce812",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test457_20261201_145602_448589",
+      "label": "stumble_recovered",
+      "sha1": "9720ecc0d3245c1c598dfef95c43d9b72298a5be",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test458_20261201_145634_212494",
+      "label": "stumble_recovered",
+      "sha1": "8e9f8f8e2482ff544af2f843c3e7aff0a5de99c6",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test788_20261202_153836_716585",
+      "label": "vigorous",
+      "sha1": "3cb3a1d3c223194fbf250560840c163abff57481",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test789_20261202_153952_277324",
+      "label": "vigorous",
+      "sha1": "88c219bb2f11ef23d302b2b74bc0d9acfbee1e9b",
+      "room": "cozinha_mateus"
+    },
+    {
+      "stem": "test477_20261201_152110_802749",
+      "label": "walking",
+      "sha1": "5df525a5b833b9cc9bb18bf64bd02a6b0adb3685",
+      "room": "cozinha_mateus"
+    }
+  ],
+  "rooms": [
+    "cozinha_mateus"
+  ],
+  "excluded_labels": [],
+  "init_from": null,
+  "freeze_front": false,
+  "cv_pooled": {
+    "fall_events": 156,
+    "fall_detected": 67,
+    "fall_recall": 0.42948717948717946,
+    "false_alarms_per_hour": 16.939655734073465,
+    "state_hours": 3.83715,
+    "false_alarms_total": 84,
+    "fall_recall_fold_mean": 0.4278787878787878,
+    "fall_recall_fold_std": 0.18480774513800435,
+    "window_ap_fold_mean": 0.32840101848967457,
+    "window_ap_fold_std": 0.12140752643781566,
+    "window_f1_fold_mean": 0.3495127768078088,
+    "window_f1_fold_std": 0.14754429908157388,
+    "latency_median_s": 1.505,
+    "state_hours_distinct": 1.27905,
+    "seed_spread": {
+      "folds": 5,
+      "fall_recall": 0.12365746291732194,
+      "false_alarms_per_hour": 4.668788137911879,
+      "window_ap": 0.10259286696149825
+    }
+  },
+  "cost": {
+    "parameters": 21601,
+    "macs_per_window": 2733552,
+    "hop_latency_ms": 4.934350000439736,
+    "train_windows_per_s": 25581.94703401414
+  },
+  "versions": {
+    "python": "3.14.10",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "torch": "2.14.1+cu130",
+    "sklearn": "1.9.1"
+  },
+  "git": {
+    "commit": "40b0f618225cfdce515056e5ef345c3ea83d651e",
+    "dirty": true
+  }
+}

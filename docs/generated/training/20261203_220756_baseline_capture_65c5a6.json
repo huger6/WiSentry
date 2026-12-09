@@ -1,0 +1,2467 @@
+{
+  "run_id": "20261203_220756_baseline_capture_65c5a6",
+  "model": "baseline",
+  "split": "capture",
+  "seeds": [
+    0
+  ],
+  "dataset": {
+    "key": "3e1fb7e233-655f2d",
+    "config": {
+      "band": "movement",
+      "target_fs": 100.0,
+      "fs_tolerance": 0.05,
+      "segment_gap_factor": 5.0,
+      "min_segment_s": 2.0,
+      "transient_s": 1.0,
+      "hampel_window": 7,
+      "hampel_sigmas": 3.0,
+      "hampel_min_scale": 1.0,
+      "normalization": "none",
+      "rms_window_s": 2.0,
+      "marker_before_s": 2.0,
+      "marker_after_s": 3.0,
+      "energy_window_s": 0.5,
+      "max_discarded_fraction": 0.1
+    },
+    "captures": 160,
+    "fall_events": 52,
+    "summary": {
+      "key": "3e1fb7e233-655f2d",
+      "captures": 657,
+      "captures_per_label": {
+        "bend_pickup": 32,
+        "chores": 5,
+        "crouch_kneel": 41,
+        "door_pass": 32,
+        "door_slam": 28,
+        "drop_object": 27,
+        "empty_adjacent_activity": 4,
+        "empty_room": 8,
+        "fall_backward": 50,
+        "fall_forward": 54,
+        "fall_recovered": 47,
+        "fall_side_left": 33,
+        "fall_side_right": 35,
+        "jump_stomp_clap": 32,
+        "lie_down_fast": 48,
+        "lying": 6,
+        "pet": 3,
+        "random": 11,
+        "sedentary_activity": 6,
+        "sit_abrupt": 49,
+        "sitting": 6,
+        "stand_up_fast": 32,
+        "standing": 6,
+        "stumble_recovered": 47,
+        "vigorous": 7,
+        "walking": 8
+      },
+      "minutes_per_label": {
+        "bend_pickup": 10.18,
+        "chores": 19.93,
+        "crouch_kneel": 13.06,
+        "door_pass": 10.19,
+        "door_slam": 8.92,
+        "drop_object": 8.6,
+        "empty_adjacent_activity": 11.84,
+        "empty_room": 31.88,
+        "fall_backward": 14.67,
+        "fall_forward": 15.54,
+        "fall_recovered": 22.82,
+        "fall_side_left": 10.45,
+        "fall_side_right": 10.46,
+        "jump_stomp_clap": 10.19,
+        "lie_down_fast": 15.18,
+        "lying": 19.74,
+        "pet": 11.96,
+        "random": 109.82,
+        "sedentary_activity": 14.74,
+        "sit_abrupt": 15.47,
+        "sitting": 14.56,
+        "stand_up_fast": 10.21,
+        "standing": 11.88,
+        "stumble_recovered": 14.83,
+        "vigorous": 3.9,
+        "walking": 39.88
+      },
+      "events": 610,
+      "fall_events": 219,
+      "marker_offset_s": {
+        "median": 0.0,
+        "p25": 0.0,
+        "p75": 0.043,
+        "min": -2.73,
+        "max": 1.96
+      },
+      "subcarriers": 52,
+      "channels": 52,
+      "rooms": [
+        "academy_3",
+        "cozinha_mateus",
+        "sala_grande_multiusos",
+        "sala_hugo",
+        "sala_rodrigo"
+      ],
+      "excluded": [],
+      "warnings": []
+    }
+  },
+  "window": {
+    "window_s": 4.0,
+    "hop_s": 0.25,
+    "positive_after_start_s": 0.5,
+    "positive_before_end_s": 1.0,
+    "ignore_before_fall_s": 1.5,
+    "ignore_after_fall_s": 1.0
+  },
+  "model_config": {
+    "arch": "cnn_gru",
+    "mix_channels": 16,
+    "conv_channels": [
+      32,
+      32
+    ],
+    "kernels": [
+      7,
+      5
+    ],
+    "strides": [
+      2,
+      2
+    ],
+    "gru_hidden": 48,
+    "tcn_channels": 32,
+    "tcn_dilations": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32
+    ],
+    "tcn_kernel": 3,
+    "dropout": 0.25
+  },
+  "train_config": {
+    "lr": 0.003,
+    "weight_decay": 0.01,
+    "batch_size": 256,
+    "max_epochs": 60,
+    "patience": 10,
+    "min_steps_per_epoch": 20,
+    "max_steps_per_epoch": 400,
+    "positive_fraction": 0.25,
+    "hard_negative_weight": 3.0,
+    "label_smoothing": 0.05,
+    "mining_every": 2,
+    "mining_fraction": 0.02,
+    "mining_min_prob": 0.5,
+    "mining_weight": 5.0,
+    "mining_fall_captures": false,
+    "ema_epochs": 2.0,
+    "distill": false,
+    "distill_weight": 0.7,
+    "validation_fraction": 0.2,
+    "seeds": [
+      0
+    ],
+    "augment": true,
+    "amp": false,
+    "device": "auto",
+    "augment_config": {
+      "global_gain_sigma": 0.2,
+      "subcarrier_gain_sigma": 0.15,
+      "noise_fraction": 0.05,
+      "max_mask_fraction": 0.1,
+      "time_stretch": 0.0
+    }
+  },
+  "postprocess": {
+    "votes_needed": 2,
+    "votes_window": 3,
+    "refractory_s": 10.0,
+    "target_recall": 0.95,
+    "fixed_threshold": 0.7,
+    "match_before_s": 1.5,
+    "match_after_s": 1.0,
+    "severity_window_s": 20.0,
+    "severity_min_s": 5.0,
+    "gate_window_s": 0.5,
+    "gate_recall": 0.99,
+    "gate_margin": 0.5
+  },
+  "gate": false,
+  "rooms": [
+    "cozinha_mateus"
+  ],
+  "exclude_labels": null,
+  "init_from": null,
+  "folds": [
+    {
+      "fold": "fold 1/5",
+      "seed": 0,
+      "test_captures": [
+        "test471_20261201_151237_141076",
+        "test473_20261201_151344_846858",
+        "test475_20261201_151451_596126",
+        "test459_20261201_145838_052942",
+        "test464_20261201_150322_512358",
+        "test771_20261202_152058_715591",
+        "test772_20261202_152227_154022",
+        "test774_20261202_152323_716896",
+        "test776_20261202_152432_457717",
+        "test491_20261201_154501_249177",
+        "test400_20261201_115743_093809",
+        "test355_20261130_171702_357742",
+        "test417_20261201_140208_774929",
+        "test418_20261201_140244_816226",
+        "test350_20261130_171234_093094",
+        "test406_20261201_134749_710327",
+        "test407_20261201_134838_430044",
+        "test389_20261201_113716_343594",
+        "test397_20261201_114436_339494",
+        "test398_20261201_114516_694353",
+        "test411_20261201_135357_444283",
+        "test780_20261202_152656_732463",
+        "test781_20261202_152726_028936",
+        "test783_20261202_152913_003446",
+        "test423_20261201_141859_264270",
+        "test432_20261201_142622_937937",
+        "test446_20261201_144430_443087",
+        "test480_20261201_153839_068637",
+        "test485_20261201_154115_714514",
+        "test449_20261201_145117_401836",
+        "test452_20261201_145254_282964",
+        "test788_20261202_153836_716585",
+        "test789_20261202_153952_277324",
+        "test477_20261201_152110_802749"
+      ],
+      "gate_threshold": 0.23829254523290883,
+      "gate_open_fraction": null,
+      "result": {
+        "threshold": 0.7,
+        "fall_events": 10,
+        "fall_detected": 7,
+        "fall_recall": 0.7,
+        "recall_per_label": {
+          "fall_backward": {
+            "detected": 2,
+            "total": 3
+          },
+          "fall_forward": {
+            "detected": 2,
+            "total": 3
+          },
+          "fall_recovered": {
+            "detected": 2,
+            "total": 3
+          },
+          "fall_side_left": {
+            "detected": 1,
+            "total": 1
+          }
+        },
+        "latency_s": {
+          "median": 1.42,
+          "mean": 2.0085714285714285
+        },
+        "false_alarms_by_label": {
+          "bend_pickup": 0,
+          "crouch_kneel": 0,
+          "door_pass": 0,
+          "door_slam": 2,
+          "drop_object": 0,
+          "empty_room": 0,
+          "fall_backward": 0,
+          "fall_forward": 0,
+          "fall_recovered": 0,
+          "fall_side_left": 0,
+          "jump_stomp_clap": 1,
+          "lie_down_fast": 1,
+          "sit_abrupt": 0,
+          "stand_up_fast": 0,
+          "stumble_recovered": 1,
+          "vigorous": 0,
+          "walking": 0
+        },
+        "false_alarms_by_capture": [
+          {
+            "capture": "test772_20261202_152227_154022",
+            "label": "door_slam",
+            "room": "cozinha_mateus",
+            "times_s": [
+              11.34
+            ]
+          },
+          {
+            "capture": "test774_20261202_152323_716896",
+            "label": "door_slam",
+            "room": "cozinha_mateus",
+            "times_s": [
+              10.14
+            ]
+          },
+          {
+            "capture": "test780_20261202_152656_732463",
+            "label": "jump_stomp_clap",
+            "room": "cozinha_mateus",
+            "times_s": [
+              15.42
+            ]
+          },
+          {
+            "capture": "test423_20261201_141859_264270",
+            "label": "lie_down_fast",
+            "room": "cozinha_mateus",
+            "times_s": [
+              19.98
+            ]
+          },
+          {
+            "capture": "test452_20261201_145254_282964",
+            "label": "stumble_recovered",
+            "room": "cozinha_mateus",
+            "times_s": [
+              7.5
+            ]
+          }
+        ],
+        "false_alarms_total": 5,
+        "state_hours": 0.2490027777777778,
+        "false_alarms_per_hour": 0.0,
+        "false_alarms_per_event": {
+          "bend_pickup": 0.0,
+          "crouch_kneel": 0.0,
+          "door_pass": 0.0,
+          "door_slam": 0.6666666666666666,
+          "drop_object": 0.0,
+          "jump_stomp_clap": 0.3333333333333333,
+          "lie_down_fast": 0.5,
+          "sit_abrupt": 0.0,
+          "stand_up_fast": 0.0,
+          "stumble_recovered": 0.5
+        },
+        "severity": {
+          "fall_backward": {
+            "no_recovery": 2
+          },
+          "fall_forward": {
+            "no_recovery": 2
+          },
+          "fall_recovered": {
+            "recovered": 2
+          },
+          "fall_side_left": {
+            "no_recovery": 1
+          }
+        },
+        "window_ap": 0.5600619582151669,
+        "window_f1": 0.5217391304347826,
+        "windows": 5682
+      },
+      "operating_points": [
+        {
+          "threshold": 0.02,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 34,
+          "confounder_events": 20,
+          "confounder_false_alarms": 18,
+          "fall_capture_false_alarms": 5
+        },
+        {
+          "threshold": 0.05,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 27,
+          "confounder_events": 20,
+          "confounder_false_alarms": 15,
+          "fall_capture_false_alarms": 4
+        },
+        {
+          "threshold": 0.1,
+          "fall_events": 10,
+          "fall_detected": 10,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 15,
+          "confounder_events": 20,
+          "confounder_false_alarms": 13,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.2,
+          "fall_events": 10,
+          "fall_detected": 10,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 3,
+          "confounder_events": 20,
+          "confounder_false_alarms": 11,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.3,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 1,
+          "confounder_events": 20,
+          "confounder_false_alarms": 8,
+          "fall_capture_false_alarms": 1
+        },
+        {
+          "threshold": 0.4,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 1,
+          "confounder_events": 20,
+          "confounder_false_alarms": 7,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.5,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 1,
+          "confounder_events": 20,
+          "confounder_false_alarms": 5,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.6,
+          "fall_events": 10,
+          "fall_detected": 7,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 0,
+          "confounder_events": 20,
+          "confounder_false_alarms": 5,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.7,
+          "fall_events": 10,
+          "fall_detected": 7,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 0,
+          "confounder_events": 20,
+          "confounder_false_alarms": 5,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.8,
+          "fall_events": 10,
+          "fall_detected": 7,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 0,
+          "confounder_events": 20,
+          "confounder_false_alarms": 3,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.9,
+          "fall_events": 10,
+          "fall_detected": 4,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 0,
+          "confounder_events": 20,
+          "confounder_false_alarms": 1,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.95,
+          "fall_events": 10,
+          "fall_detected": 2,
+          "state_hours": 0.2490027777777778,
+          "state_false_alarms": 0,
+          "confounder_events": 20,
+          "confounder_false_alarms": 0,
+          "fall_capture_false_alarms": 0
+        }
+      ],
+      "operating_points_by_room": {
+        "cozinha_mateus": [
+          {
+            "threshold": 0.02,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 34,
+            "confounder_events": 20,
+            "confounder_false_alarms": 18,
+            "fall_capture_false_alarms": 5
+          },
+          {
+            "threshold": 0.05,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 27,
+            "confounder_events": 20,
+            "confounder_false_alarms": 15,
+            "fall_capture_false_alarms": 4
+          },
+          {
+            "threshold": 0.1,
+            "fall_events": 10,
+            "fall_detected": 10,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 15,
+            "confounder_events": 20,
+            "confounder_false_alarms": 13,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.2,
+            "fall_events": 10,
+            "fall_detected": 10,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 3,
+            "confounder_events": 20,
+            "confounder_false_alarms": 11,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.3,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 1,
+            "confounder_events": 20,
+            "confounder_false_alarms": 8,
+            "fall_capture_false_alarms": 1
+          },
+          {
+            "threshold": 0.4,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 1,
+            "confounder_events": 20,
+            "confounder_false_alarms": 7,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.5,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 1,
+            "confounder_events": 20,
+            "confounder_false_alarms": 5,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.6,
+            "fall_events": 10,
+            "fall_detected": 7,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 0,
+            "confounder_events": 20,
+            "confounder_false_alarms": 5,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.7,
+            "fall_events": 10,
+            "fall_detected": 7,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 0,
+            "confounder_events": 20,
+            "confounder_false_alarms": 5,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.8,
+            "fall_events": 10,
+            "fall_detected": 7,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 0,
+            "confounder_events": 20,
+            "confounder_false_alarms": 3,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.9,
+            "fall_events": 10,
+            "fall_detected": 4,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 0,
+            "confounder_events": 20,
+            "confounder_false_alarms": 1,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.95,
+            "fall_events": 10,
+            "fall_detected": 2,
+            "state_hours": 0.2490027777777778,
+            "state_false_alarms": 0,
+            "confounder_events": 20,
+            "confounder_false_alarms": 0,
+            "fall_capture_false_alarms": 0
+          }
+        ]
+      },
+      "training": {}
+    },
+    {
+      "fold": "fold 2/5",
+      "seed": 0,
+      "test_captures": [
+        "test472_20261201_151306_150909",
+        "test474_20261201_151420_427090",
+        "test462_20261201_150116_274595",
+        "test466_20261201_150447_815774",
+        "test467_20261201_150904_064640",
+        "test765_20261202_151824_614691",
+        "test769_20261202_152005_889974",
+        "test487_20261201_154300_801903",
+        "test489_20261201_154354_914158",
+        "test493_20261201_154555_497844",
+        "test362_20261130_172146_207938",
+        "test421_20261201_141031_914923",
+        "test340_20261130_170016_285823",
+        "test381_20261201_111648_559433",
+        "test408_20261201_134937_115719",
+        "test390_20261201_113756_607933",
+        "test391_20261201_113901_848681",
+        "test371_20261130_173617_711104",
+        "test377_20261130_174147_857806",
+        "test385_20261201_112350_639177",
+        "test414_20261201_135837_773715",
+        "test424_20261201_141928_557114",
+        "test426_20261201_142037_735523",
+        "test430_20261201_142426_834974",
+        "test431_20261201_142529_681466",
+        "test405_20261201_133601_171580",
+        "test436_20261201_143828_437719",
+        "test443_20261201_144246_774290",
+        "test445_20261201_144350_874541",
+        "test404_20261201_125630_045479",
+        "test484_20261201_154041_353795",
+        "test478_20261201_153147_011151",
+        "test455_20261201_145435_944004",
+        "test457_20261201_145602_448589"
+      ],
+      "gate_threshold": 0.24582869105973243,
+      "gate_open_fraction": null,
+      "result": {
+        "threshold": 0.7,
+        "fall_events": 11,
+        "fall_detected": 7,
+        "fall_recall": 0.6363636363636364,
+        "recall_per_label": {
+          "fall_backward": {
+            "detected": 1,
+            "total": 2
+          },
+          "fall_forward": {
+            "detected": 2,
+            "total": 3
+          },
+          "fall_recovered": {
+            "detected": 1,
+            "total": 2
+          },
+          "fall_side_left": {
+            "detected": 1,
+            "total": 1
+          },
+          "fall_side_right": {
+            "detected": 2,
+            "total": 3
+          }
+        },
+        "latency_s": {
+          "median": 1.33,
+          "mean": 1.7657142857142856
+        },
+        "false_alarms_by_label": {
+          "bend_pickup": 0,
+          "crouch_kneel": 0,
+          "door_pass": 0,
+          "drop_object": 0,
+          "fall_backward": 0,
+          "fall_forward": 0,
+          "fall_recovered": 0,
+          "fall_side_left": 0,
+          "fall_side_right": 0,
+          "lie_down_fast": 2,
+          "random": 5,
+          "sit_abrupt": 2,
+          "sitting": 3,
+          "stand_up_fast": 0,
+          "standing": 0,
+          "stumble_recovered": 0
+        },
+        "false_alarms_by_capture": [
+          {
+            "capture": "test424_20261201_141928_557114",
+            "label": "lie_down_fast",
+            "room": "cozinha_mateus",
+            "times_s": [
+              7.98
+            ]
+          },
+          {
+            "capture": "test426_20261201_142037_735523",
+            "label": "lie_down_fast",
+            "room": "cozinha_mateus",
+            "times_s": [
+              10.38
+            ]
+          },
+          {
+            "capture": "test405_20261201_133601_171580",
+            "label": "random",
+            "room": "cozinha_mateus",
+            "times_s": [
+              53.1,
+              80.94,
+              336.78,
+              397.26,
+              407.34
+            ]
+          },
+          {
+            "capture": "test443_20261201_144246_774290",
+            "label": "sit_abrupt",
+            "room": "cozinha_mateus",
+            "times_s": [
+              8.94
+            ]
+          },
+          {
+            "capture": "test445_20261201_144350_874541",
+            "label": "sit_abrupt",
+            "room": "cozinha_mateus",
+            "times_s": [
+              8.7
+            ]
+          },
+          {
+            "capture": "test404_20261201_125630_045479",
+            "label": "sitting",
+            "room": "cozinha_mateus",
+            "times_s": [
+              38.46,
+              155.58,
+              228.54
+            ]
+          }
+        ],
+        "false_alarms_total": 12,
+        "state_hours": 0.24921666666666664,
+        "false_alarms_per_hour": 32.100581823045545,
+        "false_alarms_per_event": {
+          "bend_pickup": 0.0,
+          "crouch_kneel": 0.0,
+          "door_pass": 0.0,
+          "drop_object": 0.0,
+          "lie_down_fast": 0.5,
+          "sit_abrupt": 0.6666666666666666,
+          "stand_up_fast": 0.0,
+          "stumble_recovered": 0.0
+        },
+        "severity": {
+          "fall_backward": {
+            "no_recovery": 1
+          },
+          "fall_forward": {
+            "no_recovery": 2
+          },
+          "fall_recovered": {
+            "recovered": 1
+          },
+          "fall_side_left": {
+            "no_recovery": 1
+          },
+          "fall_side_right": {
+            "no_recovery": 2
+          }
+        },
+        "window_ap": 0.3569540940801188,
+        "window_f1": 0.3779527559055118,
+        "windows": 5704
+      },
+      "operating_points": [
+        {
+          "threshold": 0.02,
+          "fall_events": 11,
+          "fall_detected": 10,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 44,
+          "confounder_events": 20,
+          "confounder_false_alarms": 16,
+          "fall_capture_false_alarms": 3
+        },
+        {
+          "threshold": 0.05,
+          "fall_events": 11,
+          "fall_detected": 9,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 34,
+          "confounder_events": 20,
+          "confounder_false_alarms": 15,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.1,
+          "fall_events": 11,
+          "fall_detected": 9,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 26,
+          "confounder_events": 20,
+          "confounder_false_alarms": 11,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.2,
+          "fall_events": 11,
+          "fall_detected": 8,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 20,
+          "confounder_events": 20,
+          "confounder_false_alarms": 9,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.3,
+          "fall_events": 11,
+          "fall_detected": 8,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 14,
+          "confounder_events": 20,
+          "confounder_false_alarms": 7,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.4,
+          "fall_events": 11,
+          "fall_detected": 8,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 11,
+          "confounder_events": 20,
+          "confounder_false_alarms": 4,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.5,
+          "fall_events": 11,
+          "fall_detected": 7,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 10,
+          "confounder_events": 20,
+          "confounder_false_alarms": 4,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.6,
+          "fall_events": 11,
+          "fall_detected": 7,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 8,
+          "confounder_events": 20,
+          "confounder_false_alarms": 4,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.7,
+          "fall_events": 11,
+          "fall_detected": 7,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 8,
+          "confounder_events": 20,
+          "confounder_false_alarms": 4,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.8,
+          "fall_events": 11,
+          "fall_detected": 7,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 6,
+          "confounder_events": 20,
+          "confounder_false_alarms": 3,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.9,
+          "fall_events": 11,
+          "fall_detected": 6,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 3,
+          "confounder_events": 20,
+          "confounder_false_alarms": 3,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.95,
+          "fall_events": 11,
+          "fall_detected": 4,
+          "state_hours": 0.24921666666666664,
+          "state_false_alarms": 1,
+          "confounder_events": 20,
+          "confounder_false_alarms": 3,
+          "fall_capture_false_alarms": 0
+        }
+      ],
+      "operating_points_by_room": {
+        "cozinha_mateus": [
+          {
+            "threshold": 0.02,
+            "fall_events": 11,
+            "fall_detected": 10,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 44,
+            "confounder_events": 20,
+            "confounder_false_alarms": 16,
+            "fall_capture_false_alarms": 3
+          },
+          {
+            "threshold": 0.05,
+            "fall_events": 11,
+            "fall_detected": 9,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 34,
+            "confounder_events": 20,
+            "confounder_false_alarms": 15,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.1,
+            "fall_events": 11,
+            "fall_detected": 9,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 26,
+            "confounder_events": 20,
+            "confounder_false_alarms": 11,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.2,
+            "fall_events": 11,
+            "fall_detected": 8,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 20,
+            "confounder_events": 20,
+            "confounder_false_alarms": 9,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.3,
+            "fall_events": 11,
+            "fall_detected": 8,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 14,
+            "confounder_events": 20,
+            "confounder_false_alarms": 7,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.4,
+            "fall_events": 11,
+            "fall_detected": 8,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 11,
+            "confounder_events": 20,
+            "confounder_false_alarms": 4,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.5,
+            "fall_events": 11,
+            "fall_detected": 7,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 10,
+            "confounder_events": 20,
+            "confounder_false_alarms": 4,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.6,
+            "fall_events": 11,
+            "fall_detected": 7,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 8,
+            "confounder_events": 20,
+            "confounder_false_alarms": 4,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.7,
+            "fall_events": 11,
+            "fall_detected": 7,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 8,
+            "confounder_events": 20,
+            "confounder_false_alarms": 4,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.8,
+            "fall_events": 11,
+            "fall_detected": 7,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 6,
+            "confounder_events": 20,
+            "confounder_false_alarms": 3,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.9,
+            "fall_events": 11,
+            "fall_detected": 6,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 3,
+            "confounder_events": 20,
+            "confounder_false_alarms": 3,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.95,
+            "fall_events": 11,
+            "fall_detected": 4,
+            "state_hours": 0.24921666666666664,
+            "state_false_alarms": 1,
+            "confounder_events": 20,
+            "confounder_false_alarms": 3,
+            "fall_capture_false_alarms": 0
+          }
+        ]
+      },
+      "training": {}
+    },
+    {
+      "fold": "fold 3/5",
+      "seed": 0,
+      "test_captures": [
+        "test469_20261201_151142_472179",
+        "test470_20261201_151210_173736",
+        "test476_20261201_151519_510456",
+        "test460_20261201_145916_012101",
+        "test463_20261201_150248_456379",
+        "test768_20261202_151943_260666",
+        "test778_20261202_152525_529965",
+        "test488_20261201_154328_751604",
+        "test762_20261202_151336_524021",
+        "test358_20261130_171911_720320",
+        "test361_20261130_172109_486160",
+        "test422_20261201_141104_278568",
+        "test380_20261201_111604_848808",
+        "test409_20261201_135020_978820",
+        "test394_20261201_114222_150584",
+        "test396_20261201_114352_234804",
+        "test384_20261201_112247_770751",
+        "test413_20261201_135535_339029",
+        "test386_20261201_112508_944958",
+        "test784_20261202_152939_125860",
+        "test425_20261201_141955_806389",
+        "test433_20261201_142714_161329",
+        "test402_20261201_121354_007415",
+        "test437_20261201_143856_760657",
+        "test440_20261201_144050_711541",
+        "test444_20261201_144316_459559",
+        "test479_20261201_153812_086263",
+        "test482_20261201_153946_408086",
+        "test450_20261201_145147_725745",
+        "test456_20261201_145509_458801",
+        "test458_20261201_145634_212494"
+      ],
+      "gate_threshold": 0.24582869105973243,
+      "gate_open_fraction": null,
+      "result": {
+        "threshold": 0.7,
+        "fall_events": 10,
+        "fall_detected": 8,
+        "fall_recall": 0.8,
+        "recall_per_label": {
+          "fall_backward": {
+            "detected": 2,
+            "total": 3
+          },
+          "fall_forward": {
+            "detected": 2,
+            "total": 2
+          },
+          "fall_recovered": {
+            "detected": 2,
+            "total": 2
+          },
+          "fall_side_left": {
+            "detected": 2,
+            "total": 2
+          },
+          "fall_side_right": {
+            "detected": 0,
+            "total": 1
+          }
+        },
+        "latency_s": {
+          "median": 1.22,
+          "mean": 1.4250000000000003
+        },
+        "false_alarms_by_label": {
+          "bend_pickup": 0,
+          "crouch_kneel": 0,
+          "door_pass": 0,
+          "door_slam": 0,
+          "drop_object": 0,
+          "fall_backward": 0,
+          "fall_forward": 0,
+          "fall_recovered": 0,
+          "fall_side_left": 0,
+          "fall_side_right": 0,
+          "jump_stomp_clap": 0,
+          "lie_down_fast": 0,
+          "random": 12,
+          "sit_abrupt": 1,
+          "stand_up_fast": 0,
+          "stumble_recovered": 0
+        },
+        "false_alarms_by_capture": [
+          {
+            "capture": "test402_20261201_121354_007415",
+            "label": "random",
+            "room": "cozinha_mateus",
+            "times_s": [
+              239.58,
+              250.86,
+              263.1,
+              289.26,
+              310.62,
+              395.34,
+              422.46,
+              461.58,
+              503.1,
+              565.98,
+              732.54,
+              799.33
+            ]
+          },
+          {
+            "capture": "test437_20261201_143856_760657",
+            "label": "sit_abrupt",
+            "room": "cozinha_mateus",
+            "times_s": [
+              13.74
+            ]
+          }
+        ],
+        "false_alarms_total": 13,
+        "state_hours": 0.24947777777777777,
+        "false_alarms_per_hour": 48.100476551017685,
+        "false_alarms_per_event": {
+          "bend_pickup": 0.0,
+          "crouch_kneel": 0.0,
+          "door_pass": 0.0,
+          "door_slam": 0.0,
+          "drop_object": 0.0,
+          "jump_stomp_clap": 0.0,
+          "lie_down_fast": 0.0,
+          "sit_abrupt": 0.3333333333333333,
+          "stand_up_fast": 0.0,
+          "stumble_recovered": 0.0
+        },
+        "severity": {
+          "fall_backward": {
+            "no_recovery": 2
+          },
+          "fall_forward": {
+            "no_recovery": 2
+          },
+          "fall_recovered": {
+            "recovered": 2
+          },
+          "fall_side_left": {
+            "no_recovery": 2
+          }
+        },
+        "window_ap": 0.34369790646591436,
+        "window_f1": 0.4365079365079365,
+        "windows": 5684
+      },
+      "operating_points": [
+        {
+          "threshold": 0.02,
+          "fall_events": 10,
+          "fall_detected": 8,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 45,
+          "confounder_events": 20,
+          "confounder_false_alarms": 21,
+          "fall_capture_false_alarms": 4
+        },
+        {
+          "threshold": 0.05,
+          "fall_events": 10,
+          "fall_detected": 8,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 37,
+          "confounder_events": 20,
+          "confounder_false_alarms": 16,
+          "fall_capture_false_alarms": 4
+        },
+        {
+          "threshold": 0.1,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 29,
+          "confounder_events": 20,
+          "confounder_false_alarms": 13,
+          "fall_capture_false_alarms": 3
+        },
+        {
+          "threshold": 0.2,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 23,
+          "confounder_events": 20,
+          "confounder_false_alarms": 7,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.3,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 21,
+          "confounder_events": 20,
+          "confounder_false_alarms": 4,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.4,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 21,
+          "confounder_events": 20,
+          "confounder_false_alarms": 2,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.5,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 19,
+          "confounder_events": 20,
+          "confounder_false_alarms": 1,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.6,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 17,
+          "confounder_events": 20,
+          "confounder_false_alarms": 1,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.7,
+          "fall_events": 10,
+          "fall_detected": 8,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 12,
+          "confounder_events": 20,
+          "confounder_false_alarms": 1,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.8,
+          "fall_events": 10,
+          "fall_detected": 8,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 9,
+          "confounder_events": 20,
+          "confounder_false_alarms": 0,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.9,
+          "fall_events": 10,
+          "fall_detected": 6,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 6,
+          "confounder_events": 20,
+          "confounder_false_alarms": 0,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.95,
+          "fall_events": 10,
+          "fall_detected": 4,
+          "state_hours": 0.24947777777777777,
+          "state_false_alarms": 5,
+          "confounder_events": 20,
+          "confounder_false_alarms": 0,
+          "fall_capture_false_alarms": 0
+        }
+      ],
+      "operating_points_by_room": {
+        "cozinha_mateus": [
+          {
+            "threshold": 0.02,
+            "fall_events": 10,
+            "fall_detected": 8,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 45,
+            "confounder_events": 20,
+            "confounder_false_alarms": 21,
+            "fall_capture_false_alarms": 4
+          },
+          {
+            "threshold": 0.05,
+            "fall_events": 10,
+            "fall_detected": 8,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 37,
+            "confounder_events": 20,
+            "confounder_false_alarms": 16,
+            "fall_capture_false_alarms": 4
+          },
+          {
+            "threshold": 0.1,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 29,
+            "confounder_events": 20,
+            "confounder_false_alarms": 13,
+            "fall_capture_false_alarms": 3
+          },
+          {
+            "threshold": 0.2,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 23,
+            "confounder_events": 20,
+            "confounder_false_alarms": 7,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.3,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 21,
+            "confounder_events": 20,
+            "confounder_false_alarms": 4,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.4,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 21,
+            "confounder_events": 20,
+            "confounder_false_alarms": 2,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.5,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 19,
+            "confounder_events": 20,
+            "confounder_false_alarms": 1,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.6,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 17,
+            "confounder_events": 20,
+            "confounder_false_alarms": 1,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.7,
+            "fall_events": 10,
+            "fall_detected": 8,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 12,
+            "confounder_events": 20,
+            "confounder_false_alarms": 1,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.8,
+            "fall_events": 10,
+            "fall_detected": 8,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 9,
+            "confounder_events": 20,
+            "confounder_false_alarms": 0,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.9,
+            "fall_events": 10,
+            "fall_detected": 6,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 6,
+            "confounder_events": 20,
+            "confounder_false_alarms": 0,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.95,
+            "fall_events": 10,
+            "fall_detected": 4,
+            "state_hours": 0.24947777777777777,
+            "state_false_alarms": 5,
+            "confounder_events": 20,
+            "confounder_false_alarms": 0,
+            "fall_capture_false_alarms": 0
+          }
+        ]
+      },
+      "training": {}
+    },
+    {
+      "fold": "fold 4/5",
+      "seed": 0,
+      "test_captures": [
+        "test793_20261202_155618_945663",
+        "test461_20261201_150027_740216",
+        "test468_20261201_150936_534712",
+        "test767_20261202_151920_388842",
+        "test494_20261201_154621_745783",
+        "test763_20261202_151412_619785",
+        "test787_20261202_153319_044692",
+        "test419_20261201_140921_007430",
+        "test420_20261201_140955_448033",
+        "test348_20261130_170957_535290",
+        "test387_20261201_113542_554761",
+        "test761_20261202_151040_267227",
+        "test364_20261130_172337_144982",
+        "test410_20261201_135318_972432",
+        "test412_20261201_135437_738942",
+        "test374_20261130_173926_004068",
+        "test378_20261130_174241_508802",
+        "test415_20261201_135912_626098",
+        "test782_20261202_152850_392101",
+        "test785_20261202_153004_617921",
+        "test427_20261201_142115_272700",
+        "test428_20261201_142237_267387",
+        "test434_20261201_142800_637211",
+        "test792_20261202_154939_587268",
+        "test790_20261202_154155_707221",
+        "test435_20261201_143330_484166",
+        "test441_20261201_144140_533587",
+        "test442_20261201_144211_130389",
+        "test481_20261201_153906_365402",
+        "test483_20261201_154014_166626",
+        "test454_20261201_145408_283311"
+      ],
+      "gate_threshold": 0.24582869105973243,
+      "gate_open_fraction": null,
+      "result": {
+        "threshold": 0.7,
+        "fall_events": 11,
+        "fall_detected": 7,
+        "fall_recall": 0.6363636363636364,
+        "recall_per_label": {
+          "fall_backward": {
+            "detected": 1,
+            "total": 2
+          },
+          "fall_forward": {
+            "detected": 1,
+            "total": 1
+          },
+          "fall_recovered": {
+            "detected": 1,
+            "total": 2
+          },
+          "fall_side_left": {
+            "detected": 2,
+            "total": 3
+          },
+          "fall_side_right": {
+            "detected": 2,
+            "total": 3
+          }
+        },
+        "latency_s": {
+          "median": 2.67,
+          "mean": 2.7600000000000002
+        },
+        "false_alarms_by_label": {
+          "chores": 0,
+          "crouch_kneel": 0,
+          "door_pass": 1,
+          "drop_object": 0,
+          "empty_adjacent_activity": 0,
+          "fall_backward": 0,
+          "fall_forward": 0,
+          "fall_recovered": 1,
+          "fall_side_left": 0,
+          "fall_side_right": 0,
+          "jump_stomp_clap": 0,
+          "lie_down_fast": 0,
+          "lying": 0,
+          "sedentary_activity": 1,
+          "sit_abrupt": 2,
+          "stand_up_fast": 0,
+          "stumble_recovered": 0
+        },
+        "false_alarms_by_capture": [
+          {
+            "capture": "test767_20261202_151920_388842",
+            "label": "door_pass",
+            "room": "cozinha_mateus",
+            "times_s": [
+              13.98
+            ]
+          },
+          {
+            "capture": "test387_20261201_113542_554761",
+            "label": "fall_recovered",
+            "room": "cozinha_mateus",
+            "times_s": [
+              27.66
+            ]
+          },
+          {
+            "capture": "test790_20261202_154155_707221",
+            "label": "sedentary_activity",
+            "room": "cozinha_mateus",
+            "times_s": [
+              26.94
+            ]
+          },
+          {
+            "capture": "test441_20261201_144140_533587",
+            "label": "sit_abrupt",
+            "room": "cozinha_mateus",
+            "times_s": [
+              8.7
+            ]
+          },
+          {
+            "capture": "test442_20261201_144211_130389",
+            "label": "sit_abrupt",
+            "room": "cozinha_mateus",
+            "times_s": [
+              5.34
+            ]
+          }
+        ],
+        "false_alarms_total": 5,
+        "state_hours": 0.2654222222222222,
+        "false_alarms_per_hour": 3.767582049564635,
+        "false_alarms_per_event": {
+          "crouch_kneel": 0.0,
+          "door_pass": 1.0,
+          "drop_object": 0.0,
+          "jump_stomp_clap": 0.0,
+          "lie_down_fast": 0.0,
+          "sit_abrupt": 0.6666666666666666,
+          "stand_up_fast": 0.0,
+          "stumble_recovered": 0.0
+        },
+        "severity": {
+          "fall_backward": {
+            "no_recovery": 1
+          },
+          "fall_forward": {
+            "no_recovery": 1
+          },
+          "fall_recovered": {
+            "recovered": 1
+          },
+          "fall_side_left": {
+            "no_recovery": 2
+          },
+          "fall_side_right": {
+            "no_recovery": 2
+          }
+        },
+        "window_ap": 0.38659562462300634,
+        "window_f1": 0.32727272727272727,
+        "windows": 5687
+      },
+      "operating_points": [
+        {
+          "threshold": 0.02,
+          "fall_events": 11,
+          "fall_detected": 10,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 19,
+          "confounder_events": 16,
+          "confounder_false_alarms": 13,
+          "fall_capture_false_alarms": 3
+        },
+        {
+          "threshold": 0.05,
+          "fall_events": 11,
+          "fall_detected": 10,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 15,
+          "confounder_events": 16,
+          "confounder_false_alarms": 9,
+          "fall_capture_false_alarms": 3
+        },
+        {
+          "threshold": 0.1,
+          "fall_events": 11,
+          "fall_detected": 10,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 10,
+          "confounder_events": 16,
+          "confounder_false_alarms": 8,
+          "fall_capture_false_alarms": 3
+        },
+        {
+          "threshold": 0.2,
+          "fall_events": 11,
+          "fall_detected": 9,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 7,
+          "confounder_events": 16,
+          "confounder_false_alarms": 7,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.3,
+          "fall_events": 11,
+          "fall_detected": 8,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 2,
+          "confounder_events": 16,
+          "confounder_false_alarms": 7,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.4,
+          "fall_events": 11,
+          "fall_detected": 8,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 1,
+          "confounder_events": 16,
+          "confounder_false_alarms": 5,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.5,
+          "fall_events": 11,
+          "fall_detected": 9,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 1,
+          "confounder_events": 16,
+          "confounder_false_alarms": 4,
+          "fall_capture_false_alarms": 1
+        },
+        {
+          "threshold": 0.6,
+          "fall_events": 11,
+          "fall_detected": 8,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 1,
+          "confounder_events": 16,
+          "confounder_false_alarms": 3,
+          "fall_capture_false_alarms": 1
+        },
+        {
+          "threshold": 0.7,
+          "fall_events": 11,
+          "fall_detected": 7,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 1,
+          "confounder_events": 16,
+          "confounder_false_alarms": 3,
+          "fall_capture_false_alarms": 1
+        },
+        {
+          "threshold": 0.8,
+          "fall_events": 11,
+          "fall_detected": 5,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 1,
+          "confounder_events": 16,
+          "confounder_false_alarms": 2,
+          "fall_capture_false_alarms": 1
+        },
+        {
+          "threshold": 0.9,
+          "fall_events": 11,
+          "fall_detected": 4,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 0,
+          "confounder_events": 16,
+          "confounder_false_alarms": 0,
+          "fall_capture_false_alarms": 1
+        },
+        {
+          "threshold": 0.95,
+          "fall_events": 11,
+          "fall_detected": 4,
+          "state_hours": 0.2654222222222222,
+          "state_false_alarms": 0,
+          "confounder_events": 16,
+          "confounder_false_alarms": 0,
+          "fall_capture_false_alarms": 0
+        }
+      ],
+      "operating_points_by_room": {
+        "cozinha_mateus": [
+          {
+            "threshold": 0.02,
+            "fall_events": 11,
+            "fall_detected": 10,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 19,
+            "confounder_events": 16,
+            "confounder_false_alarms": 13,
+            "fall_capture_false_alarms": 3
+          },
+          {
+            "threshold": 0.05,
+            "fall_events": 11,
+            "fall_detected": 10,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 15,
+            "confounder_events": 16,
+            "confounder_false_alarms": 9,
+            "fall_capture_false_alarms": 3
+          },
+          {
+            "threshold": 0.1,
+            "fall_events": 11,
+            "fall_detected": 10,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 10,
+            "confounder_events": 16,
+            "confounder_false_alarms": 8,
+            "fall_capture_false_alarms": 3
+          },
+          {
+            "threshold": 0.2,
+            "fall_events": 11,
+            "fall_detected": 9,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 7,
+            "confounder_events": 16,
+            "confounder_false_alarms": 7,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.3,
+            "fall_events": 11,
+            "fall_detected": 8,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 2,
+            "confounder_events": 16,
+            "confounder_false_alarms": 7,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.4,
+            "fall_events": 11,
+            "fall_detected": 8,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 1,
+            "confounder_events": 16,
+            "confounder_false_alarms": 5,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.5,
+            "fall_events": 11,
+            "fall_detected": 9,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 1,
+            "confounder_events": 16,
+            "confounder_false_alarms": 4,
+            "fall_capture_false_alarms": 1
+          },
+          {
+            "threshold": 0.6,
+            "fall_events": 11,
+            "fall_detected": 8,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 1,
+            "confounder_events": 16,
+            "confounder_false_alarms": 3,
+            "fall_capture_false_alarms": 1
+          },
+          {
+            "threshold": 0.7,
+            "fall_events": 11,
+            "fall_detected": 7,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 1,
+            "confounder_events": 16,
+            "confounder_false_alarms": 3,
+            "fall_capture_false_alarms": 1
+          },
+          {
+            "threshold": 0.8,
+            "fall_events": 11,
+            "fall_detected": 5,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 1,
+            "confounder_events": 16,
+            "confounder_false_alarms": 2,
+            "fall_capture_false_alarms": 1
+          },
+          {
+            "threshold": 0.9,
+            "fall_events": 11,
+            "fall_detected": 4,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 0,
+            "confounder_events": 16,
+            "confounder_false_alarms": 0,
+            "fall_capture_false_alarms": 1
+          },
+          {
+            "threshold": 0.95,
+            "fall_events": 11,
+            "fall_detected": 4,
+            "state_hours": 0.2654222222222222,
+            "state_false_alarms": 0,
+            "confounder_events": 16,
+            "confounder_false_alarms": 0,
+            "fall_capture_false_alarms": 0
+          }
+        ]
+      },
+      "training": {}
+    },
+    {
+      "fold": "fold 5/5",
+      "seed": 0,
+      "test_captures": [
+        "test465_20261201_150411_401543",
+        "test764_20261202_151731_134188",
+        "test766_20261202_151852_410135",
+        "test770_20261202_152036_269785",
+        "test773_20261202_152257_505929",
+        "test775_20261202_152402_787563",
+        "test777_20261202_152500_310222",
+        "test401_20261201_120505_551103",
+        "test354_20261130_171629_397111",
+        "test363_20261130_172219_846925",
+        "test344_20261130_170515_797987",
+        "test382_20261201_111733_229482",
+        "test383_20261201_111820_156331",
+        "test388_20261201_113622_063507",
+        "test392_20261201_114056_226692",
+        "test393_20261201_114140_443318",
+        "test368_20261130_173331_189880",
+        "test416_20261201_140008_298486",
+        "test779_20261202_152631_951523",
+        "test786_20261202_153028_270537",
+        "test429_20261201_142322_782761",
+        "test403_20261201_123149_651536",
+        "test791_20261202_154534_633989",
+        "test438_20261201_143936_728690",
+        "test439_20261201_144007_723215",
+        "test486_20261201_154152_749206",
+        "test447_20261201_145011_210305",
+        "test448_20261201_145048_047170",
+        "test451_20261201_145218_145615",
+        "test453_20261201_145324_199589"
+      ],
+      "gate_threshold": 0.23829254523290883,
+      "gate_open_fraction": null,
+      "result": {
+        "threshold": 0.7,
+        "fall_events": 10,
+        "fall_detected": 9,
+        "fall_recall": 0.9,
+        "recall_per_label": {
+          "fall_backward": {
+            "detected": 1,
+            "total": 2
+          },
+          "fall_forward": {
+            "detected": 3,
+            "total": 3
+          },
+          "fall_recovered": {
+            "detected": 3,
+            "total": 3
+          },
+          "fall_side_left": {
+            "detected": 1,
+            "total": 1
+          },
+          "fall_side_right": {
+            "detected": 1,
+            "total": 1
+          }
+        },
+        "latency_s": {
+          "median": 1.58,
+          "mean": 1.9933333333333334
+        },
+        "false_alarms_by_label": {
+          "crouch_kneel": 0,
+          "door_pass": 0,
+          "door_slam": 0,
+          "empty_room": 0,
+          "fall_backward": 0,
+          "fall_forward": 0,
+          "fall_recovered": 0,
+          "fall_side_left": 0,
+          "fall_side_right": 0,
+          "jump_stomp_clap": 1,
+          "lie_down_fast": 0,
+          "random": 11,
+          "sedentary_activity": 0,
+          "sit_abrupt": 0,
+          "stand_up_fast": 0,
+          "stumble_recovered": 0
+        },
+        "false_alarms_by_capture": [
+          {
+            "capture": "test779_20261202_152631_951523",
+            "label": "jump_stomp_clap",
+            "room": "cozinha_mateus",
+            "times_s": [
+              5.82
+            ]
+          },
+          {
+            "capture": "test403_20261201_123149_651536",
+            "label": "random",
+            "room": "cozinha_mateus",
+            "times_s": [
+              14.46,
+              38.94,
+              62.7,
+              94.38,
+              136.38,
+              202.14,
+              252.06,
+              320.7,
+              370.38,
+              380.46,
+              421.5
+            ]
+          }
+        ],
+        "false_alarms_total": 12,
+        "state_hours": 0.26593055555555556,
+        "false_alarms_per_hour": 41.36418237844049,
+        "false_alarms_per_event": {
+          "crouch_kneel": 0.0,
+          "door_pass": 0.0,
+          "door_slam": 0.0,
+          "jump_stomp_clap": 0.5,
+          "lie_down_fast": 0.0,
+          "sit_abrupt": 0.0,
+          "stand_up_fast": 0.0,
+          "stumble_recovered": 0.0
+        },
+        "severity": {
+          "fall_backward": {
+            "no_recovery": 1
+          },
+          "fall_forward": {
+            "no_recovery": 3
+          },
+          "fall_recovered": {
+            "no_recovery": 2,
+            "recovered": 1
+          },
+          "fall_side_left": {
+            "no_recovery": 1
+          },
+          "fall_side_right": {
+            "no_recovery": 1
+          }
+        },
+        "window_ap": 0.4015897731697154,
+        "window_f1": 0.4434782608695652,
+        "windows": 5765
+      },
+      "operating_points": [
+        {
+          "threshold": 0.02,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 38,
+          "confounder_events": 17,
+          "confounder_false_alarms": 13,
+          "fall_capture_false_alarms": 4
+        },
+        {
+          "threshold": 0.05,
+          "fall_events": 10,
+          "fall_detected": 10,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 34,
+          "confounder_events": 17,
+          "confounder_false_alarms": 13,
+          "fall_capture_false_alarms": 3
+        },
+        {
+          "threshold": 0.1,
+          "fall_events": 10,
+          "fall_detected": 10,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 29,
+          "confounder_events": 17,
+          "confounder_false_alarms": 12,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.2,
+          "fall_events": 10,
+          "fall_detected": 10,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 23,
+          "confounder_events": 17,
+          "confounder_false_alarms": 11,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.3,
+          "fall_events": 10,
+          "fall_detected": 10,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 23,
+          "confounder_events": 17,
+          "confounder_false_alarms": 9,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.4,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 21,
+          "confounder_events": 17,
+          "confounder_false_alarms": 7,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.5,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 14,
+          "confounder_events": 17,
+          "confounder_false_alarms": 6,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.6,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 11,
+          "confounder_events": 17,
+          "confounder_false_alarms": 3,
+          "fall_capture_false_alarms": 2
+        },
+        {
+          "threshold": 0.7,
+          "fall_events": 10,
+          "fall_detected": 9,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 11,
+          "confounder_events": 17,
+          "confounder_false_alarms": 1,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.8,
+          "fall_events": 10,
+          "fall_detected": 7,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 7,
+          "confounder_events": 17,
+          "confounder_false_alarms": 1,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.9,
+          "fall_events": 10,
+          "fall_detected": 6,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 5,
+          "confounder_events": 17,
+          "confounder_false_alarms": 0,
+          "fall_capture_false_alarms": 0
+        },
+        {
+          "threshold": 0.95,
+          "fall_events": 10,
+          "fall_detected": 5,
+          "state_hours": 0.26593055555555556,
+          "state_false_alarms": 3,
+          "confounder_events": 17,
+          "confounder_false_alarms": 0,
+          "fall_capture_false_alarms": 0
+        }
+      ],
+      "operating_points_by_room": {
+        "cozinha_mateus": [
+          {
+            "threshold": 0.02,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 38,
+            "confounder_events": 17,
+            "confounder_false_alarms": 13,
+            "fall_capture_false_alarms": 4
+          },
+          {
+            "threshold": 0.05,
+            "fall_events": 10,
+            "fall_detected": 10,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 34,
+            "confounder_events": 17,
+            "confounder_false_alarms": 13,
+            "fall_capture_false_alarms": 3
+          },
+          {
+            "threshold": 0.1,
+            "fall_events": 10,
+            "fall_detected": 10,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 29,
+            "confounder_events": 17,
+            "confounder_false_alarms": 12,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.2,
+            "fall_events": 10,
+            "fall_detected": 10,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 23,
+            "confounder_events": 17,
+            "confounder_false_alarms": 11,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.3,
+            "fall_events": 10,
+            "fall_detected": 10,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 23,
+            "confounder_events": 17,
+            "confounder_false_alarms": 9,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.4,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 21,
+            "confounder_events": 17,
+            "confounder_false_alarms": 7,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.5,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 14,
+            "confounder_events": 17,
+            "confounder_false_alarms": 6,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.6,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 11,
+            "confounder_events": 17,
+            "confounder_false_alarms": 3,
+            "fall_capture_false_alarms": 2
+          },
+          {
+            "threshold": 0.7,
+            "fall_events": 10,
+            "fall_detected": 9,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 11,
+            "confounder_events": 17,
+            "confounder_false_alarms": 1,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.8,
+            "fall_events": 10,
+            "fall_detected": 7,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 7,
+            "confounder_events": 17,
+            "confounder_false_alarms": 1,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.9,
+            "fall_events": 10,
+            "fall_detected": 6,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 5,
+            "confounder_events": 17,
+            "confounder_false_alarms": 0,
+            "fall_capture_false_alarms": 0
+          },
+          {
+            "threshold": 0.95,
+            "fall_events": 10,
+            "fall_detected": 5,
+            "state_hours": 0.26593055555555556,
+            "state_false_alarms": 3,
+            "confounder_events": 17,
+            "confounder_false_alarms": 0,
+            "fall_capture_false_alarms": 0
+          }
+        ]
+      },
+      "training": {}
+    }
+  ],
+  "pooled": {
+    "fall_events": 52,
+    "fall_detected": 38,
+    "fall_recall": 0.7307692307692307,
+    "false_alarms_per_hour": 25.018568468785425,
+    "state_hours": 1.27905,
+    "false_alarms_total": 47,
+    "fall_recall_fold_mean": 0.7345454545454546,
+    "fall_recall_fold_std": 0.10210997150617436,
+    "window_ap_fold_mean": 0.4097798713107844,
+    "window_ap_fold_std": 0.07790594517000486,
+    "window_f1_fold_mean": 0.4213901621981047,
+    "window_f1_fold_std": 0.0656220183345947,
+    "latency_median_s": 1.42,
+    "state_hours_distinct": 1.27905,
+    "seed_spread": null
+  },
+  "operating_points": [
+    {
+      "fall_events": 52,
+      "fall_detected": 46,
+      "state_hours": 1.27905,
+      "state_false_alarms": 180,
+      "confounder_events": 93,
+      "confounder_false_alarms": 81,
+      "fall_capture_false_alarms": 19,
+      "threshold": 0.02,
+      "fall_recall": 0.8846153846153846,
+      "false_alarms_per_hour": 140.72944763691802,
+      "false_alarms_per_confounder": 0.8709677419354839,
+      "alarms": 326,
+      "alarm_precision": 0.1411042944785276
+    },
+    {
+      "fall_events": 52,
+      "fall_detected": 46,
+      "state_hours": 1.27905,
+      "state_false_alarms": 147,
+      "confounder_events": 93,
+      "confounder_false_alarms": 68,
+      "fall_capture_false_alarms": 16,
+      "threshold": 0.05,
+      "fall_recall": 0.8846153846153846,
+      "false_alarms_per_hour": 114.92904890348305,
+      "false_alarms_per_confounder": 0.7311827956989247,
+      "alarms": 277,
+      "alarm_precision": 0.16606498194945848
+    },
+    {
+      "fall_events": 52,
+      "fall_detected": 48,
+      "state_hours": 1.27905,
+      "state_false_alarms": 109,
+      "confounder_events": 93,
+      "confounder_false_alarms": 57,
+      "fall_capture_false_alarms": 10,
+      "threshold": 0.1,
+      "fall_recall": 0.9230769230769231,
+      "false_alarms_per_hour": 85.21949884680036,
+      "false_alarms_per_confounder": 0.6129032258064516,
+      "alarms": 224,
+      "alarm_precision": 0.21428571428571427
+    },
+    {
+      "fall_events": 52,
+      "fall_detected": 46,
+      "state_hours": 1.27905,
+      "state_false_alarms": 76,
+      "confounder_events": 93,
+      "confounder_false_alarms": 45,
+      "fall_capture_false_alarms": 6,
+      "threshold": 0.2,
+      "fall_recall": 0.8846153846153846,
+      "false_alarms_per_hour": 59.41910011336539,
+      "false_alarms_per_confounder": 0.4838709677419355,
+      "alarms": 173,
+      "alarm_precision": 0.2658959537572254
+    },
+    {
+      "fall_events": 52,
+      "fall_detected": 44,
+      "state_hours": 1.27905,
+      "state_false_alarms": 61,
+      "confounder_events": 93,
+      "confounder_false_alarms": 35,
+      "fall_capture_false_alarms": 5,
+      "threshold": 0.3,
+      "fall_recall": 0.8461538461538461,
+      "false_alarms_per_hour": 47.69164614362222,
+      "false_alarms_per_confounder": 0.3763440860215054,
+      "alarms": 145,
+      "alarm_precision": 0.30344827586206896
+    },
+    {
+      "fall_events": 52,
+      "fall_detected": 43,
+      "state_hours": 1.27905,
+      "state_false_alarms": 55,
+      "confounder_events": 93,
+      "confounder_false_alarms": 25,
+      "fall_capture_false_alarms": 4,
+      "threshold": 0.4,
+      "fall_recall": 0.8269230769230769,
+      "false_alarms_per_hour": 43.00066455572495,
+      "false_alarms_per_confounder": 0.26881720430107525,
+      "alarms": 127,
+      "alarm_precision": 0.33858267716535434
+    },
+    {
+      "fall_events": 52,
+      "fall_detected": 43,
+      "state_hours": 1.27905,
+      "state_false_alarms": 45,
+      "confounder_events": 93,
+      "confounder_false_alarms": 20,
+      "fall_capture_false_alarms": 3,
+      "threshold": 0.5,
+      "fall_recall": 0.8269230769230769,
+      "false_alarms_per_hour": 35.182361909229506,
+      "false_alarms_per_confounder": 0.21505376344086022,
+      "alarms": 111,
+      "alarm_precision": 0.38738738738738737
+    },
+    {
+      "fall_events": 52,
+      "fall_detected": 40,
+      "state_hours": 1.27905,
+      "state_false_alarms": 37,
+      "confounder_events": 93,
+      "confounder_false_alarms": 16,
+      "fall_capture_false_alarms": 3,
+      "threshold": 0.6,
+      "fall_recall": 0.7692307692307693,
+      "false_alarms_per_hour": 28.927719792033148,
+      "false_alarms_per_confounder": 0.17204301075268819,
+      "alarms": 96,
+      "alarm_precision": 0.4166666666666667
+    },
+    {
+      "fall_events": 52,
+      "fall_detected": 38,
+      "state_hours": 1.27905,
+      "state_false_alarms": 32,
+      "confounder_events": 93,
+      "confounder_false_alarms": 14,
+      "fall_capture_false_alarms": 1,
+      "threshold": 0.7,
+      "fall_recall": 0.7307692307692307,
+      "false_alarms_per_hour": 25.018568468785425,
+      "false_alarms_per_confounder": 0.15053763440860216,
+      "alarms": 85,
+      "alarm_precision": 0.4470588235294118
+    },
+    {
+      "fall_events": 52,
+      "fall_detected": 34,
+      "state_hours": 1.27905,
+      "state_false_alarms": 23,
+      "confounder_events": 93,
+      "confounder_false_alarms": 9,
+      "fall_capture_false_alarms": 1,
+      "threshold": 0.8,
+      "fall_recall": 0.6538461538461539,
+      "false_alarms_per_hour": 17.982096086939524,
+      "false_alarms_per_confounder": 0.0967741935483871,
+      "alarms": 67,
+      "alarm_precision": 0.5074626865671642
+    },
+    {
+      "fall_events": 52,
+      "fall_detected": 26,
+      "state_hours": 1.27905,
+      "state_false_alarms": 14,
+      "confounder_events": 93,
+      "confounder_false_alarms": 4,
+      "fall_capture_false_alarms": 1,
+      "threshold": 0.9,
+      "fall_recall": 0.5,
+      "false_alarms_per_hour": 10.945623705093624,
+      "false_alarms_per_confounder": 0.043010752688172046,
+      "alarms": 45,
+      "alarm_precision": 0.5777777777777777
+    },
+    {
+      "fall_events": 52,
+      "fall_detected": 19,
+      "state_hours": 1.27905,
+      "state_false_alarms": 9,
+      "confounder_events": 93,
+      "confounder_false_alarms": 3,
+      "fall_capture_false_alarms": 0,
+      "threshold": 0.95,
+      "fall_recall": 0.36538461538461536,
+      "false_alarms_per_hour": 7.036472381845901,
+      "false_alarms_per_confounder": 0.03225806451612903,
+      "alarms": 31,
+      "alarm_precision": 0.6129032258064516
+    }
+  ],
+  "operating_points_by_room": null,
+  "ensemble": null,
+  "distilled": null,
+  "cost": {},
+  "final": {
+    "threshold": 0.7,
+    "stillness_threshold": 0.23829254523290883,
+    "training": {},
+    "run_dir": "C:\\Users\\gugap\\OneDrive\\Desktop\\WiSentry\\models\\runs\\20261203_220756_baseline_capture_65c5a6"
+  },
+  "warnings": [],
+  "versions": {
+    "python": "3.14.10",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "torch": "2.14.1+cu130",
+    "sklearn": "1.9.1"
+  },
+  "git": {
+    "commit": "40b0f618225cfdce515056e5ef345c3ea83d651e",
+    "dirty": true
+  }
+}

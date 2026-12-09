@@ -15,6 +15,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.caregiver_auth import _get_firebase_app
+from backend.app.device_claims import delete_expired_claims
 from backend.app.models import (
     CaregiverDevice,
     CaregiverFcmToken,
@@ -357,6 +358,16 @@ def process_pending_notifications(
             if token_record is None or not token_record.active:
                 failure = "token_unavailable"
             elif (
+                session.get(
+                    CaregiverDevice,
+                    (token_record.caregiver_uid, notification.device_id),
+                )
+                is None
+            ):
+                # O telemóvel mudou de conta, ou a associação foi removida, com a entrega
+                # na fila: o alerta já não pertence a quem usa este telemóvel.
+                failure = "not_linked"
+            elif (
                 _as_utc(current_time) - _as_utc(notification.created_at)
                 > MAX_NOTIFICATION_AGE
             ):
@@ -433,6 +444,7 @@ def run_worker_once(
     current_time = now or datetime.now(timezone.utc)
     with session_factory() as session:
         queued_offline = enqueue_offline_notifications(session, current_time)
+        delete_expired_claims(session, current_time)
         session.commit()
     processed = process_pending_notifications(
         session_factory=session_factory,

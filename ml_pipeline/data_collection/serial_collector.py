@@ -30,7 +30,7 @@ DATA_DIR = PROJECT_DIR / 'dataset' / 'raw'
 GENERATION_FILE = PROJECT_DIR / 'generation.txt'
 FIRMWARE_DIR = PROJECT_DIR / 'firmware'
 DATASET_FIRMWARE = 'detector'  # firmware/<project> that records datasets; its sdkconfig is read until START_ACK.
-DEFAULT_PORT = 'COM20'
+DEFAULT_PORT = 'COM7'
 STAT_HEADER = [
     'uptime_us', 'rx', 'wrong_mac', 'wrong_len', 'queued', 'queue_full',
     'pool_exhausted', 'ping_ok', 'ping_timeout', 'tx_drops', 'timestamp_source',

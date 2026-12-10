@@ -175,3 +175,7 @@ If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room`
   - The 19 that remain stay in the dataset and count toward academy_3's targets.
   - Most give fewer positive windows than a 20 s capture, which gives about 10, and almost no data for the severity check.
   - Every later fall capture uses the [Fall timings](#fall-timings) above.
+- **The sala_rodrigo event captures of 2026-12-10 (test956–962) got their markers afterwards.** F9 did not register while they were recorded, as in the archived sala_rodrigo captures of 2026-12-08, so none of the 7 had a marker. Each marker was then placed on the capture's largest motion-energy peak, as `check_recording` computes it, so it sits on the peak (lag 0 s) instead of where a person pressed F9.
+  - test956 `fall_forward` at 7.1 s (18× the capture median), test957 `stumble_recovered` at 11.9 s (26×), and the `drop_object` captures test961 at 10.1 s (6.5×) and test962 at 7.4 s (3.8×) each have one clear peak.
+  - In the `drop_object` captures test958 (3.5 s), test959 (9.8 s) and test960 (7.0 s) the largest peak is 1.9–2.6×, no stronger than in an empty room, so these markers may not be on the drop.
+  - The events are weaker than in the same placement on 2026-12-01 (falls there: median 96×), and the RSSI stayed at the empty room's −50 dBm instead of dropping to about −60 as in those falls, so the person was probably off the line between the boards.

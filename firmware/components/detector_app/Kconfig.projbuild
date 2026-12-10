@@ -74,6 +74,39 @@ config WISENTRY_INFERENCE_BENCHMARK_WINDOWS
 
 endmenu
 
+menu "WiSentry alert transports"
+
+config WISENTRY_LORA_ENABLE
+    bool "Enable LoRaWAN backup when Wi-Fi is disconnected"
+    default y
+    help
+        Starts the isolated SX1276/RadioLib task alongside the Wi-Fi HTTPS backend task.
+        Fall alerts are queued without waiting for radio transmission. Needs ABP
+        credentials in firmware/components/lora_comms/lora_secrets.h.
+
+config WISENTRY_LORA_ROOM_ID
+    int "Room ID in LoRa payloads"
+    range 0 255
+    default 1
+    depends on WISENTRY_LORA_ENABLE || WISENTRY_LORA_STANDALONE_TEST
+
+config WISENTRY_LORA_STANDALONE_TEST
+    bool "Standalone LoRaWAN test (no Wi-Fi, CSI or detector)"
+    default n
+    help
+        Skip the receiver entirely and exercise the LoRa path alone: a heartbeat at boot,
+        then a simulated fall every
+        WISENTRY_LORA_STANDALONE_INTERVAL_S. Needs ABP credentials in lora_secrets.h.
+        Do not leave it running on The Things Network.
+
+config WISENTRY_LORA_STANDALONE_INTERVAL_S
+    int "Seconds between simulated falls"
+    range 60 3600
+    default 120
+    depends on WISENTRY_LORA_STANDALONE_TEST
+
+endmenu
+
 menu "WiSentry backend"
 
 config WISENTRY_DEV_BACKEND_URL

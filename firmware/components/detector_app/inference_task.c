@@ -16,7 +16,7 @@
 #include "fall_detector.h"
 #include "model_store.h"
 #include "tasks/csi_capture.h"
-#include "uplink.h"
+#include "alert_transport.h"
 
 // Pings delayed by the detector's GRU windows become CSI gaps (see PING_TASK_PRIORITY help).
 _Static_assert(CONFIG_PING_TASK_PRIORITY > CONFIG_WISENTRY_INFERENCE_TASK_PRIORITY,
@@ -66,7 +66,7 @@ static volatile bool s_incompatible;          // Most frames of the last period 
 typedef struct {
     uint64_t alarm_t_us;                      // Alarm time in the frame time base (key).
     int64_t detected_us;                      // esp_timer time of the detection.
-    uint32_t sequence;                        // Event number from the uplink (0 = not sent).
+    uint32_t sequence;                        // Event number from the alert transport (0 = not sent).
     uint16_t probability_permille;            // Highest window probability.
 } pending_alarm_t;
 static pending_alarm_t s_pending[FALL_MAX_SEVERITY_TRACKERS + 2]; // Recent alarms (ring).
@@ -113,7 +113,7 @@ static void on_alarm(void *context, uint64_t t_us, float probability)
     (void)context;
     int64_t detected_us = esp_timer_get_time(); // Detection time for the message's age.
     uint16_t permille = (uint16_t)(probability * 1000.0f + 0.5f);
-    uint32_t sequence = uplink_report_detected(permille, detected_us);
+    uint32_t sequence = alert_report_detected(permille, detected_us);
     s_pending[s_pending_next] = (pending_alarm_t){ t_us, detected_us, sequence, permille };
     s_pending_next = (uint8_t)((s_pending_next + 1u) % (sizeof(s_pending) / sizeof(s_pending[0])));
     ESP_LOGW(TAG, "ALARM t_us=%" PRIu64 " p=%u/1000 event=%" PRIu32, t_us, (unsigned)permille, sequence);
@@ -129,8 +129,8 @@ static void on_severity(void *context, uint64_t alarm_t_us, fall_severity_t seve
     for (size_t i = 0; i < sizeof(s_pending) / sizeof(s_pending[0]); ++i) {
         pending_alarm_t *alarm = &s_pending[i];
         if (alarm->sequence != 0 && alarm->alarm_t_us == alarm_t_us) {
-            uplink_report_assessed(alarm->sequence, alarm->detected_us, alarm->probability_permille,
-                                   mapping[severity]);
+            alert_report_assessed(alarm->sequence, alarm->detected_us, alarm->probability_permille,
+                                  mapping[severity]);
             alarm->sequence = 0;
             return;
         }

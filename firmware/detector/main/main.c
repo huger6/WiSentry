@@ -1,6 +1,8 @@
 #include <string.h>
+#include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/task.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include "wifi_connection.h"
@@ -12,8 +14,11 @@
 #include "inference_task.h"
 #include "wsm_format.h"
 #include "config_store.h"
-#include "uplink.h"
+#include "alert_transport.h"
 #include "csi_config.h"
+#if CONFIG_WISENTRY_LORA_STANDALONE_TEST
+#include "lora_manager.h"
+#endif
 
 static const char *TAG = "main";                  // ESP-IDF log tag for application startup.
 static device_config_t s_config;                  // Provisioned (or development) configuration.
@@ -33,8 +38,8 @@ static void initialize_nvs(void)
     ESP_ERROR_CHECK(err);
 }
 
-// Every successful connection: follow a new access point or gateway, then let the uplink
-// send a heartbeat and retry waiting messages. Runs in the event task.
+// Every successful connection: follow a new access point or gateway, then tell the alert
+// transport (the uplink sends a heartbeat and retries waiting messages). Runs in the event task.
 static void on_link_up(const uint8_t bssid[6], esp_ip4_addr_t gateway)
 {
     if (s_network_started)
@@ -51,15 +56,42 @@ static void on_link_up(const uint8_t bssid[6], esp_ip4_addr_t gateway)
                 ESP_LOGE(TAG, "Could not restart the pings towards the new gateway");
         }
     }
-    uplink_notify_link_up();
+    alert_notify_link_up();
 }
 
+#if CONFIG_WISENTRY_LORA_STANDALONE_TEST
+#define LORA_TEST_CONFIDENCE_PERCENT 95           // Simulated alarm probability.
+
+// The LoRa path alone: a heartbeat at boot, then a simulated fall every interval. Never returns.
+static void run_lora_standalone_test(void)
+{
+    esp_log_level_set("lora", ESP_LOG_INFO);
+    ESP_LOGW(TAG, "WISENTRY_LORA_STANDALONE_TEST: Wi-Fi, CSI, detector and backend are off");
+    ESP_ERROR_CHECK(lora_manager_start());
+    uint8_t payload[LORA_PAYLOAD_LENGTH];         // Encoded message.
+    lora_payload_heartbeat(CONFIG_WISENTRY_LORA_ROOM_ID, payload);
+    if (!lora_manager_send(payload, false))
+        ESP_LOGE(TAG, "Boot heartbeat not queued");
+    for (uint8_t sequence = 1;; ++sequence)       // Simulated fall number (wraps at 256).
+    {
+        vTaskDelay(pdMS_TO_TICKS(CONFIG_WISENTRY_LORA_STANDALONE_INTERVAL_S * 1000));
+        ESP_LOGW(TAG, "Simulated fall %u", (unsigned)sequence);
+        lora_payload_detected(CONFIG_WISENTRY_LORA_ROOM_ID, LORA_TEST_CONFIDENCE_PERCENT, payload);
+        if (!lora_manager_send(payload, true))
+            ESP_LOGE(TAG, "Simulated fall %u not queued", (unsigned)sequence);
+    }
+}
+#endif
+
 // Start the receiver services in dependency order: configuration, detector, transport
-// (collector builds), uplink, Wi-Fi, and CSI.
+// (collector builds), alert transport, Wi-Fi, and CSI.
 void app_main(void)
 {
     esp_log_level_set("*", ESP_LOG_WARN);
     initialize_nvs();
+#if CONFIG_WISENTRY_LORA_STANDALONE_TEST
+    run_lora_standalone_test();
+#endif
     ESP_ERROR_CHECK(config_store_init());
     ESP_ERROR_CHECK(config_store_load(&s_config));
 
@@ -82,7 +114,7 @@ void app_main(void)
     if (!inference_enabled())
         ESP_LOGE(TAG, "No usable model package and no USB collector: CSI capture stays off");
 #endif
-    ESP_ERROR_CHECK(uplink_start(&s_config));
+    ESP_ERROR_CHECK(alert_transport_start(&s_config));
 
     inference_status_t inference;                  // The model fixes the Wi-Fi band.
     inference_get_status(&inference);

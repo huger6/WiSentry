@@ -5,6 +5,7 @@
 // message is written to NVS only when its first attempt fails, so normal operation does not
 // wear the flash, and messages restored after a reboot keep their event ID.
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "esp_err.h"
 #include "config_store.h"
@@ -24,6 +25,15 @@ void uplink_report_assessed(uint32_t sequence, int64_t detected_us, uint16_t pro
 
 // Wi-Fi obtained an IP address: send a heartbeat and retry waiting messages now.
 void uplink_notify_link_up(void);
+
+// The backend is configured and its last request (heartbeat or event) was delivered. False
+// after a request without a response or with an error status, until one succeeds again.
+bool uplink_backend_reachable(void);
+
+// Called from the delivery task when the first attempt of an alarm's `detected` message was
+// not delivered, so another transport can carry the alert. NULL removes it.
+typedef void (*uplink_undelivered_hook_t)(uint32_t sequence, uint16_t probability_permille);
+void uplink_set_undelivered_hook(uplink_undelivered_hook_t hook);
 
 // Write the messages still waiting to NVS, so a planned restart loses none. Waits at most
 // `timeout_ms` for the delivery task.

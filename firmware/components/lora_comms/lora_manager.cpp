@@ -8,7 +8,6 @@
 #include "driver/spi_common.h"
 #include "esp_log.h"
 #include "esp_timer.h"
-#include "wifi_connection.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -178,28 +177,24 @@ static bool start_session(void)
 }
 
 // Sleep until the duty-cycle budget allows the next uplink (sendReceive refuses it otherwise).
-static bool wait_until_uplink_allowed(void)
+static void wait_until_uplink_allowed(void)
 {
     RadioLibTime_t wait_ms = s_node.timeUntilUplink(); // 0 once an uplink is allowed.
     if (wait_ms > 0)
         ESP_LOGI(TAG, "Duty cycle: next uplink in %lu ms", (unsigned long)wait_ms);
     while (wait_ms > 0) {
-        if (wifi_connection_is_connected())
-            return false;
         TickType_t ticks = pdMS_TO_TICKS(wait_ms > LORA_WAIT_STEP_MS ? LORA_WAIT_STEP_MS : wait_ms); // Sleep step.
         vTaskDelay(ticks > 0 ? ticks : 1);
         wait_ms = s_node.timeUntilUplink();
     }
-    return !wifi_connection_is_connected();
 }
 
 static bool transmit_once(const lora_queue_item_t *item)
 {
     const uint8_t *p = item->payload;             // Shorthand for the log lines.
-    if (wifi_connection_is_connected() || !wait_until_uplink_allowed()) {
-        ESP_LOGI(TAG, "Queued uplink dropped: Wi-Fi is connected");
-        return false;
-    }
+    // Whether LoRa is needed was decided when the payload was queued (alert_transport.c): with
+    // the router up and the internet down, Wi-Fi stays connected and the uplink must still go.
+    wait_until_uplink_allowed();
     // RadioLib chooses randomly among enabled channels. For retries, mask out the previous
     // default channel so consecutive copies rotate through 868.1, 868.3 and 868.5 MHz.
     if (item->alert && s_last_channel_index < 3)
@@ -233,10 +228,6 @@ static void transmit(const lora_queue_item_t *item)
 {
     const uint8_t copies = item->alert ? LORA_FALL_TX_COPIES : 1;
     for (uint8_t copy = 0; copy < copies; ++copy) {
-        if (wifi_connection_is_connected()) {
-            ESP_LOGI(TAG, "Remaining fall backup copies canceled: Wi-Fi reconnected");
-            break;
-        }
         if (copy > 0)
             vTaskDelay(pdMS_TO_TICKS(LORA_FALL_REPEAT_INTERVAL_MS));
         ESP_LOGI(TAG, "%s uplink copy %u/%u", item->alert ? "Fall" : "Routine",

@@ -77,12 +77,15 @@ endmenu
 menu "WiSentry alert transports"
 
 config WISENTRY_LORA_ENABLE
-    bool "Enable LoRaWAN backup when Wi-Fi is disconnected"
+    bool "Send fall alarms over LoRaWAN when the backend cannot take them"
     default y
     help
         Starts the isolated SX1276/RadioLib task alongside the Wi-Fi HTTPS backend task.
-        Fall alerts are queued without waiting for radio transmission. Needs ABP
-        credentials in firmware/components/lora_comms/lora_secrets.h.
+        A fall alarm is also queued for LoRa when Wi-Fi is disconnected, when the last
+        backend request failed, or when its first delivery attempt fails (internet down
+        with the router up). Alarms never wait for the radio, and a missing or broken
+        radio only affects LoRa. Needs ABP credentials in
+        firmware/components/lora_comms/lora_secrets.h.
 
 config WISENTRY_LORA_ROOM_ID
     int "Room ID in LoRa payloads"

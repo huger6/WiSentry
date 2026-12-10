@@ -1,7 +1,9 @@
 #pragma once
 
-// Routes detector events to the existing Wi-Fi/API uplink and queues a compact LoRaWAN
-// backup only while the Wi-Fi station is disconnected. The detector never waits for radio.
+// Routes detector events to the existing Wi-Fi/API uplink. A fall alarm also goes out as a
+// compact LoRaWAN uplink when the API cannot take it: Wi-Fi is disconnected, the backend's last
+// request failed, or the alarm's first delivery attempt fails. The detector never waits for
+// the radio, and a missing or broken radio only affects LoRa.
 
 #include <stdint.h>
 #include "esp_err.h"

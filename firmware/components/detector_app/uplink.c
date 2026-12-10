@@ -70,6 +70,8 @@ static char s_body[UPLINK_BODY_MAX + 1];      // Request body.
 static char s_response[256];                  // Start of the response body.
 static size_t s_response_len;                 // Bytes in s_response.
 static uint32_t s_retry_after_s;              // Retry-After header of the last response.
+static volatile bool s_backend_down;          // The last request was not delivered.
+static volatile uplink_undelivered_hook_t s_undelivered_hook; // Alarm the first attempt did not deliver.
 
 static void lock(void) { xSemaphoreTake(s_lock, portMAX_DELAY); }
 static void unlock(void) { xSemaphoreGive(s_lock); }
@@ -140,11 +142,13 @@ static int post(const char *path, int length)
         s_client = esp_http_client_init(&config);
         if (s_client == NULL) {
             snprintf(s_last_error, sizeof(s_last_error), "client");
+            s_backend_down = true;
             return -1;
         }
     } else if (esp_http_client_set_url(s_client, url) != ESP_OK) {
         close_client();
         snprintf(s_last_error, sizeof(s_last_error), "url");
+        s_backend_down = true;
         return -1;
     }
     esp_http_client_set_method(s_client, HTTP_METHOD_POST);
@@ -166,9 +170,11 @@ static int post(const char *path, int length)
         snprintf(s_last_error, sizeof(s_last_error), "%s",
                  err == ESP_ERR_HTTP_CONNECT ? "connect" : (err == ESP_ERR_HTTP_EAGAIN ? "timeout" : "transport"));
         close_client();                       // Start from a fresh connection next time.
+        s_backend_down = true;
         return -1;
     }
     int status = esp_http_client_get_status_code(s_client);
+    s_backend_down = status < 200 || status >= 300;
     if (status >= 200 && status < 300)
         s_last_error[0] = '\0';
     else
@@ -431,6 +437,9 @@ static bool send_front(int64_t now)
         erase_slot(erase);
     if (needs_persist)
         persist(&failed, now);
+    uplink_undelivered_hook_t hook = s_undelivered_hook; // Read once: it may change meanwhile.
+    if (hook != NULL && outcome != UPLINK_DELIVERED && entry.attempts == 0 && entry.stage == UPLINK_STAGE_DETECTED)
+        hook(entry.sequence, entry.probability_permille);
     ESP_LOGW(TAG, "event %s-%lu-%lu %s -> %d%s", config_store_device_id(), (unsigned long)entry.boot,
              (unsigned long)entry.sequence, entry.stage == UPLINK_STAGE_DETECTED ? "detected" : "assessed", status,
              outcome == UPLINK_DROP ? " (dropped)" : (outcome == UPLINK_DELIVERED ? "" : " (will retry)"));
@@ -544,6 +553,16 @@ void uplink_report_assessed(uint32_t sequence, int64_t detected_us, uint16_t pro
     uplink_entry_t entry = { UPLINK_STAGE_ASSESSED, (uint8_t)severity, probability_permille,
                              config_store_boot_count(), sequence, detected_us, 0, 0, 0, -1 };
     enqueue(&entry);
+}
+
+bool uplink_backend_reachable(void)
+{
+    return s_enabled && !s_backend_down;
+}
+
+void uplink_set_undelivered_hook(uplink_undelivered_hook_t hook)
+{
+    s_undelivered_hook = hook;
 }
 
 void uplink_notify_link_up(void)

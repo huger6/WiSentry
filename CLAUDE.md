@@ -76,7 +76,8 @@ Some tests skip themselves:
   - the 5 in `tests/test_protocol.py` build `protocol_codec.c` and `session_fsm.c`;
   - those in `tests/test_firmware_inference.py` build `firmware/components/fall_inference/` together with `tests/c/inference_harness.c`;
   - those in `tests/test_uplink.py` build `firmware/components/detector_app/uplink/` and `config_rules.c`, and also exercise `tools/mock_backend.py`;
-  - those in `tests/test_provisioning.py` build `firmware/components/provisioning/` together with `tests/c/provisioning_harness.c`, and drive it with the client of `tools/provision.py`.
+  - those in `tests/test_provisioning.py` build `firmware/components/provisioning/` together with `tests/c/provisioning_harness.c`, and drive it with the client of `tools/provision.py`;
+  - those in `tests/test_firmware_lora_payload.py` build `firmware/components/lora_comms/lora_payload.c`.
 
   `tests/c_build.py` picks the compiler: `WISENTRY_C_COMPILER`, then `clang`, `gcc` or `mingw32-gcc` on PATH, then MSVC found through vswhere (the Visual Studio Build Tools on this machine). The tests skip only when none of these exists.
 - `tests/test_training_models.py` needs `torch` and `tests/test_training_baseline.py` needs `sklearn`. Each skips when its package is missing.
@@ -93,7 +94,7 @@ cd firmware\collector  # or firmware\detector, firmware\detector_ble, firmware\e
 # never idf.py set-target: the sdkconfig already targets esp32c5, and set-target rebuilds it from sdkconfig.defaults
 idf.py build
 idf.py flash monitor   # Ctrl+] exits the monitor
-idf.py menuconfig      # receivers: "CSI capture configuration" (+ detectors: "WiSentry fall detection", "WiSentry backend"; + detector_ble: "WiSentry setup (BLE and USB)"); emitter: "CSI emitter configuration"
+idf.py menuconfig      # receivers: "CSI capture configuration" (+ detectors: "WiSentry fall detection", "WiSentry alert transports", "WiSentry backend"; + detector: "WiSentry LoRaWAN radio"; + detector_ble: "WiSentry setup (BLE and USB)"); emitter: "CSI emitter configuration"
 ```
 
 ### Data pipeline
@@ -141,14 +142,15 @@ One ESP-IDF project per firmware; the code the receivers share is in components.
 | Path | What | Uses |
 |---|---|---|
 | `firmware/collector/` | Capture-only receiver (datasets are recorded with `firmware/detector`): `main/main.c` only starts telemetry → Wi-Fi → CSI capture → pings. Default single-app partitions. | `csi_receiver` (its `CMakeLists.txt` lists only that component dir) |
-| `firmware/detector/` | Receiver with the detector: `main/` holds only `main.c`. Custom `partitions.csv`. | `csi_receiver`, `detector_app`, `fall_inference`, `provisioning` |
-| `firmware/detector_ble/` | The detector plus setup over BLE and USB. Same partitions (checked by a test). Since 2026-12-10 its fallback network is the emitter's (`WIFI_SSID`/`WIFI_PASSWORD`, the same in every receiver, checked by a test), so a new board joins the emitter; setup opens with BOOT (3–5 s) or over USB, and a network stored by setup takes precedence. | same as `detector`, plus ESP-IDF `protocomm` and NimBLE |
+| `firmware/detector/` | Receiver with the detector: `main/` holds only `main.c`, which also holds a LoRa-only test mode (`WISENTRY_LORA_STANDALONE_TEST`). Custom `partitions.csv`. | `csi_receiver`, `detector_app`, `fall_inference`, `provisioning`, `lora_comms` |
+| `firmware/detector_ble/` | The detector plus setup over BLE and USB. Same partitions (checked by a test). Since 2026-12-10 its fallback network is the emitter's (`WIFI_SSID`/`WIFI_PASSWORD`, the same in every receiver, checked by a test), so a new board joins the emitter; setup opens with BOOT (3–5 s) or over USB, and a network stored by setup takes precedence. | same as `detector` without `lora_comms` (excluded in its `CMakeLists.txt`, LoRa off in its `sdkconfig`), plus ESP-IDF `protocomm` and NimBLE |
 | `firmware/detector_offline/` | Frozen copy (since 2026-12-09) of the receiver of commit `5952499` (2026-12-02), recorded with before router mode: `firmware/detector` of that commit, with that commit's `csi_receiver` and `fall_inference` copied into its own `components/` (no `EXTRA_COMPONENT_DIRS`, checked by a test), its `sdkconfig` (same capture settings as today's detector) and its default model. Falls appear as ALARM/SEVERITY lines in the capture's `.log`. | its own `components/` |
 | `firmware/emitter/` | SoftAP (+ router mode) | ESP-IDF only |
 | `firmware/emitter_offline/` | Frozen copy of the emitter of commit `5952499`, with router mode off, for recording without an upstream network | ESP-IDF only |
 | `firmware/components/csi_receiver/` | `wifi_connection.c`, `traffic_generator.c`, `diagnostics.c`, `tasks/csi_capture.c`, and the USB protocol (`tasks/telemetry.c`, `host_session.c`, `protocol_codec.c`, `session_fsm.c`). Its `Kconfig.projbuild` is the "CSI capture configuration" menu. | both receivers |
 | `firmware/components/fall_inference/` | Pure-C detector | both detectors |
-| `firmware/components/detector_app/` | `inference_task.c`, `model_store.c`, `config_store.c`, `uplink*`, `model/default_model.wsm`. Its `Kconfig.projbuild` holds the "WiSentry fall detection" and "WiSentry backend" menus. | both detectors |
+| `firmware/components/detector_app/` | `inference_task.c`, `model_store.c`, `config_store.c`, `alert_transport.c`, `uplink*`, `model/default_model.wsm`. Its `Kconfig.projbuild` holds the "WiSentry fall detection", "WiSentry alert transports" and "WiSentry backend" menus. | both detectors |
+| `firmware/components/lora_comms/` | LoRaWAN EU868 ABP uplinks through a Dragino LoRa Bee (SX1276) with RadioLib 8.0.0, a managed component committed under `firmware/detector/managed_components/`, and the pure-C 3-byte payload (`lora_payload.c`, `docs/lorawan_test.md`). Its `Kconfig.projbuild` is the "WiSentry LoRaWAN radio" menu. The ABP keys go in the gitignored `lora_secrets.h` (from `lora_secrets.h.example`); without them LoRa stays off. | `detector` |
 | `firmware/components/provisioning/` | Pure C: `config_rules.c` (both detectors), `prov_protocol.c` and `button_gesture.c` (setup) | both detectors |
 
 - Shared code changes once, in the component; settings do not: each project has its own `sdkconfig`, so a shared setting (e.g. the ping interval) must be changed in all of them. In an `sdkconfig`, remove the `# default:` line above a value you change by hand, or `idf.py` may reset it.
@@ -195,6 +197,8 @@ One ESP-IDF project per firmware; the code the receivers share is in components.
   - It runs at priority 2, below the detector; a build-time check enforces this.
   - The JSON bodies, status classification, backoff and queue policy are pure C in `uplink/`.
   - A message is written to NVS (`ev0`..`ev15`) only when its first attempt fails.
+- **`alert_transport.c`** (`detector_app`): the detector reports alarms and severities here, and all of them go to `uplink.c`. With `WISENTRY_LORA_ENABLE` (on by default) and a running LoRa task, an alarm raised while the Wi-Fi station is disconnected is also queued as a 3-byte LoRa fall message; severities stay Wi-Fi only. Only `firmware/detector` calls `alert_transport_start`: `detector_ble` starts the uplink directly and builds without LoRa.
+- **`lora_comms/lora_manager.cpp`** (component): its own task (priority 1) starts the SX1276 and the ABP session, retrying every 10 s until the radio answers, then sends the queued payloads as unconfirmed uplinks within the duty-cycle budget. A fall goes out three times, 4 s apart, and a repeat within 20 s is dropped. The session is kept in NVS (namespace `lora`).
 - **`wifi_connection.c`**: connects without blocking or aborting, and restricts itself to 5 GHz when the model's band is 5 GHz.
   - After every reconnection, `main.c`'s link callback updates the CSI BSSID filter and the ping target, then notifies the uplink.
 

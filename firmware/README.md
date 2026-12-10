@@ -24,8 +24,15 @@ The shared components:
 - **`components/fall_inference/`**: the pure-C fall detector. It has no ESP-IDF headers, so
   the host tests compile the same files. Both detectors use it.
 - **`components/detector_app/`**: what both detectors add around it: the detector task, the
-  model store and its default model, the stored configuration, and the alerts to the backend.
-  Its settings appear under **WiSentry fall detection** and **WiSentry backend**.
+  model store and its default model, the stored configuration, and the alerts: to the backend
+  over Wi-Fi, plus a LoRa fall message while Wi-Fi is down (`alert_transport.c`). Its
+  settings appear under **WiSentry fall detection**, **WiSentry alert transports** and
+  **WiSentry backend**.
+- **`components/lora_comms/`**: LoRaWAN uplinks through a Dragino LoRa Bee (SX1276) with
+  RadioLib, a managed component pinned in `detector/dependencies.lock`. Only `detector` uses
+  it; `detector_ble` excludes it. The ABP keys go in the gitignored `lora_secrets.h` (from
+  `lora_secrets.h.example`); without them LoRa stays off. Its settings appear under
+  **WiSentry LoRaWAN radio** ([LoRaWAN test](../docs/lorawan_test.md)).
 - **`components/provisioning/`**: pure C. The configuration rules, and the setup messages
   ([setup](../docs/provisioning.md)). Only `detector_ble` uses the messages.
 

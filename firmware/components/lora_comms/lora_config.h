@@ -20,6 +20,9 @@
 #define LORA_RX_SCAN_GUARD_MS 40
 #define LORA_QUEUE_LENGTH 8                     // Payloads waiting for an uplink.
 #define LORA_QUEUE_RESERVED_FOR_ALERTS 2        // Slots heartbeats leave free for fall messages.
+#define LORA_FALL_TX_COPIES 3                   // One original plus two unconfirmed repeats.
+#define LORA_FALL_REPEAT_INTERVAL_MS 4000       // Bounded retry delay, before regulatory duty-cycle wait.
+#define LORA_FALL_EVENT_COOLDOWN_MS 20000       // Ignore duplicate detector events inside this interval.
 #define LORA_INIT_RETRY_MS 10000                // Delay before retrying a failed radio or session start.
 #define LORA_WAIT_STEP_MS 1000                  // Longest single sleep while the duty cycle holds an uplink.
 #define LORA_NVS_NAMESPACE "lora"               // RadioLib persistence and session buffers.

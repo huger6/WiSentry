@@ -60,32 +60,25 @@ static void on_link_up(const uint8_t bssid[6], esp_ip4_addr_t gateway)
 }
 
 #if CONFIG_WISENTRY_LORA_STANDALONE_TEST
-#define LORA_TEST_ASSESSED_DELAY_MS 20000         // The severity follows an alarm about 20 s later.
 #define LORA_TEST_CONFIDENCE_PERCENT 95           // Simulated alarm probability.
 
-// The LoRa path alone: a heartbeat at boot, then a simulated fall (detected, then assessed)
-// every WISENTRY_LORA_STANDALONE_INTERVAL_S. Never returns.
+// The LoRa path alone: a heartbeat at boot, then a simulated fall every interval. Never returns.
 static void run_lora_standalone_test(void)
 {
     esp_log_level_set("lora", ESP_LOG_INFO);
     ESP_LOGW(TAG, "WISENTRY_LORA_STANDALONE_TEST: Wi-Fi, CSI, detector and backend are off");
     ESP_ERROR_CHECK(lora_manager_start());
     uint8_t payload[LORA_PAYLOAD_LENGTH];         // Encoded message.
-    lora_payload_heartbeat(CONFIG_WISENTRY_LORA_ROOM_ID, 0, 0, LORA_HEARTBEAT_BOOT, payload);
+    lora_payload_heartbeat(CONFIG_WISENTRY_LORA_ROOM_ID, payload);
     if (!lora_manager_send(payload, false))
         ESP_LOGE(TAG, "Boot heartbeat not queued");
     for (uint8_t sequence = 1;; ++sequence)       // Simulated fall number (wraps at 256).
     {
         vTaskDelay(pdMS_TO_TICKS(CONFIG_WISENTRY_LORA_STANDALONE_INTERVAL_S * 1000));
         ESP_LOGW(TAG, "Simulated fall %u", (unsigned)sequence);
-        lora_payload_detected(CONFIG_WISENTRY_LORA_ROOM_ID, sequence, LORA_TEST_CONFIDENCE_PERCENT, payload);
+        lora_payload_detected(CONFIG_WISENTRY_LORA_ROOM_ID, LORA_TEST_CONFIDENCE_PERCENT, payload);
         if (!lora_manager_send(payload, true))
             ESP_LOGE(TAG, "Simulated fall %u not queued", (unsigned)sequence);
-        vTaskDelay(pdMS_TO_TICKS(LORA_TEST_ASSESSED_DELAY_MS));
-        lora_payload_assessed(CONFIG_WISENTRY_LORA_ROOM_ID, sequence, LORA_TEST_CONFIDENCE_PERCENT,
-                              LORA_SEVERITY_NO_RECOVERY, payload);
-        if (!lora_manager_send(payload, true))
-            ESP_LOGE(TAG, "Severity of simulated fall %u not queued", (unsigned)sequence);
     }
 }
 #endif

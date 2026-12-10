@@ -1,7 +1,7 @@
 idf_component_register(
     SRCS "lora_manager.cpp" "lora_payload.c"
     INCLUDE_DIRS "."
-    REQUIRES jgromes__radiolib esp_driver_gpio esp_driver_spi esp_timer nvs_flash
+    REQUIRES jgromes__radiolib esp_driver_gpio esp_driver_spi esp_timer nvs_flash csi_receiver
 )
 
 # RadioLib's ESP-IDF HAL refuses to build below a 1000 Hz FreeRTOS tick; this project runs at

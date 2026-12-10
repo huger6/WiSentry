@@ -6,7 +6,7 @@ config WISENTRY_LORA_DATARATE
     default 3
     help
         Fixed data rate of every uplink (ADR is off, so the airtime stays predictable).
-        DR3 is SF9 at 125 kHz: a 5-byte payload takes about 185 ms on air. At DR0 and DR1
+        DR3 is SF9 at 125 kHz: a 3-byte payload takes about 164 ms on air. At DR0 and DR1
         the RX1 window, which closes on a software timeout because DIO1 is not wired, runs
         past the start of RX2, so only RX1 can receive downlinks.
 

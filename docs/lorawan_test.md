@@ -1,20 +1,13 @@
 # LoRaWAN on the detector receiver
 
-The detector receiver can send its alarms, severities and heartbeats over LoRaWAN (EU868,
-The Things Network) instead of HTTPS over Wi-Fi. The choice is **WiSentry alert transport**
-in menuconfig (`WISENTRY_ALERT_TRANSPORT`):
-
-- **Wi-Fi**: the backend uplink of [`backend_api.md`](backend_api.md);
-- **LoRaWAN** (the default for now, for debugging): 5-byte uplinks through TTN; the backend
-  uplink does not start.
-
-LoRa is meant to become a fallback for the Wi-Fi uplink; for debugging it replaces it. With
-either transport the receiver stays connected to the access point (the emitter), because its
-ping replies are the CSI source. Emitter router mode is not needed with LoRa.
+The detector receiver sends each alarm to the existing HTTPS API over Wi-Fi and queues a
+parallel compact LoRaWAN uplink (EU868, The Things Network). LoRa can carry the alert when
+the API is unavailable. The receiver remains connected to the access point because its ping
+replies are the CSI source.
 
 The radio code is the `firmware/components/lora_comms` component: RadioLib 8.0.0 on plain
-ESP-IDF (no Arduino or PlatformIO). `firmware/detector/main/alert_transport.c` routes the
-detector's messages to the chosen transport.
+ESP-IDF (no Arduino or PlatformIO). `firmware/components/detector_app/alert_transport.c`
+queues outbound LoRa alerts while keeping the backend API task active.
 
 ## Wiring
 
@@ -43,9 +36,9 @@ boot without the module.
   continues the counters. When there is no saved session (first boot, NVS erased, or keys
   changed), the log says `No usable saved session` and then `New ABP session`, and the frame
   counter starts again at 0.
-- **Uplinks.** One unconfirmed uplink per message on FPort 2, with no retransmissions. Each
-  fall message carries the event number, so the detected and assessed messages of one alarm
-  can be matched.
+- **Uplinks.** Fall alerts are sent as three unconfirmed copies on FPort 2, with 4 s minimum
+  spacing and successive EU868 default channels. A 20 s cooldown prevents repeats of the same
+  event. Heartbeats are single uplinks. EU868 duty-cycle waits can extend the spacing.
 - **Data rate.** Fixed, with ADR off (`WISENTRY_LORA_DATARATE`, default DR3 = SF9 at
   125 kHz, about 185 ms on air per message).
 - **Duty cycle.** Enforced (`WISENTRY_LORA_DUTY_CYCLE_MS_PER_HOUR`, default 36000 ms per
@@ -64,33 +57,13 @@ boot without the module.
   The RX windows are widened by 40 ms (`LORA_RX_SCAN_GUARD_MS`) to absorb the resulting
   delay of up to 20 ms.
 
-## Payload (layout v2)
+## Payload
 
-Every message is 5 bytes on FPort 2. FPort 1 carried the earlier 3-byte layout. The
-reference is `firmware/components/lora_comms/lora_payload.h`, tested in
-`tests/test_firmware_lora_payload.py`.
-
-| Byte | Heartbeat (type 0) | Fall detected (type 1) | Fall assessed (type 2) |
-|---|---|---|---|
-| 0 | `0x00` | `0x01` | `0x02` |
-| 1 | room ID | room ID | room ID |
-| 2 | heartbeat counter | event number | event number (same as detected) |
-| 3 | CSI frames per second | confidence, % | confidence, % |
-| 4 | flags | `0` | severity: 1 unknown, 2 recovered, 3 no_recovery |
-
-Heartbeat flags:
-
-| Bit | Value | Meaning |
-|---|---|---|
-| 0 | `0x01` | model loaded and running |
-| 1 | `0x02` | detecting: a window ran within the last 2 s |
-| 2 | `0x04` | most CSI frames had the wrong length |
-| 3 | `0x08` | connected to the access point (CSI source) |
-| 4 | `0x10` | first heartbeat after a reset |
-
-The room ID is `WISENTRY_LORA_ROOM_ID`. Counters wrap at 256. Heartbeats go out at boot, at
-the first Wi-Fi connection, and every `WISENTRY_LORA_HEARTBEAT_INTERVAL_MIN` minutes (30 by
-default; 0 turns the periodic ones off).
+Every uplink is 3 bytes on FPort 2. Byte 0 is the room ID (`WISENTRY_LORA_ROOM_ID`), byte 1
+is `0x00` for heartbeat or `0x01` for fall, and byte 2 is confidence (0-100). Heartbeats are
+used by the isolated radio test only. In normal operation LoRa sends fall alerts only while
+the Wi-Fi station is disconnected. The backend API retains its existing detailed detected
+and assessed events.
 
 TTN payload formatter (Applications → your app → Payload formatters → Uplink → Custom
 JavaScript):
@@ -98,23 +71,14 @@ JavaScript):
 ```javascript
 function decodeUplink(input) {
   var b = input.bytes;
-  if (input.fPort !== 2 || b.length !== 5) {
-    return { errors: ["expected 5 bytes on FPort 2"] };
+  if (input.fPort !== 2 || b.length !== 3) {
+    return { errors: ["expected 3 bytes on FPort 2"] };
   }
-  var severities = ["none", "unknown", "recovered", "no_recovery"];
-  var data = { room_id: b[1], sequence: b[2] };
-  if (b[0] === 0) {
+  var data = { room_id: b[0], confidence_percent: b[2] };
+  if (b[1] === 0) {
     data.type = "heartbeat";
-    data.csi_rate_hz = b[3];
-    data.model_loaded = (b[4] & 1) !== 0;
-    data.detecting = (b[4] & 2) !== 0;
-    data.incompatible = (b[4] & 4) !== 0;
-    data.wifi_connected = (b[4] & 8) !== 0;
-    data.boot = (b[4] & 16) !== 0;
-  } else if (b[0] === 1 || b[0] === 2) {
-    data.type = b[0] === 1 ? "fall_detected" : "fall_assessed";
-    data.confidence_percent = b[3];
-    data.severity = severities[b[4]] || "unknown";
+  } else if (b[1] === 1) {
+    data.type = "fall";
   } else {
     return { errors: ["unknown message type " + b[0]] };
   }
@@ -158,13 +122,13 @@ Where the logs go depends on `WISENTRY_USB_COLLECTOR`:
 
 This mode exercises the radio alone, with no Wi-Fi, CSI, detector or backend. From an
 ESP-IDF 6.1 environment, in `firmware\detector`, run `idf.py menuconfig`. Under **WiSentry
-alert transport**, enable **Standalone LoRaWAN test** (`WISENTRY_LORA_STANDALONE_TEST`).
+        alert transports**, enable **Standalone LoRaWAN test** (`WISENTRY_LORA_STANDALONE_TEST`).
 Then build, flash and run `idf.py monitor`.
 
 It sends:
-- a heartbeat at boot: `00 01 00 00 10`;
-- every 120 s (`WISENTRY_LORA_STANDALONE_INTERVAL_S`), a simulated fall: detected
-  `01 01 NN 5F 00`, then assessed `02 01 NN 5F 03` 20 s later.
+- a heartbeat at boot: `01 00 00` (room 1);
+- every 120 s (`WISENTRY_LORA_STANDALONE_INTERVAL_S`), a simulated fall: `01 01 5F`, sent
+  three times with spacing and channel rotation.
 
 Expected log on the first boot:
 
@@ -173,21 +137,20 @@ lora: SX1276 on SPI2: SCK=23 MISO=25 MOSI=24 NSS=10 RST=8 DIO0=26, DIO1 not conn
 lora: No usable saved session (-1115): starting a new one
 lora: New ABP session: the frame counter starts at 0 (...)
 lora: Ready: EU868 DR3, ADR off, airtime budget 36000 ms/h, DevAddr 260ABCDE
-lora: Uplink fCnt=0 DR3 868100000 Hz 16 dBm payload 00 01 00 00 10
+lora: Uplink fCnt=0 DR3 868100000 Hz 16 dBm payload 01 00 00
 ```
 
 Check **Live Data** in the TTN console: a local `Uplink` line only proves that the radio
 transmitted, not that a gateway received it. Turn the standalone test off again afterwards:
 it is not meant to run for long on TTN.
 
-## Step 2: LoRa as the alert transport
+## Step 2: Wi-Fi API with LoRa backup
 
-Leave the standalone test off and choose **LoRaWAN** under **Fall alert transport**. The
-tracked `sdkconfig` already does. The receiver then runs as usual (Wi-Fi to the emitter,
-CSI, detector). It sends a heartbeat at boot and another at the first Wi-Fi connection,
-whose flags show whether the model runs and the CSI link is up. Each alarm sends a
-`fall_detected`, and its severity sends a `fall_assessed` about 20 s later. The detector
-task only queues the message, without waiting; the LoRa task sends it.
+Leave the standalone test off and enable **Enable LoRaWAN backup when Wi-Fi is disconnected**.
+Wi-Fi/API alerts remain active. Each confirmed fall is queued for LoRa only when the Wi-Fi
+station is disconnected. If Wi-Fi reconnects while a fall is pending, the radio task drops
+the queued alert or cancels its remaining copies. This keeps LoRa silent during normal CSI
+operation; the dedicated low-priority radio task never blocks the detector or API queue.
 
 ## Troubleshooting
 

@@ -7,6 +7,8 @@
 #include "driver/gpio.h"
 #include "driver/spi_common.h"
 #include "esp_log.h"
+#include "esp_timer.h"
+#include "wifi_connection.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -41,9 +43,11 @@ static Module s_module(&s_hal, LORA_SX1276_NSS_GPIO, LORA_SX1276_DIO0_GPIO,
                        LORA_SX1276_RESET_GPIO, RADIOLIB_NC); // DIO0 is the IRQ; DIO1 is not wired.
 static SX1276 s_radio(&s_module);                 // The LoRa Bee's transceiver.
 static LoRaWANNode s_node(&s_radio, &EU868);      // Class A node on the EU868 band plan.
-static QueueHandle_t s_queue;                     // Payloads waiting for an uplink (NULL until started).
+static QueueHandle_t s_fall_alert_queue;           // Isolated low-priority LoRa uplink work queue.
 static volatile bool s_ready;                     // The radio and the ABP session are up.
 static bool s_persistence_write_failed;           // An NVS write failed during the current operation.
+static int64_t s_last_alert_queued_us;              // Cooldown between distinct fall notifications.
+static uint32_t s_last_channel_index = UINT32_MAX;  // Previous EU868 default channel (868.1/3/5 MHz).
 static const uint8_t s_nwk_skey[16] = LORA_ABP_NWKSKEY; // NwkSKey, MSB first (LoRaWAN 1.0.x).
 static const uint8_t s_app_skey[16] = LORA_ABP_APPSKEY; // AppSKey, MSB first.
 
@@ -160,33 +164,48 @@ static bool start_session(void)
 }
 
 // Sleep until the duty-cycle budget allows the next uplink (sendReceive refuses it otherwise).
-static void wait_until_uplink_allowed(void)
+static bool wait_until_uplink_allowed(void)
 {
     RadioLibTime_t wait_ms = s_node.timeUntilUplink(); // 0 once an uplink is allowed.
     if (wait_ms > 0)
         ESP_LOGI(TAG, "Duty cycle: next uplink in %lu ms", (unsigned long)wait_ms);
     while (wait_ms > 0) {
+        if (wifi_connection_is_connected())
+            return false;
         TickType_t ticks = pdMS_TO_TICKS(wait_ms > LORA_WAIT_STEP_MS ? LORA_WAIT_STEP_MS : wait_ms); // Sleep step.
         vTaskDelay(ticks > 0 ? ticks : 1);
         wait_ms = s_node.timeUntilUplink();
     }
+    return !wifi_connection_is_connected();
 }
 
-static void transmit(const lora_queue_item_t *item)
+static bool transmit_once(const lora_queue_item_t *item)
 {
     const uint8_t *p = item->payload;             // Shorthand for the log lines.
-    wait_until_uplink_allowed();
+    if (wifi_connection_is_connected() || !wait_until_uplink_allowed()) {
+        ESP_LOGI(TAG, "Queued uplink dropped: Wi-Fi is connected");
+        return false;
+    }
+    // RadioLib chooses randomly among enabled channels. For retries, mask out the previous
+    // default channel so consecutive copies rotate through 868.1, 868.3 and 868.5 MHz.
+    if (item->alert && s_last_channel_index < 3) {
+        memcpy(s_node.channelFlags, s_node.channelMasks, sizeof(s_node.channelFlags));
+        s_node.channelFlags[s_last_channel_index / 16] &= (uint16_t)~(1u << (s_last_channel_index % 16));
+    }
     LoRaWANEvent_t event = {};                    // Uplink details; filled only once the frame left the radio.
     event.dir = 0xFF;
     s_persistence_write_failed = false;
     int16_t status = s_node.sendReceive(item->payload, LORA_PAYLOAD_LENGTH, LORA_PAYLOAD_FPORT,
                                         false, &event, nullptr); // 0, RX window of a downlink, or error.
     if (event.dir != RADIOLIB_LORAWAN_UPLINK) {
-        ESP_LOGE(TAG, "Uplink failed (%d), payload %02X %02X %02X %02X %02X dropped",
-                 status, p[0], p[1], p[2], p[3], p[4]);
+        ESP_LOGE(TAG, "Uplink failed (%d), payload %02X %02X %02X dropped", status, p[0], p[1], p[2]);
+        return false;
     } else {
-        ESP_LOGI(TAG, "Uplink fCnt=%" PRIu32 " DR%u %" PRIu32 " Hz %d dBm payload %02X %02X %02X %02X %02X",
-                 event.fCnt, (unsigned)event.datarate, event.freq, event.power, p[0], p[1], p[2], p[3], p[4]);
+        ESP_LOGI(TAG, "Uplink fCnt=%" PRIu32 " DR%u %" PRIu32 " Hz %d dBm payload %02X %02X %02X",
+                 event.fCnt, (unsigned)event.datarate, event.freq, event.power, p[0], p[1], p[2]);
+        if (event.freq == 868100000UL) s_last_channel_index = 0;
+        else if (event.freq == 868300000UL) s_last_channel_index = 1;
+        else if (event.freq == 868500000UL) s_last_channel_index = 2;
         if (status > 0)
             ESP_LOGI(TAG, "Downlink received in RX%d", status);
         else if (status < 0)
@@ -195,6 +214,23 @@ static void transmit(const lora_queue_item_t *item)
     }
     if (s_persistence_write_failed)
         ESP_LOGE(TAG, "Frame counters may not survive a reboot: see the NVS errors above");
+    return true;
+}
+
+static void transmit(const lora_queue_item_t *item)
+{
+    const uint8_t copies = item->alert ? LORA_FALL_TX_COPIES : 1;
+    for (uint8_t copy = 0; copy < copies; ++copy) {
+        if (wifi_connection_is_connected()) {
+            ESP_LOGI(TAG, "Remaining fall backup copies canceled: Wi-Fi reconnected");
+            break;
+        }
+        if (copy > 0)
+            vTaskDelay(pdMS_TO_TICKS(LORA_FALL_REPEAT_INTERVAL_MS));
+        ESP_LOGI(TAG, "%s uplink copy %u/%u", item->alert ? "Fall" : "Routine",
+                 (unsigned)(copy + 1), (unsigned)copies);
+        (void)transmit_once(item);
+    }
 }
 
 static void lora_task(void *argument)
@@ -207,14 +243,14 @@ static void lora_task(void *argument)
     s_ready = true;
     lora_queue_item_t item;                       // One payload at a time.
     for (;;) {
-        if (xQueueReceive(s_queue, &item, portMAX_DELAY) == pdTRUE)
+        if (xQueueReceive(s_fall_alert_queue, &item, portMAX_DELAY) == pdTRUE)
             transmit(&item);
     }
 }
 
 esp_err_t lora_manager_start(void)
 {
-    if (s_queue != nullptr)
+    if (s_fall_alert_queue != nullptr)
         return ESP_OK;
 #if !LORA_ABP_CREDENTIALS_CONFIGURED
     ESP_LOGE(TAG, "ABP credentials are not configured: copy lora_secrets.h.example to lora_secrets.h");
@@ -223,14 +259,14 @@ esp_err_t lora_manager_start(void)
     ESP_LOGI(TAG, "SX1276 on SPI2: SCK=%d MISO=%d MOSI=%d NSS=%d RST=%d DIO0=%d, DIO1 not connected",
              LORA_SX1276_SCK_GPIO, LORA_SX1276_MISO_GPIO, LORA_SX1276_MOSI_GPIO,
              LORA_SX1276_NSS_GPIO, LORA_SX1276_RESET_GPIO, LORA_SX1276_DIO0_GPIO);
-    s_queue = xQueueCreate(LORA_QUEUE_LENGTH, sizeof(lora_queue_item_t));
-    if (s_queue == nullptr)
+    s_fall_alert_queue = xQueueCreate(LORA_QUEUE_LENGTH, sizeof(lora_queue_item_t));
+    if (s_fall_alert_queue == nullptr)
         return ESP_ERR_NO_MEM;
     // The radio starts inside the task (8 KB stack), not on the caller's (app_main's is 3.5 KB).
     if (xTaskCreate(lora_task, "lora", CONFIG_WISENTRY_LORA_TASK_STACK_SIZE, nullptr,
                     CONFIG_WISENTRY_LORA_TASK_PRIORITY, nullptr) != pdPASS) {
-        vQueueDelete(s_queue);
-        s_queue = nullptr;
+        vQueueDelete(s_fall_alert_queue);
+        s_fall_alert_queue = nullptr;
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
@@ -243,12 +279,21 @@ bool lora_manager_ready(void)
 
 bool lora_manager_send(const uint8_t payload[LORA_PAYLOAD_LENGTH], bool alert)
 {
-    if (s_queue == nullptr || payload == nullptr)
+    if (s_fall_alert_queue == nullptr || payload == nullptr)
         return false;
-    if (!alert && uxQueueSpacesAvailable(s_queue) <= LORA_QUEUE_RESERVED_FOR_ALERTS)
+    if (!alert && uxQueueSpacesAvailable(s_fall_alert_queue) <= LORA_QUEUE_RESERVED_FOR_ALERTS)
         return false;
     lora_queue_item_t item = {};                  // Copied by the queue.
     memcpy(item.payload, payload, LORA_PAYLOAD_LENGTH);
     item.alert = alert;
-    return xQueueSend(s_queue, &item, 0) == pdTRUE;
+    if (alert) {
+        int64_t now = esp_timer_get_time();
+        if (s_last_alert_queued_us != 0 && now - s_last_alert_queued_us < (int64_t)LORA_FALL_EVENT_COOLDOWN_MS * 1000)
+            return false;
+        if (xQueueSend(s_fall_alert_queue, &item, 0) != pdTRUE)
+            return false;
+        s_last_alert_queued_us = now;
+        return true;
+    }
+    return xQueueSend(s_fall_alert_queue, &item, 0) == pdTRUE;
 }

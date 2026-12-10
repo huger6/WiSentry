@@ -29,7 +29,8 @@ The shared components:
   settings appear under **WiSentry fall detection**, **WiSentry alert transports** and
   **WiSentry backend**.
 - **`components/lora_comms/`**: LoRaWAN uplinks through a Dragino LoRa Bee (SX1276) with
-  RadioLib, a managed component pinned in `detector/dependencies.lock`. Only `detector` uses
+  RadioLib, a managed component that the first build downloads (pinned in
+  `detector/dependencies.lock`, ignored by git). Only `detector` uses
   it; `detector_ble` excludes it. The ABP keys go in the gitignored `lora_secrets.h` (from
   `lora_secrets.h.example`); without them LoRa stays off. Its settings appear under
   **WiSentry LoRaWAN radio** ([LoRaWAN test](../docs/lorawan_test.md)).

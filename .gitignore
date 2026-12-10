@@ -13,6 +13,9 @@
 # menuconfig's backup of the previous configuration; the tracked sdkconfig is enough.
 sdkconfig.old
 firmware/components/lora_comms/lora_secrets.h
+# ESP-IDF component manager downloads (RadioLib for lora_comms): each project's
+# dependencies.lock pins them, and the first build fetches them again.
+managed_components/
 dataset/cache/
 # Trained models are tracked; only logs and replay caches are not.
 models/runs/comparison_logs/

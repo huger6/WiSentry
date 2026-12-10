@@ -1,13 +1,20 @@
 # LoRaWAN on the detector receiver
 
-The detector receiver sends each alarm to the existing HTTPS API over Wi-Fi and queues a
-parallel compact LoRaWAN uplink (EU868, The Things Network). LoRa can carry the alert when
-the API is unavailable. The receiver remains connected to the access point because its ping
-replies are the CSI source.
+The detector receiver sends each alarm to the existing HTTPS API over Wi-Fi. While its Wi-Fi
+station is disconnected, it also queues a compact LoRaWAN uplink (EU868, The Things Network).
+The receiver stays connected to the access point whenever it can, because its ping replies
+are the CSI source (see [Limit of the backup](#limit-of-the-backup)).
 
 The radio code is the `firmware/components/lora_comms` component: RadioLib 8.0.0 on plain
 ESP-IDF (no Arduino or PlatformIO). `firmware/components/detector_app/alert_transport.c`
 queues outbound LoRa alerts while keeping the backend API task active.
+
+Nothing has to be typed on the serial monitor: once the ABP keys are in `lora_secrets.h`
+([TTN ABP credentials](#ttn-abp-credentials)) and the firmware is flashed, the radio task
+starts at boot. The first build downloads RadioLib 8.0.0, pinned by
+`firmware/detector/dependencies.lock`, into `firmware/detector/managed_components/` (ignored
+by git), so it needs internet once. Do not run `idf.py set-target`: the tracked `sdkconfig`
+already targets esp32c5, and set-target would rebuild it from `sdkconfig.defaults`.
 
 ## Wiring
 
@@ -123,7 +130,8 @@ Where the logs go depends on `WISENTRY_USB_COLLECTOR`:
 This mode exercises the radio alone, with no Wi-Fi, CSI, detector or backend. From an
 ESP-IDF 6.1 environment, in `firmware\detector`, run `idf.py menuconfig`. Under **WiSentry
         alert transports**, enable **Standalone LoRaWAN test** (`WISENTRY_LORA_STANDALONE_TEST`).
-Then build, flash and run `idf.py monitor`.
+`WISENTRY_LORA_ENABLE` does not matter in this mode, which starts before the receiver's
+services. Then build, flash and run `idf.py monitor`.
 
 It sends:
 - a heartbeat at boot: `01 00 00` (room 1);
@@ -152,6 +160,20 @@ station is disconnected. If Wi-Fi reconnects while a fall is pending, the radio 
 the queued alert or cancels its remaining copies. This keeps LoRa silent during normal CSI
 operation; the dedicated low-priority radio task never blocks the detector or API queue.
 
+With Wi-Fi connected, a fall follows the API path and the log shows `LoRa backup suppressed:
+Wi-Fi is connected`. The API queue keeps every event while Wi-Fi is down and sends it when the
+connection returns; the LoRa message only carries room, type and confidence. Exercising the
+LoRa path needs an alarm raised while the station is disconnected, which the limit below
+makes rare.
+
+### Limit of the backup
+
+The detector needs the CSI of the access point's ping replies. Losing the Wi-Fi connection
+usually stops the CSI too, so the detector cannot confirm a new fall, and LoRa cannot send an
+alarm the detector never raised. An internet outage while the access point stays up does not
+trigger LoRa either, because the station is still connected. The standalone test checks the
+radio and the path to TTN, not fall detection without CSI.
+
 ## Troubleshooting
 
 | Log | Meaning |
@@ -160,6 +182,7 @@ operation; the dedicated low-priority radio task never blocks the detector or AP
 | `SX1276 start failed: -2 (no answer on SPI …)` | No answer from the radio: check SCK, MISO, MOSI, NSS, RST and 3V3. The task retries every 10 s. |
 | `Uplink failed (-5)` | TX timeout: the TxDone interrupt never arrived. Check the DIO0 wire (GPIO26). |
 | `Duty cycle: next uplink in N ms` | Normal: the airtime budget holds the next uplink. |
+| `LoRa backup suppressed: Wi-Fi is connected` | Normal: the alarm went to the API over Wi-Fi only. |
 | `RX windows after fCnt=N failed (-1105)` | The uplink was sent; an RX window could not open in time (DR0 and DR1). Harmless for unconfirmed uplinks. |
 | `Heartbeat N dropped: LoRa queue full` | Messages are produced faster than the duty cycle allows; falls keep 2 reserved slots. |
 | Uplinks in the log but nothing in TTN | No gateway in range, wrong DevAddr or keys, or a frame counter below what TTN expects (see the credentials section). |

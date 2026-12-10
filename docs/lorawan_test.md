@@ -1,9 +1,10 @@
 # LoRaWAN on the detector receiver
 
-The detector receiver sends each alarm to the existing HTTPS API over Wi-Fi. While its Wi-Fi
-station is disconnected, it also queues a compact LoRaWAN uplink (EU868, The Things Network).
-The receiver stays connected to the access point whenever it can, because its ping replies
-are the CSI source (see [Limit of the backup](#limit-of-the-backup)).
+The detector receiver sends each alarm to the existing HTTPS API over Wi-Fi. When the API
+cannot take it, for example with the router up but the internet down, the alarm also goes out
+as a compact LoRaWAN uplink (EU868, The Things Network). The receiver stays connected to the
+access point, because its ping replies are the CSI source (see
+[Limit of the backup](#limit-of-the-backup)).
 
 The radio code is the `firmware/components/lora_comms` component: RadioLib 8.0.0 on plain
 ESP-IDF (no Arduino or PlatformIO). `firmware/components/detector_app/alert_transport.c`
@@ -11,7 +12,9 @@ queues outbound LoRa alerts while keeping the backend API task active.
 
 Nothing has to be typed on the serial monitor: once the ABP keys are in `lora_secrets.h`
 ([TTN ABP credentials](#ttn-abp-credentials)) and the firmware is flashed, the radio task
-starts at boot. The first build downloads RadioLib 8.0.0, pinned by
+starts at boot. A missing, unpowered or broken radio only affects LoRa: the task retries it
+every 10 s, and the detector, Wi-Fi and API keep working. The first build downloads RadioLib
+8.0.0, pinned by
 `firmware/detector/dependencies.lock`, into `firmware/detector/managed_components/` (ignored
 by git), so it needs internet once. Do not run `idf.py set-target`: the tracked `sdkconfig`
 already targets esp32c5, and set-target would rebuild it from `sdkconfig.defaults`.
@@ -154,25 +157,33 @@ it is not meant to run for long on TTN.
 
 ## Step 2: Wi-Fi API with LoRa backup
 
-Leave the standalone test off and enable **Enable LoRaWAN backup when Wi-Fi is disconnected**.
-Wi-Fi/API alerts remain active. Each confirmed fall is queued for LoRa only when the Wi-Fi
-station is disconnected. If Wi-Fi reconnects while a fall is pending, the radio task drops
-the queued alert or cancels its remaining copies. This keeps LoRa silent during normal CSI
-operation; the dedicated low-priority radio task never blocks the detector or API queue.
+Leave the standalone test off and keep **Send fall alarms over LoRaWAN when the backend cannot
+take them** enabled (`WISENTRY_LORA_ENABLE`, on by default). Every alarm still goes to the
+API. It is also queued for LoRa:
 
-With Wi-Fi connected, a fall follows the API path and the log shows `LoRa backup suppressed:
-Wi-Fi is connected`. The API queue keeps every event while Wi-Fi is down and sends it when the
-connection returns; the LoRa message only carries room, type and confidence. Exercising the
-LoRa path needs an alarm raised while the station is disconnected, which the limit below
-makes rare.
+- at once, when the Wi-Fi station is disconnected or the last backend request failed (log:
+  `Fall alert queued for LoRa: the backend is unreachable`);
+- otherwise when its first delivery attempt fails, at most about 10 s later (log: `Fall alert
+  queued for LoRa: the backend did not receive it`).
+
+While the API works, the log shows `LoRa on standby: the API is sending the alarm` and LoRa
+stays silent. Once queued, the three copies go out even if the API recovers meanwhile. The API
+queue keeps every event and sends it when the backend answers again; the LoRa message only
+carries room, type and confidence. The low-priority radio task never blocks the detector or
+the API queue.
+
+To try it on a bench, connect the receiver to an access point without internet, such as
+`firmware/emitter_offline`. Its first heartbeat fails, so the next alarm goes out over LoRa
+at once. Do not use the router-mode emitter without its upstream network: it keeps scanning,
+and the CSI rate collapses. Never let the radio transmit without its antenna.
 
 ### Limit of the backup
 
-The detector needs the CSI of the access point's ping replies. Losing the Wi-Fi connection
-usually stops the CSI too, so the detector cannot confirm a new fall, and LoRa cannot send an
-alarm the detector never raised. An internet outage while the access point stays up does not
-trigger LoRa either, because the station is still connected. The standalone test checks the
-radio and the path to TTN, not fall detection without CSI.
+The detector needs the CSI of the access point's ping replies. If the access point itself goes
+down, the CSI stops too, so the detector cannot confirm a new fall, and LoRa cannot send an
+alarm the detector never raised. LoRa covers the internet or the backend failing while the
+access point stays up. The standalone test checks the radio and the path to TTN, not fall
+detection.
 
 ## Troubleshooting
 
@@ -182,7 +193,8 @@ radio and the path to TTN, not fall detection without CSI.
 | `SX1276 start failed: -2 (no answer on SPI …)` | No answer from the radio: check SCK, MISO, MOSI, NSS, RST and 3V3. The task retries every 10 s. |
 | `Uplink failed (-5)` | TX timeout: the TxDone interrupt never arrived. Check the DIO0 wire (GPIO26). |
 | `Duty cycle: next uplink in N ms` | Normal: the airtime budget holds the next uplink. |
-| `LoRa backup suppressed: Wi-Fi is connected` | Normal: the alarm went to the API over Wi-Fi only. |
+| `LoRa on standby: the API is sending the alarm` | Normal: the backend answered the last request; LoRa follows only if this delivery fails. |
+| `Fall alert not queued for LoRa (cooldown or queue full)` | Another alarm was queued for LoRa less than 20 s before, or 8 messages already wait for the radio. |
 | `RX windows after fCnt=N failed (-1105)` | The uplink was sent; an RX window could not open in time (DR0 and DR1). Harmless for unconfirmed uplinks. |
 | `Heartbeat N dropped: LoRa queue full` | Messages are produced faster than the duty cycle allows; falls keep 2 reserved slots. |
 | Uplinks in the log but nothing in TTN | No gateway in range, wrong DevAddr or keys, or a frame counter below what TTN expects (see the credentials section). |

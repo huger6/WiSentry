@@ -1252,6 +1252,17 @@ CONFIG_WISENTRY_INFERENCE_BENCHMARK_WINDOWS=5
 # end of WiSentry fall detection
 
 #
+# WiSentry alert transports
+#
+# default:
+CONFIG_WISENTRY_LORA_ENABLE=y
+# default:
+CONFIG_WISENTRY_LORA_ROOM_ID=1
+# default:
+# CONFIG_WISENTRY_LORA_STANDALONE_TEST is not set
+# end of WiSentry alert transports
+
+#
 # WiSentry backend
 #
 # default:
@@ -1271,6 +1282,19 @@ CONFIG_WISENTRY_UPLINK_TASK_PRIORITY=2
 # default:
 CONFIG_WISENTRY_UPLINK_TASK_STACK_SIZE=8192
 # end of WiSentry backend
+
+#
+# WiSentry LoRaWAN radio
+#
+# default:
+CONFIG_WISENTRY_LORA_DATARATE=3
+# default:
+CONFIG_WISENTRY_LORA_DUTY_CYCLE_MS_PER_HOUR=36000
+# default:
+CONFIG_WISENTRY_LORA_TASK_PRIORITY=1
+# default:
+CONFIG_WISENTRY_LORA_TASK_STACK_SIZE=8192
+# end of WiSentry LoRaWAN radio
 
 #
 # Compiler options

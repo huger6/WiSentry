@@ -42,7 +42,21 @@ static CooperativeEspHal s_hal(LORA_SX1276_SCK_GPIO, LORA_SX1276_MISO_GPIO, LORA
 static Module s_module(&s_hal, LORA_SX1276_NSS_GPIO, LORA_SX1276_DIO0_GPIO,
                        LORA_SX1276_RESET_GPIO, RADIOLIB_NC); // DIO0 is the IRQ; DIO1 is not wired.
 static SX1276 s_radio(&s_module);                 // The LoRa Bee's transceiver.
-static LoRaWANNode s_node(&s_radio, &EU868);      // Class A node on the EU868 band plan.
+// RadioLib keeps the enabled-channel bitmaps protected. Each uplink already takes its channel
+// out of channelFlags until every channel was used; skip_channel also keeps a fall copy off the
+// channel of the uplink just before it when that cycle starts again.
+class WiSentryNode : public LoRaWANNode {
+public:
+    using LoRaWANNode::LoRaWANNode;
+
+    // Make every enabled channel available for the next uplink except `index`.
+    void skip_channel(uint32_t index)
+    {
+        memcpy(channelFlags, channelMasks, sizeof(channelFlags));
+        channelFlags[index / 16] &= (uint16_t)~(1u << (index % 16));
+    }
+};
+static WiSentryNode s_node(&s_radio, &EU868);     // Class A node on the EU868 band plan.
 static QueueHandle_t s_fall_alert_queue;           // Isolated low-priority LoRa uplink work queue.
 static volatile bool s_ready;                     // The radio and the ABP session are up.
 static bool s_persistence_write_failed;           // An NVS write failed during the current operation.
@@ -188,10 +202,8 @@ static bool transmit_once(const lora_queue_item_t *item)
     }
     // RadioLib chooses randomly among enabled channels. For retries, mask out the previous
     // default channel so consecutive copies rotate through 868.1, 868.3 and 868.5 MHz.
-    if (item->alert && s_last_channel_index < 3) {
-        memcpy(s_node.channelFlags, s_node.channelMasks, sizeof(s_node.channelFlags));
-        s_node.channelFlags[s_last_channel_index / 16] &= (uint16_t)~(1u << (s_last_channel_index % 16));
-    }
+    if (item->alert && s_last_channel_index < 3)
+        s_node.skip_channel(s_last_channel_index);
     LoRaWANEvent_t event = {};                    // Uplink details; filled only once the frame left the radio.
     event.dir = 0xFF;
     s_persistence_write_failed = false;

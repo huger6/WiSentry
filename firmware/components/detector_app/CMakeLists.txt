@@ -17,12 +17,6 @@ if(EXISTS "${WISENTRY_DEFAULT_MODEL}")
     list(APPEND model_sources "${default_model_asm}")
 endif()
 
-set(detector_requires csi_receiver fall_inference provisioning esp_event esp_netif esp_timer esp_wifi nvs_flash
-                      lwip esp_app_format esp_partition mbedtls esp_http_client esp-tls)
-if(CONFIG_WISENTRY_LORA_ENABLE)
-    list(APPEND detector_requires lora_comms)
-endif()
-
 idf_component_register(
     SRCS
         "alert_transport.c"
@@ -34,8 +28,14 @@ idf_component_register(
         "uplink/uplink_queue.c"
         ${model_sources}
     INCLUDE_DIRS "."
-    REQUIRES ${detector_requires}
+    REQUIRES csi_receiver fall_inference provisioning esp_event esp_netif esp_timer esp_wifi nvs_flash
+             lwip esp_app_format esp_partition mbedtls esp_http_client esp-tls
 )
+
+# alert_transport.c uses lora_comms when WISENTRY_LORA_ENABLE is on. Kconfig values are not
+# known yet when ESP-IDF collects REQUIRES, so the dependency cannot depend on that option:
+# it is added whenever lora_comms is in the build (detector_ble excludes it).
+idf_component_optional_requires(PRIVATE lora_comms)
 
 if(model_sources)
     # .incbin is invisible to the dependency scanner: reassemble when the package changes.

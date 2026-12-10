@@ -326,14 +326,25 @@ def get_next_generation():
     return next_generation
 
 
-def open_serial_port(port):
-    # Ordering is deliberate: some ESP32 boards reset when these are asserted on open.
+def open_serial_port(port, platform=sys.platform):
+    # Opening the port must not reset the receiver: its USB Serial/JTAG resets the chip when
+    # RTS is asserted while DTR is not. Windows opens with both lines in the state set here.
+    # macOS and Linux assert both lines when the port opens, and pyserial then releases DTR
+    # before RTS, which resets the board (every capture on the Mac started with a reboot):
+    # there, keep both asserted through open() and release RTS first.
     connection = serial.Serial()
     connection.port = port
     connection.timeout = 0.2
-    connection.dtr = False
-    connection.rts = False
-    connection.open()
+    if platform == 'win32':
+        connection.dtr = False
+        connection.rts = False
+        connection.open()
+    else:
+        connection.dtr = True
+        connection.rts = True
+        connection.open()
+        connection.rts = False
+        connection.dtr = False
     try:
         connection.set_buffer_size(rx_size=1024 * 1024)
     except (AttributeError, serial.SerialException, OSError):

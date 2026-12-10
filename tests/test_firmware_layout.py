@@ -63,7 +63,7 @@ def test_every_detector_uses_the_same_partitions():
 @pytest.mark.parametrize('config', ('sdkconfig', 'sdkconfig.defaults'))
 @pytest.mark.parametrize('line', ['CONFIG_IDF_TARGET="esp32c5"', 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y',
                                   'CONFIG_BT_NIMBLE_ENABLED=y', 'CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=517',
-                                  'CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=8192', 'CONFIG_WIFI_SSID=""',
+                                  'CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=8192',
                                   'CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y',
                                   'CONFIG_PARTITION_TABLE_CUSTOM=y'])
 def test_detector_ble_settings_that_setup_depends_on(config, line):
@@ -117,3 +117,25 @@ def test_offline_detector_uses_its_own_copy_of_the_components():
     assert 'set(EXTRA_COMPONENT_DIRS' not in (project / 'CMakeLists.txt').read_text()
     for component in ('csi_receiver', 'fall_inference'):
         assert (project / 'components' / component / 'CMakeLists.txt').is_file()
+
+
+def _setting(folder, config, name):
+    match = re.search(rf'^CONFIG_{name}="([^"]*)"$', (ROOT / 'firmware' / folder / config).read_text(), re.MULTILINE)
+    return match.group(1) if match else None
+
+
+@pytest.mark.parametrize('config', ('sdkconfig', 'sdkconfig.defaults'))
+def test_every_receiver_joins_the_emitters_network(config):
+    # The receiver pings the emitter's SoftAP; the CSI comes from its replies.
+    for emitter in ('emitter', 'emitter_offline'):
+        assert _setting(emitter, 'sdkconfig', 'EMITTER_WIFI_SSID') == 'WiSentry-Emitter'
+        assert _setting(emitter, 'sdkconfig', 'EMITTER_WIFI_PASSWORD') == 'wisentry-csi'
+    for receiver in RECEIVERS:
+        assert _setting(receiver, config, 'WIFI_SSID') == 'WiSentry-Emitter', receiver
+        assert _setting(receiver, config, 'WIFI_PASSWORD') == 'wisentry-csi', receiver
+
+
+def test_router_mode_upstream_is_not_the_emitters_own_network():
+    # A hotspot named like the emitter would take the receiver away from the emitter.
+    upstream = _setting('emitter', 'sdkconfig', 'EMITTER_UPLINK_SSID')
+    assert upstream and upstream != _setting('emitter', 'sdkconfig', 'EMITTER_WIFI_SSID')

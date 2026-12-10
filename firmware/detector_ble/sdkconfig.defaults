@@ -24,8 +24,8 @@ CONFIG_CSI_SESSION_TASK_PRIORITY=4
 CONFIG_CSI_SESSION_POLL_INTERVAL_MS=100
 CONFIG_CSI_SESSION_CONTROL_QUEUE_LENGTH=2
 # No built-in network: a new receiver opens setup by itself and waits for the app.
-CONFIG_WIFI_SSID=""
-CONFIG_WIFI_PASSWORD=""
+CONFIG_WIFI_SSID="WiSentry-Emitter"
+CONFIG_WIFI_PASSWORD="wisentry-csi"
 # BLE runs only in setup, with one phone at a time. Large packets make uploads faster, and
 # the NimBLE task needs room to check a whole firmware.
 CONFIG_BT_ENABLED=y

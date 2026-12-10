@@ -80,7 +80,7 @@ function decodeUplink(input) {
   } else if (b[1] === 1) {
     data.type = "fall";
   } else {
-    return { errors: ["unknown message type " + b[0]] };
+    return { errors: ["unknown message type " + b[1]] };
   }
   return { data: data };
 }

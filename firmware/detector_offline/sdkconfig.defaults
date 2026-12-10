@@ -26,6 +26,3 @@ CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y
 CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
 # CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_2 is not set
-# Render (the API) sends GTS Root R4 signed by GlobalSign Root CA, which ESP-IDF's bundle
-# no longer has. With this, the chain stops at GTS Root R4, which it has.
-CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY=y

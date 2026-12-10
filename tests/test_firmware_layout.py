@@ -45,15 +45,19 @@ def test_collector_defaults_to_the_dataset_firmware():
 
 def test_detectors_reach_the_shared_components_and_collector_only_the_receiver():
     collector = (ROOT / 'firmware/collector/CMakeLists.txt').read_text()
-    for folder in DETECTORS:
+    for folder in ('detector', 'detector_ble'):
         assert '../components"' in (ROOT / 'firmware' / folder / 'CMakeLists.txt').read_text()
     assert '../components/csi_receiver"' in collector
 
 
 def test_every_detector_uses_the_same_partitions():
     # A board can switch between them without losing its configuration or its model.
-    tables = [(ROOT / 'firmware' / folder / 'partitions.csv').read_text() for folder in DETECTORS]
-    assert all(table == tables[0] for table in tables)
+    def table(folder):
+        lines = (ROOT / 'firmware' / folder / 'partitions.csv').read_text().splitlines()
+        return [line for line in lines if line.strip() and not line.startswith('#')]
+
+    tables = [table(folder) for folder in DETECTORS]
+    assert all(rows == tables[0] for rows in tables)
 
 
 @pytest.mark.parametrize('config', ('sdkconfig', 'sdkconfig.defaults'))
@@ -73,7 +77,7 @@ def test_detector_ble_settings_that_setup_depends_on(config, line):
 def test_every_source_listed_in_cmake_exists(folder):
     main = ROOT / 'firmware' / folder / 'main'
     listed = set(re.findall(r'"([\w/]+\.c)"', (main / 'CMakeLists.txt').read_text()))
-    assert listed == {path.name for path in main.glob('*.c')}
+    assert listed == {path.relative_to(main).as_posix() for path in main.rglob('*.c')}
 
 
 @pytest.mark.parametrize('component', ('csi_receiver', 'detector_app', 'fall_inference', 'provisioning'))
@@ -95,14 +99,6 @@ def test_firmware_project_reads_the_project_from_the_id(firmware_id, project):
     assert firmware_project(firmware_id) == project
 
 
-def test_offline_detector_has_no_backend_and_ignores_the_stored_configuration():
-    # It records where the emitter has no Internet: no uplink, and always the emitter set in
-    # menuconfig, whatever a setup left in NVS.
-    code = re.sub(r'//.*', '', (ROOT / 'firmware/detector_offline/main/main.c').read_text())
-    assert 'uplink_' not in code and 'config_store_' not in code
-    assert 'wifi_connection_start(CONFIG_WIFI_SSID, CONFIG_WIFI_PASSWORD,' in code
-
-
 def test_offline_detector_captures_like_the_detector():
     # Its captures must be comparable with the detector's: same capture, ping, USB and model settings.
     prefixes = ('CONFIG_CSI_', 'CONFIG_PING_', 'CONFIG_WIFI_', 'CONFIG_TELEMETRY_', 'CONFIG_WISENTRY_INFERENCE',
@@ -112,4 +108,12 @@ def test_offline_detector_captures_like_the_detector():
         lines = (ROOT / 'firmware' / folder / 'sdkconfig').read_text().splitlines()
         return [line for line in lines if line.lstrip('# ').startswith(prefixes)]
 
-    assert capture_settings('detector_offline') == capture_settings('detector')
+    assert sorted(capture_settings('detector_offline')) == sorted(capture_settings('detector'))
+
+
+def test_offline_detector_uses_its_own_copy_of_the_components():
+    # It is a frozen copy of commit 5952499: firmware/components must not reach it.
+    project = ROOT / 'firmware/detector_offline'
+    assert 'set(EXTRA_COMPONENT_DIRS' not in (project / 'CMakeLists.txt').read_text()
+    for component in ('csi_receiver', 'fall_inference'):
+        assert (project / 'components' / component / 'CMakeLists.txt').is_file()

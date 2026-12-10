@@ -1,14 +1,15 @@
 # Emitter without Internet
 
-The second board's SoftAP exactly as it was before router mode existed: the code, menu and
-`sdkconfig` of commit `ea91b1d` (2026-11-15), which recorded the datasets until router mode
-was turned on in [`emitter`](../emitter/README.md) on 2026-12-03. Its `sdkconfig` is the
-emitter configuration still on `main`. It has no station interface, no NAPT and no Internet
-check, so it never leaves its channel.
+A frozen copy of the emitter of commit `5952499` (2026-12-02): the SoftAP the datasets were
+recorded with before router mode was turned on in [`emitter`](../emitter/README.md) on
+2026-12-03. Its code and `sdkconfig` are those of that commit, the same as the emitter still on
+`main`. Router mode is in the code but off in this `sdkconfig`, so it has no station interface,
+no NAPT and no Internet check, and it never leaves its channel. Only the project name differs
+(`wisentry_emitter_offline`).
 
-Use it with the [offline detector](../detector_offline/README.md) where there is no upstream
-network. [`emitter`](../emitter/README.md) is the one to flash when the receiver must reach
-the backend.
+Use it with the [offline detector](../detector_offline/README.md), the receiver of the same
+commit. [`emitter`](../emitter/README.md) is the one to flash when the receiver must reach the
+backend.
 
 | Setting (menuconfig, **CSI emitter configuration**) | Value |
 |---|---|

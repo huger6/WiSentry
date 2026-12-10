@@ -8,9 +8,9 @@ Each firmware is its own ESP-IDF project. The code the receivers share lives onc
 | [`collector/`](collector/README.md) | Receiver that streams CSI to `serial_collector.py` over USB. No model. | Capture without a model |
 | [`detector/`](detector/README.md) | Receiver with the on-device fall detector and alerts to the backend. Also streams to `serial_collector.py`, while the detector runs. | Recording datasets; testing the detector without setup |
 | [`detector_ble/`](detector_ble/README.md) | The detector, plus setup over Bluetooth or USB: Wi-Fi, room, backend, model and firmware. | The final product; trying the mobile app |
-| [`detector_offline/`](detector_offline/README.md) | The detector without a backend: streams to `serial_collector.py`, runs the model and only logs the falls. Always joins the emitter set in menuconfig, whatever is in NVS. | Recording datasets where the emitter has no Internet |
+| [`detector_offline/`](detector_offline/README.md) | Frozen copy of the receiver of commit `5952499` (2026-12-02), with that commit's components in its own `components/` | Recording with the firmware of the last datasets before router mode |
 | [`emitter/`](emitter/README.md) | SoftAP that answers the receiver's pings, with an optional router mode | The second board, when the receiver must reach the backend |
-| [`emitter_offline/`](emitter_offline/README.md) | The emitter as it was before router mode (commit `ea91b1d`): SoftAP only, no Internet | The second board, for recording without an upstream network |
+| [`emitter_offline/`](emitter_offline/README.md) | Frozen copy of the emitter of commit `5952499`, router mode off: SoftAP only | The second board, for recording without an upstream network |
 | `components/` | Shared code, not a project | — |
 
 The shared components:

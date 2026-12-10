@@ -1275,6 +1275,14 @@ CONFIG_WISENTRY_INFERENCE_BENCHMARK_WINDOWS=5
 # end of WiSentry fall detection
 
 #
+# WiSentry alert transports
+#
+# CONFIG_WISENTRY_LORA_ENABLE is not set
+# default:
+# CONFIG_WISENTRY_LORA_STANDALONE_TEST is not set
+# end of WiSentry alert transports
+
+#
 # WiSentry backend
 #
 # default:

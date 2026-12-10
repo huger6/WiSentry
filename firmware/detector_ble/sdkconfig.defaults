@@ -26,6 +26,8 @@ CONFIG_CSI_SESSION_CONTROL_QUEUE_LENGTH=2
 # No built-in network: a new receiver opens setup by itself and waits for the app.
 CONFIG_WIFI_SSID="WiSentry-Emitter"
 CONFIG_WIFI_PASSWORD="wisentry-csi"
+# LoRa alerts are only wired into firmware/detector; lora_comms is excluded here.
+# CONFIG_WISENTRY_LORA_ENABLE is not set
 # BLE runs only in setup, with one phone at a time. Large packets make uploads faster, and
 # the NimBLE task needs room to check a whole firmware.
 CONFIG_BT_ENABLED=y

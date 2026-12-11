@@ -335,11 +335,551 @@
         4.6,
         7.5
       ],
-      "ceiling": null,
+      "ceiling": 2.77,
       "walls": null,
-      "openings": null,
-      "furniture": null,
-      "fall_area": null,
+      "openings": [
+        {
+          "kind": "door",
+          "from": [
+            0.5,
+            0
+          ],
+          "to": [
+            1.35,
+            0
+          ]
+        },
+        {
+          "kind": "window",
+          "from": [
+            4.6,
+            0.2
+          ],
+          "to": [
+            4.6,
+            7.4
+          ]
+        }
+      ],
+      "furniture": [
+        {
+          "kind": "3 tables",
+          "x": [
+            0,
+            1.4
+          ],
+          "y": [
+            5.05,
+            6.5
+          ],
+          "height": 0.74,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            0,
+            1.3
+          ],
+          "y": [
+            4.0,
+            4.5
+          ],
+          "height": 0.74,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            0,
+            1.2
+          ],
+          "y": [
+            3.0,
+            3.5
+          ],
+          "height": 0.74,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            0,
+            1.15
+          ],
+          "y": [
+            1.75,
+            2.3
+          ],
+          "height": 0.74,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            2.7,
+            4.6
+          ],
+          "y": [
+            5.85,
+            6.4
+          ],
+          "height": 0.74,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            2.7,
+            4.6
+          ],
+          "y": [
+            4.7,
+            5.25
+          ],
+          "height": 0.74,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            2.65,
+            4.6
+          ],
+          "y": [
+            3.6,
+            4.15
+          ],
+          "height": 0.74,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            2.6,
+            4.6
+          ],
+          "y": [
+            2.55,
+            3.05
+          ],
+          "height": 0.74,
+          "material": null
+        },
+        {
+          "kind": "table",
+          "x": [
+            2.55,
+            4.5
+          ],
+          "y": [
+            1.35,
+            1.9
+          ],
+          "height": 0.74,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            0.4,
+            0.75
+          ],
+          "y": [
+            6.55,
+            6.95
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            0.2,
+            0.55
+          ],
+          "y": [
+            4.8,
+            5.05
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            0.75,
+            1.15
+          ],
+          "y": [
+            4.8,
+            5.05
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            0.2,
+            0.5
+          ],
+          "y": [
+            3.75,
+            4.0
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            0.8,
+            1.1
+          ],
+          "y": [
+            3.75,
+            4.0
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            0.2,
+            0.55
+          ],
+          "y": [
+            2.75,
+            3.0
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            0.8,
+            1.1
+          ],
+          "y": [
+            2.75,
+            3.0
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            0.15,
+            0.4
+          ],
+          "y": [
+            1.45,
+            1.7
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            0.75,
+            1.05
+          ],
+          "y": [
+            1.45,
+            1.7
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            2.75,
+            3.0
+          ],
+          "y": [
+            5.6,
+            5.8
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.35,
+            3.6
+          ],
+          "y": [
+            5.6,
+            5.8
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.8,
+            4.05
+          ],
+          "y": [
+            5.6,
+            5.8
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            4.3,
+            4.5
+          ],
+          "y": [
+            5.6,
+            5.8
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            2.75,
+            3.0
+          ],
+          "y": [
+            4.4,
+            4.65
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.3,
+            3.55
+          ],
+          "y": [
+            4.4,
+            4.65
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.8,
+            4.05
+          ],
+          "y": [
+            4.4,
+            4.65
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            4.2,
+            4.55
+          ],
+          "y": [
+            4.4,
+            4.65
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            2.75,
+            2.95
+          ],
+          "y": [
+            3.4,
+            3.6
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.3,
+            3.55
+          ],
+          "y": [
+            3.4,
+            3.6
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.9,
+            4.1
+          ],
+          "y": [
+            3.4,
+            3.6
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            4.35,
+            4.55
+          ],
+          "y": [
+            3.4,
+            3.6
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            2.75,
+            3.0
+          ],
+          "y": [
+            2.25,
+            2.5
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.25,
+            3.55
+          ],
+          "y": [
+            2.25,
+            2.5
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.8,
+            4.05
+          ],
+          "y": [
+            2.25,
+            2.5
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            4.25,
+            4.5
+          ],
+          "y": [
+            2.25,
+            2.5
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            2.7,
+            3.0
+          ],
+          "y": [
+            1.15,
+            1.35
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.25,
+            3.6
+          ],
+          "y": [
+            1.15,
+            1.35
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            3.8,
+            4.05
+          ],
+          "y": [
+            1.15,
+            1.35
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "chair",
+          "x": [
+            4.25,
+            4.5
+          ],
+          "y": [
+            1.15,
+            1.35
+          ],
+          "height": 0.48,
+          "material": null
+        },
+        {
+          "kind": "computer",
+          "x": [
+            0,
+            0.25
+          ],
+          "y": [
+            6.05,
+            6.4
+          ],
+          "height": 0.38,
+          "material": null
+        }
+      ],
+      "fall_area": {
+        "x": [
+          1.6,
+          2.55
+        ],
+        "y": [
+          3.1,
+          5.5
+        ]
+      },
       "setups": {
         "front_right_back_left": {
           "receiver": {
@@ -367,7 +907,8 @@
             }
           ]
         }
-      }
+      },
+      "note": "Positions read from a hand drawing (2026-12-11), about 0.2 m off; heights noted on the same drawing. The window on the x = 4.6 wall is 2.07 m tall (ceiling minus 0.70 m)."
     },
     "cozinha_mateus": {
       "kind": "kitchen",

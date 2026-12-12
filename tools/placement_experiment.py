@@ -5,6 +5,7 @@ so training never reads them. The labels are the normal ones (fall_forward, stan
 check_recording measures fall strength only for fall labels of dataset/labels.md. After each
 capture the script runs that same check, shows it, and appends a row to <name>/results.csv.
 A fall recorded without a marker (Enter not pressed) gets one on its largest movement.
+A stopped run resumes where it stopped, and 's' at the start prompt skips the current height or angle.
 
     python tools/placement_experiment.py height --port /dev/cu.usbmodem11101
     python tools/placement_experiment.py rotation-link --port /dev/cu.usbmodem11101 --height 0.65
@@ -34,12 +35,16 @@ EXPERIMENTS_DIR = PROJECT_DIR / "dataset" / "experiments"
 GENERATION = re.compile(r"^test(\d+)_")
 ANGLES = [str(angle) for angle in range(0, 360, 30)]
 AUTO_MARKER_SKIP_S = 3.0  # Getting into position; check_recording wants falls 4 s or more in.
-FIELDS = ["time", "capture", "path", "phase", "height_m", "point", "angle", "label", "rssi_dbm",
+FIELDS = ["time", "capture", "path", "phase", "height_m", "angle", "label", "rssi_dbm",
           "rate_hz", "strength", "other", "activity", "marker", "problems", "kept"]
 
 
 class Quit(Exception):
     """The user asked to stop."""
+
+
+class Skip(Exception):
+    """The user asked to skip the current height or angle."""
 
 
 # --------------------------------------------------------------------------------------
@@ -49,6 +54,8 @@ def _ask(prompt: str) -> str:
     answer = input(f"{prompt} ").strip().lower()
     if answer == "q":
         raise Quit
+    if answer == "s":
+        raise Skip
     return answer
 
 
@@ -100,7 +107,7 @@ def place_missing_marker(path: Path) -> str:
     return "auto"
 
 
-def _row(path: Path, report: dict, phase: str, height: str, point: str, angle: str) -> dict:
+def _row(path: Path, report: dict, phase: str, height: str, angle: str) -> dict:
     event = report["events"][0] if report["events"] else {}
     return {
         "time": datetime.now().isoformat(timespec="seconds"),
@@ -108,7 +115,6 @@ def _row(path: Path, report: dict, phase: str, height: str, point: str, angle: s
         "path": path.relative_to(PROJECT_DIR).as_posix(),
         "phase": phase,
         "height_m": height,
-        "point": point,
         "angle": angle,
         "label": report["label"],
         "rssi_dbm": "" if report["rssi_dbm"] is None else f"{report['rssi_dbm']:.1f}",
@@ -143,13 +149,13 @@ def _append(results: Path, row: dict) -> None:
 
 
 def _capture_step(args, label: str, seconds: float, delay: float, phase: str, height: str,
-                  point: str, angle: str, instructions: str) -> None:
-    """Record one capture, check it, and keep it or record it again."""
-    notes = f"exp={args.name} phase={phase} height={height} point={point} angle={angle}"
+                  angle: str, instructions: str, skip: str) -> None:
+    """Record one capture, check it, and keep it or record it again. Raises Skip on 's'."""
+    notes = f"exp={args.name} phase={phase} height={height} angle={angle}"
     if args.person:
         notes += f" person={args.person}"
     while True:
-        _ask(f"\n{instructions}\n  Enter to start, q to quit:")
+        _ask(f"\n{instructions}\n  Enter to start, s to skip {skip}, q to quit:")
         path = _record(args, label, seconds, delay, notes)
         if path is None:
             if _ask("  r to try again, Enter to skip:") == "r":
@@ -160,7 +166,7 @@ def _capture_step(args, label: str, seconds: float, delay: float, phase: str, he
             print("  No marker: placed on the largest movement of the capture.")
         report = check_capture(path)
         print(format_report(report))
-        row = _row(path, report, phase, height, point, angle)
+        row = _row(path, report, phase, height, angle)
         row["marker"] = marker
         hint = " (a weak fall is a result, not a reason to redo)" if label.startswith("fall_") else ""
         answer = input(f"  Enter keeps it{hint}, r records it again, q keeps it and quits: ").strip().lower()
@@ -172,26 +178,30 @@ def _capture_step(args, label: str, seconds: float, delay: float, phase: str, he
             return
 
 
-def _done(args, phase: str, height: str, point: str, angle: str) -> int:
+def _done(args, phase: str, height: str, angle: str) -> int:
     """How many captures of this step results.csv already keeps, so a stopped run can resume."""
     return sum(1 for row in _read(args.results) if row["kept"] == "1" and row["phase"] == phase
-               and row["height_m"] == height and row["point"] == point and row["angle"] == angle)
+               and row["height_m"] == height and row["angle"] == angle)
 
 
-def _fall_series(args, phase: str, height: str, point: str, angle: str, count: int,
-                 header: str, what: str) -> None:
-    """``count`` falls of one configuration, minus those already kept."""
-    done = _done(args, phase, height, point, angle)
+def _fall_series(args, phase: str, height: str, angle: str, count: int, header: str, what: str,
+                 skip: str) -> None:
+    """``count`` falls of one configuration, minus those already kept; 's' skips the rest."""
+    done = _done(args, phase, height, angle)
     if done >= count:
-        print(f"\n{header.splitlines()[0]}: {done} falls already recorded, skipped")
+        print(f"\n{header}: {done} falls already recorded, skipped")
         return
     print(f"\n=== {header} ===")
-    for fall in range(done + 1, count + 1):
-        _capture_step(args, args.fall_label, args.fall_seconds, args.start_delay, phase, height, point, angle,
-                      f"{what}: fall {fall}/{count}.\n  During the countdown ({args.start_delay:g} s) get "
-                      f"onto the mat. Then stand still about 6 s, fall, and stay still until the capture "
-                      f"ends ({args.fall_seconds:g} s). Enter at the impact is optional: without it the "
-                      f"marker goes on the largest movement, so keep still before and after the fall.")
+    try:
+        for fall in range(done + 1, count + 1):
+            _capture_step(args, args.fall_label, args.fall_seconds, args.start_delay, phase, height, angle,
+                          f"{what}: fall {fall}/{count}.\n  During the countdown ({args.start_delay:g} s) get "
+                          f"onto the mat. Then stand still about 6 s, fall, and stay still until the capture "
+                          f"ends ({args.fall_seconds:g} s). Enter at the impact is optional: without it the "
+                          f"marker goes on the largest movement, so keep still before and after the fall.",
+                          skip)
+    except Skip:
+        print(f"  Skipped {skip}.")
 
 
 # --------------------------------------------------------------------------------------
@@ -200,17 +210,13 @@ def _fall_series(args, phase: str, height: str, point: str, angle: str, count: i
 def run_height(args) -> None:
     heights = [f"{height:.2f}" for height in args.heights]
     for height in heights:
-        for point in args.points:
-            header = f"Emitter at {height} m (antenna height from the floor), point {point}"
-            if point != args.points[0]:
-                header += (f"\n    {point} is {args.point_step_cm:g} cm sideways from {args.points[0]}, "
-                           f"perpendicular to the line between the boards")
-            _fall_series(args, "height", height, point, "0", args.falls, header, f"{height} m, {point}")
+        _fall_series(args, "height", height, "0", args.falls,
+                     f"Emitter at {height} m (antenna height from the floor)", f"{height} m", "this height")
     if args.reference_falls:
-        height, point = heights[0], args.points[0]
-        _fall_series(args, "height-ref", height, point, "0", args.reference_falls,
-                     f"Reference: back to {height} m, point {point}, to see whether anything drifted",
-                     f"Reference at {height} m, {point}")
+        height = heights[0]
+        _fall_series(args, "height-ref", height, "0", args.reference_falls,
+                     f"Reference: emitter back at {height} m, to see whether anything drifted",
+                     f"Reference at {height} m", "the reference")
     summarize(args)
 
 
@@ -220,14 +226,17 @@ def run_rotation_link(args) -> None:
     print("    Turn the emitter about its antenna, not about the board's centre, together with its cable "
           "and power bank. 0 = antenna toward the receiver; 'flat' = board lying down.")
     for angle in args.angles:
-        if _done(args, "rotation-link", height, args.points[0], angle):
+        if _done(args, "rotation-link", height, angle):
             print(f"Angle {angle}: already recorded, skipped")
             continue
         where = "lay the board flat" if angle == "flat" else f"turn the emitter to {angle} degrees"
-        _capture_step(args, args.state_label, args.state_seconds, args.state_delay, "rotation-link", height,
-                      args.points[0], angle,
-                      f"Angle {angle}: {where}. During the countdown go to your fixed spot, off the line "
-                      f"between the boards, and stay still for {args.state_seconds:g} s.")
+        try:
+            _capture_step(args, args.state_label, args.state_seconds, args.state_delay, "rotation-link",
+                          height, angle,
+                          f"Angle {angle}: {where}. During the countdown go to your fixed spot, off the line "
+                          f"between the boards, and stay still for {args.state_seconds:g} s.", "this angle")
+        except Skip:
+            print(f"  Skipped angle {angle}.")
     summarize(args)
 
 
@@ -255,8 +264,8 @@ def run_rotation_falls(args) -> None:
         sys.exit(f"no link sweep at {height} m in {args.results}: run rotation-link first or give --angles")
     print(f"\nFalls at {height} m, angles {', '.join(angles)}")
     for angle in angles:
-        _fall_series(args, "rotation-falls", height, args.points[0], angle, args.falls,
-                     f"Emitter at {height} m turned to {angle}", f"Angle {angle}")
+        _fall_series(args, "rotation-falls", height, angle, args.falls,
+                     f"Emitter at {height} m turned to {angle}", f"Angle {angle}", "this angle")
     summarize(args)
 
 
@@ -297,36 +306,29 @@ def summarize(args) -> None:
         return
     print(f"\nResults: {args.results.relative_to(PROJECT_DIR).as_posix()} ({len(rows)} captures kept)")
 
-    height_rows = [row for row in rows if row["phase"] == "height"]
+    # The height comparison uses the normal orientation (angle 0); others are listed apart.
+    height_rows = [row for row in rows if row["phase"] == "height" and row["angle"] == "0"]
+    other_rows = [row for row in rows if row["phase"] == "height" and row["angle"] != "0"]
     if height_rows:
-        print("\nHeight         point  falls  median   range         RSSI")
-        groups = _table(height_rows, ("height_m", "point"))
-        for (height, point), strengths, rssi in sorted(groups, key=lambda item: float(item[0][0])):
+        print("\nHeight         falls  median   range         RSSI")
+        groups = sorted(_table(height_rows, ("height_m",)), key=lambda item: float(item[0][0]))
+        for (height,), strengths, rssi in groups:
             spread = f"{min(strengths):g}-{max(strengths):g}x" if strengths else "-"
-            print(f"{height + ' m':<14} {point:<6} {len(strengths):<6} {_cell(_median(strengths), 'x'):<8} "
+            print(f"{height + ' m':<14} {len(strengths):<6} {_cell(_median(strengths), 'x'):<8} "
                   f"{spread:<13} {_cell(_median(rssi), ' dBm')}")
-        per_height: dict[str, list[float]] = {}
-        point_ratios = []
-        for (height, _), strengths, _ in groups:
-            per_height.setdefault(height, []).extend(strengths)
-        for height in per_height:
-            medians = [_median(s) for (h, _), s, _ in groups if h == height and s]
-            if len(medians) > 1 and min(medians) > 0:
-                point_ratios.append(max(medians) / min(medians))
-        medians = {height: _median(s) for height, s in per_height.items() if s}
-        if len(medians) > 1 and min(medians.values()) > 0:
-            print(f"\nBetween heights: the strongest median is {max(medians.values()) / min(medians.values()):.1f}x "
-                  f"the weakest.")
-            if point_ratios:
-                print(f"Between the points of one height: up to {max(point_ratios):.1f}x. The height effect is "
-                      f"real only if it is clearly larger than this.")
+        for (height, angle), strengths, rssi in _table(other_rows, ("height_m", "angle")):
+            spread = f"{min(strengths):g}-{max(strengths):g}x" if strengths else "-"
+            print(f"{height + ' m ' + angle:<14} {len(strengths):<6} {_cell(_median(strengths), 'x'):<8} "
+                  f"{spread:<13} {_cell(_median(rssi), ' dBm')}  (other orientation, not compared)")
+        medians = [_median(strengths) for _, strengths, _ in groups if strengths]
+        if len(medians) > 1 and min(medians) > 0:
+            print(f"\nBetween heights: the strongest median is {max(medians) / min(medians):.1f}x the weakest.")
         reference = [row for row in rows if row["phase"] == "height-ref" and row["strength"]]
         if reference:
-            height, point = reference[0]["height_m"], reference[0]["point"]
-            start = [float(row["strength"]) for row in height_rows
-                     if row["height_m"] == height and row["point"] == point and row["strength"]]
+            height = reference[0]["height_m"]
+            first = [float(row["strength"]) for row in height_rows if row["height_m"] == height and row["strength"]]
             end = [float(row["strength"]) for row in reference]
-            print(f"Reference at {height} m {point}: median {_cell(_median(start), 'x')} at the start, "
+            print(f"Reference at {height} m: median {_cell(_median(first), 'x')} at the start, "
                   f"{_cell(_median(end), 'x')} at the end (more than 2x apart means the session drifted).")
 
     sweep = [row for row in rows if row["phase"] == "rotation-link"]
@@ -358,8 +360,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Experiment folder under dataset/experiments (default: %(default)s)")
     common.add_argument("--room", default="sala_hugo", help="Room written to the captures' metadata")
     common.add_argument("--person", help="Who falls, written to the captures' notes")
-    common.add_argument("--points", nargs="+", default=["P0", "P1"],
-                        help="Names of the emitter spots per height (default: P0 P1)")
 
     recording = argparse.ArgumentParser(add_help=False, parents=[common])
     recording.add_argument("--port", required=True, help="Receiver port, e.g. /dev/cu.usbmodem11101 or COM19")
@@ -374,11 +374,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     height = commands.add_parser("height", parents=[recording], help="Falls at several emitter heights")
     height.add_argument("--heights", type=float, nargs="+", default=[0.15, 0.65, 1.20],
                         help="Antenna heights in metres, in recording order (default: %(default)s)")
-    height.add_argument("--falls", type=int, default=2, help="Falls per height and point (default: 2)")
+    height.add_argument("--falls", type=int, default=4, help="Falls per height (default: 4)")
     height.add_argument("--reference-falls", type=int, default=2,
-                        help="Falls back at the first height and point at the end (default: 2)")
-    height.add_argument("--point-step-cm", type=float, default=3,
-                        help="Distance between the points of one height, for the instructions (default: 3)")
+                        help="Falls back at the first height at the end (default: 2; 0 for none)")
     height.set_defaults(run=run_height)
 
     link = commands.add_parser("rotation-link", parents=[recording], help="Link sweep over angles, no falls")

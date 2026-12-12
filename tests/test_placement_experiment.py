@@ -13,10 +13,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 import placement_experiment as experiment  # noqa: E402
 
 
-def _row(phase, height, angle="0", point="P0", rssi="", strength="", kept="1"):
+def _row(phase, height, angle="0", rssi="", strength="", kept="1"):
     row = dict.fromkeys(experiment.FIELDS, "")
-    row.update(phase=phase, height_m=height, point=point, angle=angle, rssi_dbm=rssi, strength=strength,
-               kept=kept)
+    row.update(phase=phase, height_m=height, angle=angle, rssi_dbm=rssi, strength=strength, kept=kept)
     return row
 
 
@@ -39,56 +38,69 @@ def test_rotation_falls_go_to_the_best_and_worst_rssi_of_the_sweep_and_to_zero()
     assert experiment.pick_angles(rows, "0.15") == []
 
 
-def test_a_capture_recorded_again_is_kept_out_and_q_keeps_the_last_one(tmp_path, monkeypatch):
-    args = _args(tmp_path, "height", "--port", "X")
-    captures = iter(tmp_path / f"test{n}_x.csv" for n in (1, 2, 3))
+def _fake_recording(tmp_path, monkeypatch, answers):
+    captures = iter(tmp_path / f"test{n}_x.csv" for n in range(1, 100))
     monkeypatch.setattr(experiment, "_record", lambda *a: next(captures))
     monkeypatch.setattr(experiment, "check_capture", lambda path: {
         "label": "fall_forward", "rssi_dbm": -50.0, "rate_hz": 100.0, "problems": [], "notes": [],
         "events": [{"strength": 12.0, "other": 2.0}]})
     monkeypatch.setattr(experiment, "format_report", lambda report: "")
+    monkeypatch.setattr(experiment, "place_missing_marker", lambda path: "auto")
     monkeypatch.setattr(experiment, "PROJECT_DIR", tmp_path)
-    answers = iter(["", "r", "", ""])            # start, redo, start again, keep
+    answers = iter(answers)
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
-    experiment._capture_step(args, "fall_forward", 20, 5, "height", "0.15", "P0", "0", "Fall")
-    rows = experiment._read(args.results)
-    assert [(row["capture"], row["kept"]) for row in rows] == [("test1_x", "0"), ("test2_x", "1")]
-    assert experiment._done(args, "height", "0.15", "P0", "0") == 1
 
-    answers = iter(["", "q"])
+
+def test_a_capture_recorded_again_is_kept_out_and_q_keeps_the_last_one(tmp_path, monkeypatch):
+    args = _args(tmp_path, "height", "--port", "X")
+    _fake_recording(tmp_path, monkeypatch, ["", "r", "", "", "", "q"])  # start, redo, start, keep, start, quit
+    experiment._capture_step(args, "fall_forward", 20, 5, "height", "0.15", "0", "Fall", "this height")
+    rows = experiment._read(args.results)
+    assert [(row["capture"], row["kept"], row["marker"]) for row in rows] == \
+        [("test1_x", "0", "auto"), ("test2_x", "1", "auto")]
+    assert experiment._done(args, "height", "0.15", "0") == 1
     with pytest.raises(experiment.Quit):
-        experiment._capture_step(args, "fall_forward", 20, 5, "height", "0.15", "P1", "0", "Fall")
+        experiment._capture_step(args, "fall_forward", 20, 5, "height", "0.15", "0", "Fall", "this height")
     assert experiment._read(args.results)[-1]["kept"] == "1"
 
 
-def test_a_stopped_height_run_resumes_where_it_stopped(tmp_path, monkeypatch):
-    args = _args(tmp_path, "height", "--port", "X", "--heights", "0.15", "1.2", "--falls", "2",
+def test_s_skips_the_rest_of_a_height_and_a_rerun_skips_finished_heights(tmp_path, monkeypatch):
+    args = _args(tmp_path, "height", "--port", "X", "--heights", "0", "0.6", "1.2", "--falls", "3",
                  "--reference-falls", "1")
-    for row in (_row("height", "0.15", strength="40"), _row("height", "0.15", strength="50")):
-        experiment._append(args.results, row)
-    steps = []
-    monkeypatch.setattr(experiment, "_capture_step",
-                        lambda args, label, seconds, delay, phase, height, point, angle, text:
-                        steps.append((phase, height, point)))
     monkeypatch.setattr(experiment, "summarize", lambda args: None)
+    for _ in range(3):                                   # 0.00 m done in an earlier run.
+        experiment._append(args.results, _row("height", "0.00", strength="5"))
+    # 0.60 m: one fall, then s; 1.20 m: three falls; reference: one fall.
+    _fake_recording(tmp_path, monkeypatch, ["", "", "s"] + ["", ""] * 3 + ["", ""])
     experiment.run_height(args)
-    assert steps == [("height", "0.15", "P1")] * 2 + [("height", "1.20", "P0")] * 2 + \
-        [("height", "1.20", "P1")] * 2 + [("height-ref", "0.15", "P0")]
+    done = [(row["phase"], row["height_m"]) for row in experiment._read(args.results)]
+    assert done == [("height", "0.00")] * 3 + [("height", "0.60")] + [("height", "1.20")] * 3 + \
+        [("height-ref", "0.00")]
 
 
-def test_the_summary_compares_heights_with_the_points_of_one_height(tmp_path, capsys, monkeypatch):
+def test_the_summary_compares_heights(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(experiment, "PROJECT_DIR", tmp_path)
     args = _args(tmp_path, "summary")
     for row in (_row("height", "0.15", strength="40"), _row("height", "0.15", strength="60"),
-                _row("height", "0.15", point="P1", strength="25"),
-                _row("height", "1.20", strength="5"), _row("height", "1.20", point="P1", strength="4"),
+                _row("height", "0.15", strength="25"),
+                _row("height", "1.20", strength="5"), _row("height", "1.20", strength="4"),
                 _row("height-ref", "0.15", strength="45")):
         experiment._append(args.results, row)
     experiment.summarize(args)
     out = capsys.readouterr().out
+    assert "0.15 m         3      40x      25-60x" in out
     assert "the strongest median is 8.9x the weakest" in out            # median 40 against 4.5
-    assert "Between the points of one height: up to 2.0x" in out         # 0.15 m: 50 against 25
-    assert "median 50x at the start, 45x at the end" in out
+    assert "median 40x at the start, 45x at the end" in out
+
+
+def test_results_with_the_old_point_column_keep_their_rows(tmp_path):
+    results = tmp_path / "results.csv"
+    old_fields = experiment.FIELDS[:5] + ["point"] + experiment.FIELDS[5:]
+    results.write_text(",".join(old_fields) + "\n" + ",".join(["x"] * len(old_fields)) + "\n", encoding="utf-8")
+    experiment._append(results, dict.fromkeys(experiment.FIELDS, "y"))
+    rows = experiment._read(results)
+    assert list(rows[0]) == experiment.FIELDS
+    assert rows[0]["capture"] == "x" and rows[1]["capture"] == "y"
 
 
 def test_captures_of_another_folder_get_their_own_numbers_and_logs(tmp_path, monkeypatch):
@@ -129,17 +141,6 @@ def test_a_fall_without_a_marker_gets_one_on_its_largest_movement(tmp_path):
     report = check_capture(capture, labels_file=labels)
     (event,) = report["events"]
     assert event["lag_s"] == pytest.approx(0, abs=0.05) and event["strength"] >= 10
-
-
-def test_results_written_before_a_new_column_get_it(tmp_path):
-    results = tmp_path / "results.csv"
-    old_fields = [field for field in experiment.FIELDS if field != "marker"]
-    results.write_text(",".join(old_fields) + "\n" + ",".join(["x"] * len(old_fields)) + "\n", encoding="utf-8")
-    row = dict.fromkeys(experiment.FIELDS, "y")
-    experiment._append(results, row)
-    rows = experiment._read(results)
-    assert list(rows[0]) == experiment.FIELDS
-    assert rows[0]["marker"] == "" and rows[0]["capture"] == "x" and rows[1]["marker"] == "y"
 
 
 def test_the_automatic_marker_leaves_out_getting_into_position(tmp_path):

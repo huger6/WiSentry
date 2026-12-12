@@ -1,0 +1,35 @@
+{
+  "protocol_version": 2,
+  "session_id": null,
+  "firmware_id": null,
+  "start_ack": null,
+  "discarded_before_ack": 0,
+  "session_restarts": 0,
+  "status_count": 0,
+  "last_status": null,
+  "port": "/dev/cu.usbmodem11101",
+  "subcarrier_mask": null,
+  "session": {
+    "room": "sala_hugo",
+    "notes": "exp=sala_hugo_placement phase=height height=1.50 angle=0 person=hugo_1_65m"
+  },
+  "firmware_config": {
+    "path": "/Users/hugoapafonso/Desktop/WiSentry/firmware/detector/sdkconfig",
+    "declared": {
+      "csi_session_heartbeat_timeout_ms": 5000,
+      "csi_session_max_config": 64,
+      "wifi_connect_timeout_ms": 30000,
+      "csi_expected_len": 0,
+      "ping_interval_ms": 10,
+      "ping_timeout_ms": 30,
+      "ping_payload_size": 16,
+      "telemetry_stats_period_ms": 1000,
+      "expected_ping_replies_per_second": 100.0,
+      "expected_csi_sampling_hz": 100.0,
+      "csi_expected_len_bytes": 0
+    }
+  },
+  "start_time": "2026-12-12T13:19:55+00:00",
+  "start_delay_seconds": 10.0,
+  "disconnect_gaps": []
+}

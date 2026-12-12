@@ -190,6 +190,37 @@ def check_capture(path: Path, cfg: DatasetConfig = DatasetConfig(), labels_file:
     return report
 
 
+def largest_peak_us(path: Path, cfg: DatasetConfig = DatasetConfig(), skip_s: float = 0.0) -> int | None:
+    """Device time of the capture's largest motion-energy peak after its first ``skip_s``
+    seconds, or None if nothing is usable.
+
+    For event captures recorded without a marker (F9 or Enter not pressed): with the person
+    still before and after the event, this peak is the event, and a marker placed on it gives
+    the same alignment as one pressed at the impact. ``skip_s`` leaves out getting into position.
+    """
+    try:
+        read = read_csi_capture(Path(path), cfg.max_discarded_fraction, drop_null=False)
+    except (OSError, ValueError):
+        return None
+    stamps = np.asarray([timestamp_us(row[1]) for row in read.metadata], dtype=np.int64)
+    if stamps.size < 2:
+        return None
+    parsed = ParsedCapture(read.amplitudes.astype(np.float32), stamps, np.asarray(read.active_mask, dtype=bool), "")
+    _, _, t0s, energies = _filter_segments(parsed, np.flatnonzero(parsed.active), cfg)
+    period = 1e6 / cfg.target_fs
+    best = None                                   # (energy, device time)
+    for t0, energy in zip(t0s, energies):
+        times = t0 + np.arange(energy.size) * period
+        usable = np.flatnonzero(times >= stamps[0] + skip_s * 1e6)
+        if usable.size:
+            index = usable[int(np.argmax(energy[usable]))]
+            if best is None or energy[index] > best[0]:
+                best = (float(energy[index]), int(round(times[index])))
+    if best is None and skip_s and energies:
+        return largest_peak_us(path, cfg)         # Nothing after skip_s (a short or reset capture).
+    return None if best is None else best[1]
+
+
 def format_report(report: dict) -> str:
     """Human-readable lines for one capture report."""
     session = report["session"]

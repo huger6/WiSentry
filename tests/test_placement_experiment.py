@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from ml_pipeline.data_collection import serial_collector
+from ml_pipeline.training.check_recording import check_capture
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -109,3 +110,46 @@ def test_logs_follow_the_capture_so_check_recording_finds_them():
     source = (ROOT / "ml_pipeline" / "data_collection" / "serial_collector.py").read_text(encoding="utf-8")
     assert "log_dir = output_path.parent / 'logs' / output_path.stem" in source
     assert "DATA_DIR / args.label" not in source
+
+
+def test_a_fall_without_a_marker_gets_one_on_its_largest_movement(tmp_path):
+    from test_check_recording import _write_capture
+    from ml_pipeline.training.labels import read_markers
+
+    capture = _write_capture(tmp_path / "fall_forward" / "test1_a.csv", 20, burst_at_s=9.0)
+    assert experiment.place_missing_marker(capture) == "pressed"       # Its own marker is kept.
+
+    events = capture.with_name(f"{capture.stem}.events.csv")
+    events.write_text("host_time,device_timestamp_us,event,segment\n", encoding="utf-8")
+    assert experiment.place_missing_marker(capture) == "auto"
+    (marker,) = read_markers(events)
+    assert (marker - 1_000_000) / 1e6 == pytest.approx(9.3, abs=0.4)   # The 0.6 s burst at 9.0 s.
+    labels = tmp_path / "labels.md"
+    labels.write_text("# Events\n\nfall_forward\n\n# Continuous states\n\nwalking\n", encoding="utf-8")
+    report = check_capture(capture, labels_file=labels)
+    (event,) = report["events"]
+    assert event["lag_s"] == pytest.approx(0, abs=0.05) and event["strength"] >= 10
+
+
+def test_results_written_before_a_new_column_get_it(tmp_path):
+    results = tmp_path / "results.csv"
+    old_fields = [field for field in experiment.FIELDS if field != "marker"]
+    results.write_text(",".join(old_fields) + "\n" + ",".join(["x"] * len(old_fields)) + "\n", encoding="utf-8")
+    row = dict.fromkeys(experiment.FIELDS, "y")
+    experiment._append(results, row)
+    rows = experiment._read(results)
+    assert list(rows[0]) == experiment.FIELDS
+    assert rows[0]["marker"] == "" and rows[0]["capture"] == "x" and rows[1]["marker"] == "y"
+
+
+def test_the_automatic_marker_leaves_out_getting_into_position(tmp_path):
+    from test_check_recording import _write_capture
+    from ml_pipeline.training.check_recording import largest_peak_us
+
+    capture = _write_capture(tmp_path / "fall_forward" / "test1_a.csv", 20, burst_at_s=1.5, burst_scale=1.5)
+    late = _write_capture(tmp_path / "fall_forward" / "test2_a.csv", 20, burst_at_s=9.0)
+    lines = capture.read_text().splitlines()
+    lines[900:960] = late.read_text().splitlines()[900:960]            # The weaker fall at 9.0 s.
+    capture.write_text("\n".join(lines) + "\n")
+    assert (largest_peak_us(capture) - 1_000_000) / 1e6 < 3
+    assert (largest_peak_us(capture, skip_s=3) - 1_000_000) / 1e6 == pytest.approx(9.3, abs=0.4)

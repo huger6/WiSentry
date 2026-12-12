@@ -4,6 +4,7 @@ Captures go to dataset/experiments/<name>/<label>/, in the layout of dataset/raw
 so training never reads them. The labels are the normal ones (fall_forward, standing) because
 check_recording measures fall strength only for fall labels of dataset/labels.md. After each
 capture the script runs that same check, shows it, and appends a row to <name>/results.csv.
+A fall recorded without a marker (Enter not pressed) gets one on its largest movement.
 
     python tools/placement_experiment.py height --port /dev/cu.usbmodem11101
     python tools/placement_experiment.py rotation-link --port /dev/cu.usbmodem11101 --height 0.65
@@ -20,19 +21,21 @@ import re
 import statistics
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_DIR))
 
-from ml_pipeline.training.check_recording import check_capture, format_report  # noqa: E402
+from ml_pipeline.training.check_recording import check_capture, format_report, largest_peak_us  # noqa: E402
+from ml_pipeline.training.labels import read_markers  # noqa: E402
 
 EXPERIMENTS_DIR = PROJECT_DIR / "dataset" / "experiments"
 GENERATION = re.compile(r"^test(\d+)_")
 ANGLES = [str(angle) for angle in range(0, 360, 30)]
+AUTO_MARKER_SKIP_S = 3.0  # Getting into position; check_recording wants falls 4 s or more in.
 FIELDS = ["time", "capture", "path", "phase", "height_m", "point", "angle", "label", "rssi_dbm",
-          "rate_hz", "strength", "other", "activity", "problems", "kept"]
+          "rate_hz", "strength", "other", "activity", "marker", "problems", "kept"]
 
 
 class Quit(Exception):
@@ -80,6 +83,23 @@ def _record(args, label: str, seconds: float, delay: float, notes: str) -> Path 
     return new[-1]
 
 
+def place_missing_marker(path: Path) -> str:
+    """'pressed' if the capture has a marker; otherwise put one on its largest movement: 'auto'."""
+    events = path.with_name(f"{path.stem}.events.csv")
+    if read_markers(events):
+        return "pressed"
+    peak = largest_peak_us(path, skip_s=AUTO_MARKER_SKIP_S)
+    if peak is None:
+        return "none"
+    new = not events.is_file() or not events.read_text(encoding="utf-8-sig").strip()
+    with events.open("a", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        if new:
+            writer.writerow(["host_time", "device_timestamp_us", "event", "segment"])
+        writer.writerow([datetime.now(timezone.utc).isoformat(timespec="milliseconds"), peak, "marker", ""])
+    return "auto"
+
+
 def _row(path: Path, report: dict, phase: str, height: str, point: str, angle: str) -> dict:
     event = report["events"][0] if report["events"] else {}
     return {
@@ -96,6 +116,7 @@ def _row(path: Path, report: dict, phase: str, height: str, point: str, angle: s
         "strength": event.get("strength", ""),
         "other": event.get("other", ""),
         "activity": report.get("activity", ""),
+        "marker": "",
         "problems": " | ".join(report["problems"]),
         "kept": 1,
     }
@@ -103,6 +124,16 @@ def _row(path: Path, report: dict, phase: str, height: str, point: str, angle: s
 
 def _append(results: Path, row: dict) -> None:
     new = not results.is_file()
+    if not new:
+        with results.open(newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            old = list(reader)
+            fields = reader.fieldnames
+        if fields != FIELDS:                     # Written by an older version: add the new columns.
+            with results.open("w", newline="", encoding="utf-8") as out:
+                writer = csv.DictWriter(out, fieldnames=FIELDS, restval="")
+                writer.writeheader()
+                writer.writerows({key: value for key, value in item.items() if key in FIELDS} for item in old)
     results.parent.mkdir(parents=True, exist_ok=True)
     with results.open("a", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=FIELDS)
@@ -124,9 +155,13 @@ def _capture_step(args, label: str, seconds: float, delay: float, phase: str, he
             if _ask("  r to try again, Enter to skip:") == "r":
                 continue
             return
+        marker = place_missing_marker(path) if label.startswith("fall_") else ""
+        if marker == "auto":
+            print("  No marker: placed on the largest movement of the capture.")
         report = check_capture(path)
         print(format_report(report))
         row = _row(path, report, phase, height, point, angle)
+        row["marker"] = marker
         hint = " (a weak fall is a result, not a reason to redo)" if label.startswith("fall_") else ""
         answer = input(f"  Enter keeps it{hint}, r records it again, q keeps it and quits: ").strip().lower()
         row["kept"] = 0 if answer == "r" else 1
@@ -153,9 +188,10 @@ def _fall_series(args, phase: str, height: str, point: str, angle: str, count: i
     print(f"\n=== {header} ===")
     for fall in range(done + 1, count + 1):
         _capture_step(args, args.fall_label, args.fall_seconds, args.start_delay, phase, height, point, angle,
-                      f"{what}: fall {fall}/{count}.\n  After the countdown: stand still about 6 s, fall, "
-                      f"press Enter at the impact, then stay still until the capture ends "
-                      f"({args.fall_seconds:g} s).")
+                      f"{what}: fall {fall}/{count}.\n  During the countdown ({args.start_delay:g} s) get "
+                      f"onto the mat. Then stand still about 6 s, fall, and stay still until the capture "
+                      f"ends ({args.fall_seconds:g} s). Enter at the impact is optional: without it the "
+                      f"marker goes on the largest movement, so keep still before and after the fall.")
 
 
 # --------------------------------------------------------------------------------------
@@ -329,7 +365,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     recording.add_argument("--port", required=True, help="Receiver port, e.g. /dev/cu.usbmodem11101 or COM19")
     recording.add_argument("--fall-label", default="fall_forward")
     recording.add_argument("--fall-seconds", type=float, default=20)
-    recording.add_argument("--start-delay", type=float, default=5)
+    recording.add_argument("--start-delay", type=float, default=10,
+                           help="Countdown before each fall capture, to get onto the mat (default: 10 s)")
 
     parser = argparse.ArgumentParser(description="Emitter height and rotation experiment (fall strength).")
     commands = parser.add_subparsers(dest="command", required=True)

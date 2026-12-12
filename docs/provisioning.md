@@ -29,7 +29,7 @@ other:
 
 | Trigger | How it ends |
 |---|---|
-| There is no Wi-Fi network to join (new board, or after a factory reset) | Only when a network is stored |
+| There is no Wi-Fi network to join (new board, or after a factory reset), only in builds with an empty `WIFI_SSID`: since 2026-12-10 the tracked `sdkconfig` falls back to the emitter's network | Only when a network is stored |
 | BOOT is held for 3 to 5 seconds, then released | `FINISH`, or 10 minutes without requests |
 | The PC or the app asks over USB (`ENTER_SETUP`) | Same |
 | The stored network has failed for 10 minutes | Same; it also ends when that network works again, tried once a minute |

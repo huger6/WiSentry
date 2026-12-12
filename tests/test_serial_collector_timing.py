@@ -16,7 +16,9 @@ from ml_pipeline.data_collection.serial_collector import (
     _record_status_frame,
     _stat_ping_replies,
     _update_csi_baseline,
+    open_serial_port,
 )
+from ml_pipeline.data_collection import serial_collector
 from ml_pipeline.preprocessing.sampling import gap_threshold_us
 from ml_pipeline.data_collection.protocol import (DEVICE_STATE, STATUS_PAYLOAD_SIZE, Frame, FrameDecoder,
     csi_fields, encode_frame, encode_start_ack, encode_status)
@@ -193,3 +195,57 @@ def test_handshake_receiver_returns_none_on_timeout_and_raises_when_reader_stops
     chunks.put(STOP)
     with pytest.raises(Exception, match='serial reader stopped'):
         _receive_session_frame(chunks, FrameDecoder(), [], {}, _metadata(), .01)
+
+
+class _ControlLines:
+    """Fake pyserial port that records the (DTR, RTS) states the board sees."""
+
+    def __init__(self, platform):
+        self.platform = platform
+        self.port = self.timeout = None
+        self.is_open = False
+        self.seen = []
+        self._dtr = self._rts = True  # pyserial's defaults
+
+    def _changed(self):
+        if self.is_open:
+            self.seen.append((self._dtr, self._rts))
+
+    @property
+    def dtr(self):
+        return self._dtr
+
+    @dtr.setter
+    def dtr(self, value):
+        self._dtr = value
+        self._changed()
+
+    @property
+    def rts(self):
+        return self._rts
+
+    @rts.setter
+    def rts(self, value):
+        self._rts = value
+        self._changed()
+
+    def open(self):
+        self.is_open = True
+        if self.platform == 'win32':
+            self.seen.append((self._dtr, self._rts))  # Both lines applied at once.
+        else:
+            # The kernel asserts both lines at open; pyserial then applies DTR, then RTS.
+            self.seen += [(True, True), (self._dtr, True), (self._dtr, self._rts)]
+
+    def set_buffer_size(self, **kwargs):
+        pass
+
+
+@pytest.mark.parametrize('platform', ['win32', 'darwin', 'linux'])
+def test_opening_the_port_never_resets_the_receiver(monkeypatch, platform):
+    lines = _ControlLines(platform)
+    monkeypatch.setattr(serial_collector.serial, 'Serial', lambda: lines)
+    open_serial_port('port', platform=platform)
+    # USB Serial/JTAG resets the chip while RTS is asserted and DTR is not.
+    assert (False, True) not in lines.seen
+    assert lines.seen[-1] == (False, False)

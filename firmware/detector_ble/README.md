@@ -21,12 +21,16 @@ rollback option of this project. Later versions can be installed with the app or
 
 Do not run `idf.py set-target`: the tracked `sdkconfig` already targets the esp32c5.
 
-**A new board opens setup by itself.** Unlike the detector, this project has no built-in
-network. To use the emitter, configure its network once:
+**A new board joins the emitter.** Since 2026-12-10 the tracked `sdkconfig` has the emitter's
+network as its fallback (`WIFI_SSID` `WiSentry-Emitter`, `WIFI_PASSWORD` `wisentry-csi`), like
+every receiver (`tests/test_firmware_layout.py` checks it), so a new or factory-reset board
+detects at once. A network stored by setup (the app or `tools/provision.py`) takes precedence.
 
-```powershell
-python tools\provision.py --port COM19 config --ssid WiSentry-Emitter --room-id lab
-```
+- Setup no longer opens by itself on a new board: hold BOOT for 3 to 5 s, or ask over USB
+  (`ENTER_SETUP`, the app's cable option or `tools/provision.py`).
+- With only the fallback network the board counts as not provisioned, so an emitter that is off
+  does not open setup after 10 minutes either: the LED keeps blinking fast.
+- With an empty `WIFI_SSID` (the setting before 2026-12-10) a new board opens setup by itself.
 
 ## How it starts
 

@@ -33,6 +33,15 @@ from backend.app.device_claims import (
     unlink_device,
 )
 from backend.app.device_rooms import get_room, save_room
+from backend.app.model_choice import (
+    MAX_FALSE_ALARMS_PER_HOUR,
+    SIMILAR_SIZE,
+    Candidate,
+    current_models,
+    load_candidates,
+    recommend,
+    size_of,
+)
 from backend.app.models import (
     Caregiver,
     CaregiverDevice,
@@ -57,10 +66,15 @@ from backend.app.schemas import (
     FcmTokenRegistration,
     FirmwareSummary,
     HeartbeatPayload,
+    ModelCandidate,
+    ModelRecommendation,
+    ModelResult,
     ModelSummary,
+    ModelTrainingRoom,
     RoomDescription,
+    TrainingRoomMatch,
 )
-from ml_pipeline.shared.rooms import RoomError
+from ml_pipeline.shared.rooms import RoomError, parse_description
 
 CaregiverTokenVerifier = Callable[[str], dict[str, object]]
 
@@ -204,6 +218,44 @@ def get_or_create_caregiver(
         if identity.name is not None and caregiver.name != identity.name:
             caregiver.name = identity.name
     return caregiver
+
+
+def model_summary(candidate: Candidate, current: set[str]) -> dict[str, Any]:
+    """Campos de ModelSummary de um modelo publicado, com os detalhes que tiver."""
+    artifact, details = candidate.artifact, candidate.details
+    summary: dict[str, Any] = {
+        "model_id": artifact.name,
+        "sha256": artifact.sha256,
+        "size": artifact.size,
+        "rooms": artifact.rooms,
+        "notes": artifact.notes,
+        "created_at": artifact.created_at,
+        "current": artifact.name in current,
+        "training_rooms": [
+            ModelTrainingRoom(
+                room=entry.room,
+                captures=entry.captures,
+                fall_captures=entry.fall_captures,
+                setups=entry.setups,
+                fall_recall=entry.cv_fall_recall,
+                false_alarms_per_hour=entry.cv_false_alarms_per_hour,
+            )
+            for entry in sorted(candidate.rooms.values(), key=lambda entry: entry.room)
+        ],
+    }
+    if details is not None:
+        summary.update(
+            run_id=details.run_id,
+            trained_at=details.trained_at,
+            code_version=details.code_version,
+            threshold=details.threshold,
+            split=details.split,
+            distilled=details.distilled,
+            captures=details.captures,
+            fall_recall=details.cv_fall_recall,
+            false_alarms_per_hour=details.cv_false_alarms_per_hour,
+        )
+    return summary
 
 
 def check_content_encoding(request: Request) -> None:
@@ -460,19 +512,60 @@ def create_app(
         credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
         session: Session = Depends(get_session),
     ) -> list[ModelSummary]:
-        """Modelos que a app pode instalar num recetor."""
+        """Modelos que a app pode instalar num recetor, com onde foram treinados."""
         authenticate_caregiver(request, credentials)
-        return [
-            ModelSummary(
-                model_id=item.name,
-                sha256=item.sha256,
-                size=item.size,
-                rooms=item.rooms,
-                notes=item.notes,
-                created_at=item.created_at,
+        candidates = load_candidates(session)
+        current = current_models(candidates)
+        return [ModelSummary(**model_summary(item, current)) for item in candidates]
+
+    @app.post("/v1/models/recommendation", response_model=ModelRecommendation)
+    def recommend_model(
+        request: Request,
+        payload: Any = Body(),
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        session: Session = Depends(get_session),
+    ) -> ModelRecommendation:
+        """O modelo para uma sala, escolhido pelo tamanho dela. O corpo é a descrição da sala."""
+        authenticate_caregiver(request, credentials)
+        try:
+            room, _setup = parse_description(payload)
+        except RoomError as error:
+            raise HTTPException(status_code=422, detail=str(error)[:1000])
+        choice = recommend(session, size_of(room))
+        candidates = [
+            ModelCandidate(
+                **model_summary(item, choice.current),
+                result=ModelResult(
+                    room=choice.room,
+                    fall_recall=item.result(choice.room)[0],
+                    false_alarms_per_hour=item.result(choice.room)[1],
+                ),
             )
-            for item in list_artifacts(session, KIND_MODEL)
+            for item in choice.ranked
         ]
+        return ModelRecommendation(
+            width_m=choice.size.width,
+            depth_m=choice.size.depth,
+            area_m2=choice.size.area,
+            basis=choice.basis,
+            room=choice.room,
+            max_size_difference=SIMILAR_SIZE,
+            max_false_alarms_per_hour=MAX_FALSE_ALARMS_PER_HOUR,
+            training_rooms=[
+                TrainingRoomMatch(
+                    room=match.room.room,
+                    kind=match.room.kind,
+                    width_m=match.room.width_m,
+                    depth_m=match.room.depth_m,
+                    area_m2=match.room.area_m2,
+                    size_difference=match.difference,
+                    similar=match.similar,
+                )
+                for match in choice.rooms
+            ],
+            model=candidates[0] if candidates else None,
+            alternatives=candidates[1:],
+        )
 
     @app.get("/v1/firmware", response_model=list[FirmwareSummary])
     def list_firmware(

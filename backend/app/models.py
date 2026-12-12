@@ -6,6 +6,7 @@ import uuid
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
@@ -306,3 +307,89 @@ class ArtifactContent(Base):
     kind: Mapped[str] = mapped_column(String(16), primary_key=True)
     name: Mapped[str] = mapped_column(String(64), primary_key=True)
     content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
+class TrainingRoom(Base):
+    """Sala onde se gravaram dados de treino, com as medidas de dataset/rooms.json."""
+
+    __tablename__ = "training_rooms"
+
+    room: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Ao longo da parede da porta, e daí para dentro da sala (docs/rooms.md).
+    width_m: Mapped[float] = mapped_column(Float, nullable=False)
+    depth_m: Mapped[float] = mapped_column(Float, nullable=False)
+    area_m2: Mapped[float] = mapped_column(Float, nullable=False)
+    ceiling_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # A descrição completa, com a posição das placas em cada setup.
+    description: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class ModelDetails(Base):
+    """Como foi treinado um modelo publicado e como se portou na validação cruzada."""
+
+    __tablename__ = "model_details"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["kind", "name"], ["artifacts.kind", "artifacts.name"], ondelete="CASCADE"
+        ),
+    )
+
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    arch: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # capture: testado em capturas que não viu; room: em salas que não viu.
+    split: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    trained_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Commit git do código de treino: os modelos de uma ronda de treino partilham-no.
+    code_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Limiar de p(queda) do pacote.
+    threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
+    distilled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    seeds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    captures: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fall_captures: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Validação cruzada em todas as salas de treino, com o limiar do pacote.
+    cv_fall_recall: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cv_false_alarms_per_hour: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # O bloco "catalog" dos metadados do pacote, tal como foi publicado.
+    details: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+
+class ModelRoom(Base):
+    """Sala de treino de um modelo: o que lá viu e como se portou nas capturas dessa sala."""
+
+    __tablename__ = "model_rooms"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["kind", "name"],
+            ["model_details.kind", "model_details.name"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    room: Mapped[str] = mapped_column(
+        ForeignKey("training_rooms.room"), primary_key=True, index=True
+    )
+    captures: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fall_captures: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Capturas por setup, isto é, por posição das placas.
+    setups: Mapped[dict[str, int]] = mapped_column(JSON, nullable=False)
+    # SHA-256 da lista de capturas desta sala: igual em dois modelos, foram testados nas mesmas.
+    data_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Validação cruzada nas capturas desta sala, com o limiar do pacote.
+    cv_fall_events: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cv_fall_recall: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cv_state_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cv_false_alarms_per_hour: Mapped[float | None] = mapped_column(Float, nullable=True)

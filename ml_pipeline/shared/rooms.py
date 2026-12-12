@@ -32,6 +32,15 @@ ROUND_SIDES = 32       # Sides of the polygon that stands for a round area.
 ROOM_FIELDS = ("kind", "size", "ceiling", "walls", "openings", "furniture", "fall_area")
 OPTIONAL_ROOM_FIELDS = ("outline", "note")
 
+# Rooms got English names on 2026-12-12. Model packages exported before keep the old names in
+# their metadata, because a package cannot be edited (SHA-256 trailer).
+RENAMED_ROOMS = {
+    "sala_hugo": "room_hugo",
+    "sala_rodrigo": "room_rodrigo",
+    "cozinha_mateus": "kitchen_mateus",
+    "sala_grande_multiusos": "room_grande_multiusos",
+}
+
 Point = tuple[float, float]
 
 
@@ -406,6 +415,16 @@ def parse_description(data) -> tuple[Room, Setup]:
 def load_rooms(path: Path = ROOMS_FILE) -> dict[str, Room]:
     """Read and check ``dataset/rooms.json``."""
     return parse_rooms(json.loads(path.read_text(encoding="utf-8-sig")))
+
+
+def current_room_name(name: str) -> str:
+    """The name a room has today, also for a name from before 2026-12-12."""
+    return RENAMED_ROOMS.get(name, name)
+
+
+def room_area(room: Room) -> float:
+    """Floor area in square metres, also when the room is not a rectangle."""
+    return _polygon_area(room.outline)
 
 
 def missing_measurements(room: Room) -> list[str]:

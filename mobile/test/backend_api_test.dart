@@ -224,6 +224,134 @@ void main() {
     );
   });
 
+  test('pede a sugestão de modelo para a sala e lê a resposta', () async {
+    var status = 200;
+    late http.Request sent;
+    final api = BackendApi(
+      idTokenProvider: () async => 'firebase-id-token',
+      baseUri: Uri.parse('https://api.example.test'),
+      client: MockClient((request) async {
+        sent = request;
+        if (status != 200) return http.Response('{}', status);
+        return http.Response(
+          jsonEncode({
+            'width_m': 4.8,
+            'depth_m': 4.4,
+            'area_m2': 21.12,
+            'basis': 'similar_room',
+            'room': 'room_hugo',
+            'max_size_difference': 0.223,
+            'max_false_alarms_per_hour': 10.0,
+            'training_rooms': [
+              {
+                'room': 'room_hugo',
+                'kind': 'living_room',
+                'width_m': 5,
+                'depth_m': 4.5,
+                'area_m2': 22.5,
+                'size_difference': 0.07,
+                'similar': true,
+              },
+              {'room': 'sem medidas'},
+            ],
+            'model': {
+              'model_id': 'hugo_v2',
+              'sha256': 'ab' * 32,
+              'size': 26648,
+              'rooms': ['room_hugo'],
+              'notes': '',
+              'created_at': '2026-12-12T18:00:00Z',
+              'trained_at': '2026-12-12T02:30:13Z',
+              'threshold': 0.8,
+              'fall_recall': 0.93,
+              'false_alarms_per_hour': 7.8,
+              'current': true,
+              'training_rooms': [
+                {
+                  'room': 'room_hugo',
+                  'captures': 222,
+                  'fall_recall': 0.93,
+                  'false_alarms_per_hour': 7.8,
+                },
+              ],
+              'result': {
+                'room': 'room_hugo',
+                'fall_recall': 0.93,
+                'false_alarms_per_hour': 7.8,
+              },
+            },
+            'alternatives': [3],
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(api.close);
+    final room = RoomDescription.empty(4.8, 4.4);
+
+    final answer = (await api.recommendModel(room))!;
+    expect((sent.method, sent.url.path), ('POST', '/v1/models/recommendation'));
+    expect(jsonDecode(sent.body)['size'], [4.8, 4.4]);
+    expect(answer.basis, RecommendationBasis.similarRoom);
+    expect((answer.width, answer.depth), (4.8, 4.4));
+    expect(answer.trainingRooms.single.room, 'room_hugo');
+    expect(answer.similarRoom?.width, 5);
+    final proposal = answer.model!;
+    expect((proposal.model.name, proposal.room), ('hugo_v2', 'room_hugo'));
+    expect((proposal.fallRecall, proposal.falseAlarmsPerHour), (0.93, 7.8));
+    expect(proposal.model.current, isTrue);
+    expect(proposal.model.trainingRooms.single.captures, 222);
+    expect(proposal.model.trainedAt, DateTime.utc(2026, 12, 12, 2, 30, 13));
+    expect(answer.alternatives, isEmpty);
+
+    // Uma API mais antiga ainda não sugere; outro erro é mesmo um erro.
+    status = 404;
+    expect(await api.recommendModel(room), isNull);
+    status = 422;
+    await expectLater(
+      api.recommendModel(room),
+      throwsA(isA<BackendApiException>()),
+    );
+  });
+
+  test('lista primeiro os modelos com os dados mais recentes', () async {
+    final api = BackendApi(
+      idTokenProvider: () async => 'firebase-id-token',
+      baseUri: Uri.parse('https://api.example.test'),
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode([
+            for (final (name, current, trained) in [
+              ('antigo', false, '2026-12-01T10:00:00Z'),
+              ('atual_velho', true, '2026-12-03T10:00:00Z'),
+              ('atual_novo', true, '2026-12-12T10:00:00Z'),
+              ('sem_detalhes', false, null),
+            ])
+              {
+                'model_id': name,
+                'sha256': 'ab' * 32,
+                'size': 1,
+                'rooms': <String>[],
+                'notes': '',
+                'created_at': '2026-12-12T18:00:00Z',
+                'current': current,
+                'trained_at': trained,
+              },
+          ]),
+          200,
+        ),
+      ),
+    );
+    addTearDown(api.close);
+
+    expect((await api.listModels()).map((model) => model.name), [
+      'atual_novo',
+      'atual_velho',
+      'antigo',
+      'sem_detalhes',
+    ]);
+  });
+
   test('lê o histórico e ignora o que não percebe', () async {
     var status = 200;
     final api = BackendApi(

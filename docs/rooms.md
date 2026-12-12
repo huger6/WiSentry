@@ -105,15 +105,16 @@ The collector warns when the setup is not described, and records anyway.
 | `line_blocked`, `metal_on_line` | Whether furniture stands in the way. Unknown while a piece on the line has no height. |
 | `room_area_m2`, `room_shape`, `ceiling_m` | The room itself |
 
-## Choosing a model (planned)
+## Choosing a model
 
 1. **Done:** the app asks for the same things, with fewer fields, and the API keeps them ([backend_api.md](backend_api.md#room-description)). Rooms are always rectangles there.
-2. **Not done:** each model says in which setups it was trained. Today a model package only has the names of the rooms.
-3. **Not done:** the profile of the new room is compared with the profiles of the setups, and the app suggests the model of the closest one.
-4. **Not done:** when nothing is close enough, the app suggests the general model, trained in every room.
+2. **Done (2026-12-12):** each model says where it was trained. The exporter writes a `catalog` block in the package metadata ([model_package.md](model_package.md#metadata-2)): per training room, its captures, captures per setup, a fingerprint of the capture list, and the cross-validation results on that room's captures at the package's threshold. The database keeps them in `model_details` and `model_rooms`, and the training rooms, with their sizes, in `training_rooms` ([backend/README.md](../backend/README.md#models-and-firmwares-for-the-app)).
+3. **Done, by size only:** `POST /v1/models/recommendation` compares the new room with the training rooms by their sides, and suggests, among the models trained in the most similar one, the one that did best on that room's captures ([the rule](backend_api.md#choosing-a-model-for-a-room)). The app shows it in the setup's model step.
+4. **Done:** when no training room is within 25 % on both sides, it suggests the model trained in the most rooms.
 
-Before step 3 is written, it has to be shown that similar profiles really mean a better model:
+What is still open:
 
-- With four rooms, that can only be checked roughly. More rooms or more setups per room are worth more than more fields.
-- On the runs of 2026-12-01 the general model beat the kitchen-only model in the kitchen, so a per-room model is not always the better choice.
+- **Comparing whole setup profiles** (`setup_profile`: link length, board heights, blocked line) instead of the size alone. The setups and their captures are already stored with each model, so the rule can change without exporting the models again.
+- **Showing that similar means better.** With four rooms this can only be checked roughly; more rooms or more setups per room are worth more than more fields. A per-room model is not always better: on the runs of 2026-12-01 the general model beat the kitchen-only model in the kitchen, which is why the choice compares the measured results in the similar room instead of always taking its own model.
+- **In a room unlike any other**, the general model's cross-validation results are optimistic: leave-one-room-out runs (`--split room`) found far fewer falls.
 - The receiver can also measure how flat the signal is in an empty room. That needs no tape measure, so it should be compared with the geometry.

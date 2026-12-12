@@ -32,6 +32,22 @@ class FakeServer {
   Map<String, dynamic>? room;
   int? failWith;
 
+  /// O que a API sugere para uma sala. Nulo responde 404, como uma API antiga.
+  Map<String, dynamic>? recommendation;
+
+  /// A sala do último pedido de sugestão.
+  Map<String, dynamic>? recommendedFor;
+
+  /// Um modelo como a API o descreve.
+  Map<String, dynamic> model(String name, {int index = 0}) => {
+    'model_id': name,
+    'sha256': sha256.convert(models[name]!).toString(),
+    'size': models[name]!.length,
+    'rooms': ['room_hugo', 'academy_3'],
+    'notes': 'Modelo $index',
+    'created_at': now.add(Duration(days: index)).toIso8601String(),
+  };
+
   static Map<String, dynamic> device({
     DateTime? lastSeen,
     String state = 'detecting',
@@ -66,17 +82,19 @@ class FakeServer {
     if (path == '/v1/models') {
       return http.Response(
         jsonEncode([
-          for (final (index, MapEntry(:key, :value)) in models.entries.indexed)
-            {
-              'model_id': key,
-              'sha256': sha256.convert(value).toString(),
-              'size': value.length,
-              'rooms': ['room_hugo', 'academy_3'],
-              'notes': 'Modelo $index',
-              'created_at': now.add(Duration(days: index)).toIso8601String(),
-            },
+          for (final (index, name) in models.keys.indexed)
+            model(name, index: index),
         ]),
         200,
+      );
+    }
+    if (request.method == 'POST' && path == '/v1/models/recommendation') {
+      recommendedFor = jsonDecode(request.body) as Map<String, dynamic>;
+      if (recommendation == null) return http.Response('{}', 404);
+      return http.Response(
+        jsonEncode(recommendation),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
       );
     }
     if (RegExp(r'^/v1/models/(.+)/file$').firstMatch(path) case final match?) {

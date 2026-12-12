@@ -103,6 +103,12 @@ python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-refer
 python -m ml_pipeline.training.export inspect models\runs\<run_id>\model.wsm
 ```
 
+- **Catalog.** The package metadata also gets a `catalog` block: per training room, its captures and setups, a fingerprint of
+  the capture list, and the cross-validation results on that room's captures at the package's threshold (from the run's
+  report). The backend uses it to choose a model by the size of a room ([format](../../docs/model_package.md#metadata-2)).
+  `python tools/publish_models.py` exports and publishes the newest training round (the runs of the newest training
+  code), and `--remove-old` takes older rounds off the app.
+
 - **Threshold.** The package uses the run's trained threshold unless `--threshold` replaces it. Pick the value from the run report's operating-point table. The metadata keeps both `threshold` (in the package) and `trained_threshold`.
 
 - **What `build` does:**

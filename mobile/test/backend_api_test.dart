@@ -194,7 +194,7 @@ void main() {
           return http.Response(
             jsonEncode([
               {
-                'model_id': 'sala_v3',
+                'model_id': 'room_v3',
                 'sha256': sha256.convert(data).toString(),
                 'size': data.length,
                 'rooms': <String>[],
@@ -205,7 +205,7 @@ void main() {
             200,
           );
         }
-        expect(request.url.path, '/v1/models/sala_v3/file');
+        expect(request.url.path, '/v1/models/room_v3/file');
         return http.Response.bytes(
           damaged ? [...data.sublist(1), 0] : data,
           200,
@@ -215,7 +215,7 @@ void main() {
     addTearDown(api.close);
 
     final file = (await api.listModels()).single;
-    expect((file.name, file.notes), ('sala_v3', 'Novo'));
+    expect((file.name, file.notes), ('room_v3', 'Novo'));
     expect(await api.downloadModel(file), data);
     damaged = true;
     await expectLater(

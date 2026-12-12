@@ -100,10 +100,10 @@
       "channels": 52,
       "rooms": [
         "academy_3",
-        "cozinha_mateus",
-        "sala_grande_multiusos",
-        "sala_hugo",
-        "sala_rodrigo"
+        "kitchen_mateus",
+        "room_grande_multiusos",
+        "room_hugo",
+        "room_rodrigo"
       ],
       "excluded": [
         {
@@ -258,10 +258,10 @@
   },
   "gate": false,
   "rooms": [
-    "sala_hugo",
+    "room_hugo",
     "academy_3",
-    "cozinha_mateus",
-    "sala_rodrigo"
+    "kitchen_mateus",
+    "room_rodrigo"
   ],
   "exclude_labels": null,
   "init_from": null,
@@ -428,7 +428,7 @@
           {
             "capture": "test65_20261121_182446_835765",
             "label": "fall_backward",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               12.78
             ]
@@ -436,7 +436,7 @@
           {
             "capture": "test394_20261201_114222_150584",
             "label": "fall_recovered",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               14.46
             ]
@@ -444,7 +444,7 @@
           {
             "capture": "test110_20261121_194050_742591",
             "label": "lie_down_fast",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.74,
               18.06
@@ -453,7 +453,7 @@
           {
             "capture": "test111_20261121_194125_145389",
             "label": "lie_down_fast",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               5.82
             ]
@@ -461,7 +461,7 @@
           {
             "capture": "test116_20261121_194411_306419",
             "label": "lie_down_fast",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               6.78
             ]
@@ -469,7 +469,7 @@
           {
             "capture": "test117_20261121_194449_618889",
             "label": "lie_down_fast",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               8.7
             ]
@@ -477,7 +477,7 @@
           {
             "capture": "test423_20261201_141859_264270",
             "label": "lie_down_fast",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               9.9,
               19.98
@@ -486,7 +486,7 @@
           {
             "capture": "test156_20261122_110512_935757",
             "label": "pet",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               98.22
             ]
@@ -494,7 +494,7 @@
           {
             "capture": "test207_20261122_124504_680940",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               206.7
             ]
@@ -502,7 +502,7 @@
           {
             "capture": "test220_20261122_152816_571072",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               50.22,
               196.38,
@@ -529,7 +529,7 @@
           {
             "capture": "test132_20261122_103902_648382",
             "label": "sit_abrupt",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               16.86
             ]
@@ -537,7 +537,7 @@
           {
             "capture": "test439_20261201_144007_723215",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               15.9
             ]
@@ -545,7 +545,7 @@
           {
             "capture": "test442_20261201_144211_130389",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               8.46
             ]
@@ -553,7 +553,7 @@
           {
             "capture": "test142_20261122_104651_598297",
             "label": "stumble_recovered",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               6.3
             ]
@@ -561,7 +561,7 @@
           {
             "capture": "test145_20261122_104914_015087",
             "label": "stumble_recovered",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               10.38
             ]
@@ -853,7 +853,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 7,
@@ -975,7 +975,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 6,
@@ -1097,7 +1097,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 14,
@@ -1382,7 +1382,7 @@
           {
             "capture": "test434_20261201_142800_637211",
             "label": "lie_down_fast",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               5.1
             ],
@@ -1393,7 +1393,7 @@
           {
             "capture": "test223_20261122_171113_786310",
             "label": "chores",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               128.46
             ],
@@ -1558,7 +1558,7 @@
           {
             "capture": "test149_20261122_105532_472493",
             "label": "crouch_kneel",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.98
             ]
@@ -1574,7 +1574,7 @@
           {
             "capture": "test65_20261121_182446_835765",
             "label": "fall_backward",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               12.54
             ]
@@ -1582,7 +1582,7 @@
           {
             "capture": "test547_20261201_180205_421233",
             "label": "fall_forward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               6.78
             ]
@@ -1598,7 +1598,7 @@
           {
             "capture": "test89_20261121_190657_466196",
             "label": "fall_recovered",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               22.38
             ]
@@ -1606,7 +1606,7 @@
           {
             "capture": "test110_20261121_194050_742591",
             "label": "lie_down_fast",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.74,
               17.82
@@ -1615,7 +1615,7 @@
           {
             "capture": "test116_20261121_194411_306419",
             "label": "lie_down_fast",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.02
             ]
@@ -1623,7 +1623,7 @@
           {
             "capture": "test423_20261201_141859_264270",
             "label": "lie_down_fast",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               9.18
             ]
@@ -1631,7 +1631,7 @@
           {
             "capture": "test426_20261201_142037_735523",
             "label": "lie_down_fast",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               10.38
             ]
@@ -1639,7 +1639,7 @@
           {
             "capture": "test207_20261122_124504_680940",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               168.78
             ]
@@ -1647,7 +1647,7 @@
           {
             "capture": "test220_20261122_152816_571072",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               5.34,
               39.66,
@@ -1671,7 +1671,7 @@
           {
             "capture": "test129_20261122_103708_215117",
             "label": "sit_abrupt",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.74
             ]
@@ -1679,7 +1679,7 @@
           {
             "capture": "test132_20261122_103902_648382",
             "label": "sit_abrupt",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.02
             ]
@@ -1687,7 +1687,7 @@
           {
             "capture": "test212_20261122_130522_756075",
             "label": "standing",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               34.14
             ]
@@ -1979,7 +1979,7 @@
             "fall_capture_false_alarms": 1
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 7,
@@ -2101,7 +2101,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 6,
@@ -2223,7 +2223,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 14,
@@ -2480,7 +2480,7 @@
           {
             "capture": "test174_20261122_113128_077978",
             "label": "door_slam",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.02
             ],
@@ -2491,7 +2491,7 @@
           {
             "capture": "test224_20261122_172340_777847",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               653.1
             ],
@@ -2502,7 +2502,7 @@
           {
             "capture": "test223_20261122_171113_786310",
             "label": "chores",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               128.46
             ],
@@ -2667,7 +2667,7 @@
           {
             "capture": "test524_20261201_173133_280383",
             "label": "fall_backward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               13.02
             ]
@@ -2675,7 +2675,7 @@
           {
             "capture": "test66_20261121_182532_187997",
             "label": "fall_backward",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               9.66
             ]
@@ -2683,7 +2683,7 @@
           {
             "capture": "test547_20261201_180205_421233",
             "label": "fall_forward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               6.78
             ]
@@ -2699,7 +2699,7 @@
           {
             "capture": "test110_20261121_194050_742591",
             "label": "lie_down_fast",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.98
             ]
@@ -2707,7 +2707,7 @@
           {
             "capture": "test111_20261121_194125_145389",
             "label": "lie_down_fast",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               5.82
             ]
@@ -2715,7 +2715,7 @@
           {
             "capture": "test116_20261121_194411_306419",
             "label": "lie_down_fast",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               6.78
             ]
@@ -2723,7 +2723,7 @@
           {
             "capture": "test423_20261201_141859_264270",
             "label": "lie_down_fast",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               9.18
             ]
@@ -2731,7 +2731,7 @@
           {
             "capture": "test207_20261122_124504_680940",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               216.06
             ]
@@ -2739,7 +2739,7 @@
           {
             "capture": "test220_20261122_152816_571072",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               154.38,
               172.62,
@@ -2759,7 +2759,7 @@
           {
             "capture": "test129_20261122_103708_215117",
             "label": "sit_abrupt",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.26
             ]
@@ -2767,7 +2767,7 @@
           {
             "capture": "test132_20261122_103902_648382",
             "label": "sit_abrupt",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               19.74
             ]
@@ -3059,7 +3059,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 7,
@@ -3181,7 +3181,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 6,
@@ -3303,7 +3303,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 14,
@@ -3751,7 +3751,7 @@
           {
             "capture": "test184_20261122_113814_559825",
             "label": "door_pass",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.5
             ]
@@ -3767,7 +3767,7 @@
           {
             "capture": "test566_20261201_185350_390693",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               9.9
             ]
@@ -3775,7 +3775,7 @@
           {
             "capture": "test573_20261201_185859_333640",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               11.58
             ]
@@ -3783,7 +3783,7 @@
           {
             "capture": "test555_20261201_181157_566391",
             "label": "fall_side_left",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               10.62
             ]
@@ -3799,7 +3799,7 @@
           {
             "capture": "test477_20261201_152110_802749",
             "label": "walking",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               530.7
             ]
@@ -4090,7 +4090,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 7,
@@ -4212,7 +4212,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 11,
@@ -4334,7 +4334,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 12,
@@ -4801,7 +4801,7 @@
           {
             "capture": "test174_20261122_113128_077978",
             "label": "door_slam",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.02
             ]
@@ -4817,7 +4817,7 @@
           {
             "capture": "test572_20261201_185818_291554",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               9.18
             ]
@@ -4825,7 +4825,7 @@
           {
             "capture": "test575_20261201_190024_899364",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               11.58
             ]
@@ -4833,7 +4833,7 @@
           {
             "capture": "test559_20261201_181638_747051",
             "label": "fall_side_right",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               13.74
             ]
@@ -4841,7 +4841,7 @@
           {
             "capture": "test81_20261121_183800_841349",
             "label": "fall_side_right",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               12.3
             ]
@@ -4849,7 +4849,7 @@
           {
             "capture": "test477_20261201_152110_802749",
             "label": "walking",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               382.38
             ]
@@ -5142,7 +5142,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 7,
@@ -5264,7 +5264,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 11,
@@ -5386,7 +5386,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 12,
@@ -5936,7 +5936,7 @@
           {
             "capture": "test535_20261201_174752_483079",
             "label": "fall_backward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               9.66
             ]
@@ -5944,7 +5944,7 @@
           {
             "capture": "test538_20261201_175606_171884",
             "label": "fall_forward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               12.54
             ]
@@ -5952,7 +5952,7 @@
           {
             "capture": "test572_20261201_185818_291554",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               9.9
             ]
@@ -5960,7 +5960,7 @@
           {
             "capture": "test559_20261201_181638_747051",
             "label": "fall_side_right",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               12.3
             ]
@@ -5977,7 +5977,7 @@
           {
             "capture": "test477_20261201_152110_802749",
             "label": "walking",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               518.46
             ]
@@ -6268,7 +6268,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 7,
@@ -6390,7 +6390,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 11,
@@ -6512,7 +6512,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 12,
@@ -6764,7 +6764,7 @@
           {
             "capture": "test403_20261201_123149_651536",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               489.9
             ],
@@ -6775,7 +6775,7 @@
           {
             "capture": "test111_20261121_194125_145389",
             "label": "lie_down_fast",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               10.14
             ],
@@ -6786,7 +6786,7 @@
           {
             "capture": "test207_20261122_124504_680940",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               21.42
             ],
@@ -6977,7 +6977,7 @@
           {
             "capture": "test147_20261122_105419_195707",
             "label": "crouch_kneel",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               9.66
             ]
@@ -6985,7 +6985,7 @@
           {
             "capture": "test185_20261122_113848_255101",
             "label": "door_pass",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.26
             ]
@@ -6993,7 +6993,7 @@
           {
             "capture": "test545_20261201_180036_284297",
             "label": "fall_forward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               5.34
             ]
@@ -7018,7 +7018,7 @@
           {
             "capture": "test224_20261122_172340_777847",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               56.94
             ]
@@ -7026,7 +7026,7 @@
           {
             "capture": "test405_20261201_133601_171580",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               284.46,
               328.86,
@@ -7036,7 +7036,7 @@
           {
             "capture": "test124_20261121_195042_371381",
             "label": "sit_abrupt",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.02
             ]
@@ -7044,7 +7044,7 @@
           {
             "capture": "test218_20261122_151816_869563",
             "label": "walking",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               51.18,
               175.74
@@ -7336,7 +7336,7 @@
             "fall_capture_false_alarms": 3
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 13,
@@ -7458,7 +7458,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 10,
@@ -7580,7 +7580,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 6,
@@ -7826,7 +7826,7 @@
           {
             "capture": "test440_20261201_144050_711541",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               5.1
             ],
@@ -7848,7 +7848,7 @@
           {
             "capture": "test477_20261201_152110_802749",
             "label": "walking",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               538.86
             ],
@@ -7859,7 +7859,7 @@
           {
             "capture": "test403_20261201_123149_651536",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               37.98,
               598.62
@@ -7872,7 +7872,7 @@
           {
             "capture": "test208_20261122_125107_579025",
             "label": "walking",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               106.38
             ],
@@ -8057,7 +8057,7 @@
           {
             "capture": "test147_20261122_105419_195707",
             "label": "crouch_kneel",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               9.18
             ]
@@ -8065,7 +8065,7 @@
           {
             "capture": "test175_20261122_113159_274478",
             "label": "door_slam",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.5
             ]
@@ -8081,7 +8081,7 @@
           {
             "capture": "test556_20261201_181237_623729",
             "label": "fall_side_left",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               7.02
             ]
@@ -8089,7 +8089,7 @@
           {
             "capture": "test560_20261201_181714_562760",
             "label": "fall_side_right",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               9.9
             ]
@@ -8097,7 +8097,7 @@
           {
             "capture": "test430_20261201_142426_834974",
             "label": "lie_down_fast",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               8.46
             ]
@@ -8105,7 +8105,7 @@
           {
             "capture": "test405_20261201_133601_171580",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               272.7,
               407.58,
@@ -8123,7 +8123,7 @@
           {
             "capture": "test218_20261122_151816_869563",
             "label": "walking",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.98,
               174.3
@@ -8424,7 +8424,7 @@
             "fall_capture_false_alarms": 1
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 13,
@@ -8546,7 +8546,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 10,
@@ -8668,7 +8668,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 6,
@@ -9107,7 +9107,7 @@
           {
             "capture": "test185_20261122_113848_255101",
             "label": "door_pass",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               10.62
             ]
@@ -9115,7 +9115,7 @@
           {
             "capture": "test175_20261122_113159_274478",
             "label": "door_slam",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.02
             ]
@@ -9131,7 +9131,7 @@
           {
             "capture": "test556_20261201_181237_623729",
             "label": "fall_side_left",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               6.54
             ]
@@ -9139,7 +9139,7 @@
           {
             "capture": "test560_20261201_181714_562760",
             "label": "fall_side_right",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               12.54
             ]
@@ -9147,7 +9147,7 @@
           {
             "capture": "test430_20261201_142426_834974",
             "label": "lie_down_fast",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               7.98
             ]
@@ -9155,7 +9155,7 @@
           {
             "capture": "test432_20261201_142622_937937",
             "label": "lie_down_fast",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               7.98
             ]
@@ -9163,7 +9163,7 @@
           {
             "capture": "test224_20261122_172340_777847",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               56.94,
               182.7,
@@ -9173,7 +9173,7 @@
           {
             "capture": "test405_20261201_133601_171580",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               263.34,
               417.66
@@ -9190,7 +9190,7 @@
           {
             "capture": "test218_20261122_151816_869563",
             "label": "walking",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.98
             ]
@@ -9490,7 +9490,7 @@
             "fall_capture_false_alarms": 1
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 13,
@@ -9612,7 +9612,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 10,
@@ -9734,7 +9734,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 6,
@@ -9991,7 +9991,7 @@
           {
             "capture": "test403_20261201_123149_651536",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               526.62
             ],
@@ -10157,7 +10157,7 @@
           {
             "capture": "test223_20261122_171113_786310",
             "label": "chores",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               11.1,
               119.1
@@ -10166,7 +10166,7 @@
           {
             "capture": "test539_20261201_175644_131677",
             "label": "fall_forward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               7.74
             ]
@@ -10200,7 +10200,7 @@
           {
             "capture": "test403_20261201_123149_651536",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               14.22,
               38.22,
@@ -10211,7 +10211,7 @@
           {
             "capture": "test122_20261121_194920_414880",
             "label": "sit_abrupt",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               6.78
             ]
@@ -10219,7 +10219,7 @@
           {
             "capture": "test582_20261201_193318_728012",
             "label": "standing",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               41.58,
               72.3
@@ -10228,7 +10228,7 @@
           {
             "capture": "test139_20261122_104453_541386",
             "label": "stumble_recovered",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.26
             ]
@@ -10244,7 +10244,7 @@
           {
             "capture": "test208_20261122_125107_579025",
             "label": "walking",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               99.9
             ]
@@ -10252,7 +10252,7 @@
           {
             "capture": "test217_20261122_151426_514936",
             "label": "walking",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               99.18
             ]
@@ -10542,7 +10542,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 11,
@@ -10664,7 +10664,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -10786,7 +10786,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 5,
@@ -11032,7 +11032,7 @@
           {
             "capture": "test405_20261201_133601_171580",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               409.5
             ],
@@ -11043,7 +11043,7 @@
           {
             "capture": "test220_20261122_152816_571072",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               297.9
             ],
@@ -11054,7 +11054,7 @@
           {
             "capture": "test477_20261201_152110_802749",
             "label": "walking",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               181.74,
               526.62
@@ -11222,7 +11222,7 @@
           {
             "capture": "test223_20261122_171113_786310",
             "label": "chores",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               11.1,
               106.62,
@@ -11233,7 +11233,7 @@
           {
             "capture": "test183_20261122_113742_517666",
             "label": "door_pass",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               14.7
             ]
@@ -11241,7 +11241,7 @@
           {
             "capture": "test406_20261201_134749_710327",
             "label": "fall_forward",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               17.34
             ]
@@ -11275,7 +11275,7 @@
           {
             "capture": "test403_20261201_123149_651536",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               24.3,
               38.22,
@@ -11286,7 +11286,7 @@
           {
             "capture": "test122_20261121_194920_414880",
             "label": "sit_abrupt",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.02
             ]
@@ -11294,7 +11294,7 @@
           {
             "capture": "test446_20261201_144430_443087",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               18.78
             ]
@@ -11302,7 +11302,7 @@
           {
             "capture": "test582_20261201_193318_728012",
             "label": "standing",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               41.1,
               72.54,
@@ -11313,7 +11313,7 @@
           {
             "capture": "test139_20261122_104453_541386",
             "label": "stumble_recovered",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.02
             ]
@@ -11329,7 +11329,7 @@
           {
             "capture": "test217_20261122_151426_514936",
             "label": "walking",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               99.9
             ]
@@ -11620,7 +11620,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 11,
@@ -11742,7 +11742,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -11864,7 +11864,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 5,
@@ -12121,7 +12121,7 @@
           {
             "capture": "test477_20261201_152110_802749",
             "label": "walking",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               181.74
             ],
@@ -12143,7 +12143,7 @@
           {
             "capture": "test224_20261122_172340_777847",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               305.82,
               385.74
@@ -12156,7 +12156,7 @@
           {
             "capture": "test405_20261201_133601_171580",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               365.82,
               377.1,
@@ -12171,7 +12171,7 @@
           {
             "capture": "test220_20261122_152816_571072",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               42.06
             ],
@@ -12337,7 +12337,7 @@
           {
             "capture": "test223_20261122_171113_786310",
             "label": "chores",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               53.1,
               215.58
@@ -12346,7 +12346,7 @@
           {
             "capture": "test539_20261201_175644_131677",
             "label": "fall_forward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               7.98
             ]
@@ -12362,7 +12362,7 @@
           {
             "capture": "test88_20261121_184312_089761",
             "label": "fall_side_right",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               5.34
             ]
@@ -12379,7 +12379,7 @@
           {
             "capture": "test403_20261201_123149_651536",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               38.22,
               392.46,
@@ -12389,7 +12389,7 @@
           {
             "capture": "test446_20261201_144430_443087",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               8.46
             ]
@@ -12397,7 +12397,7 @@
           {
             "capture": "test582_20261201_193318_728012",
             "label": "standing",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               73.26,
               119.82
@@ -12688,7 +12688,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 11,
@@ -12810,7 +12810,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -12932,7 +12932,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 5,
@@ -13206,7 +13206,7 @@
           {
             "capture": "test477_20261201_152110_802749",
             "label": "walking",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               181.74
             ],
@@ -13372,7 +13372,7 @@
           {
             "capture": "test474_20261201_151420_427090",
             "label": "bend_pickup",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               9.18
             ]
@@ -13380,7 +13380,7 @@
           {
             "capture": "test176_20261122_113234_029527",
             "label": "door_slam",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               9.42
             ]
@@ -13388,7 +13388,7 @@
           {
             "capture": "test529_20261201_174326_748338",
             "label": "fall_backward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               15.9
             ]
@@ -13396,7 +13396,7 @@
           {
             "capture": "test533_20261201_174635_901544",
             "label": "fall_backward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               7.5
             ]
@@ -13404,7 +13404,7 @@
           {
             "capture": "test63_20261121_182309_348353",
             "label": "fall_backward",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               5.34
             ]
@@ -13420,7 +13420,7 @@
           {
             "capture": "test396_20261201_114352_234804",
             "label": "fall_recovered",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               19.5
             ]
@@ -13428,7 +13428,7 @@
           {
             "capture": "test96_20261121_191345_908604",
             "label": "fall_recovered",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               30.06
             ]
@@ -13436,7 +13436,7 @@
           {
             "capture": "test99_20261121_191650_523089",
             "label": "fall_recovered",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               10.14
             ]
@@ -13452,7 +13452,7 @@
           {
             "capture": "test402_20261201_121354_007415",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               205.26,
               251.34,
@@ -13465,7 +13465,7 @@
           {
             "capture": "test404_20261201_125630_045479",
             "label": "sitting",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               48.06,
               67.5
@@ -13756,7 +13756,7 @@
             "fall_capture_false_alarms": 1
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 8,
@@ -13878,7 +13878,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 13,
@@ -14000,7 +14000,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -14252,7 +14252,7 @@
           {
             "capture": "test223_20261122_171113_786310",
             "label": "chores",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               109.26
             ],
@@ -14274,7 +14274,7 @@
           {
             "capture": "test174_20261122_113128_077978",
             "label": "door_slam",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.02
             ],
@@ -14440,7 +14440,7 @@
           {
             "capture": "test474_20261201_151420_427090",
             "label": "bend_pickup",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               9.42
             ]
@@ -14448,7 +14448,7 @@
           {
             "capture": "test532_20261201_174556_400481",
             "label": "fall_backward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               10.38
             ]
@@ -14456,7 +14456,7 @@
           {
             "capture": "test540_20261201_175723_298565",
             "label": "fall_forward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               9.66
             ]
@@ -14472,7 +14472,7 @@
           {
             "capture": "test402_20261201_121354_007415",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               251.1,
               285.66
@@ -14481,7 +14481,7 @@
           {
             "capture": "test125_20261121_195147_494134",
             "label": "sit_abrupt",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               6.54
             ]
@@ -14489,7 +14489,7 @@
           {
             "capture": "test581_20261201_192539_385554",
             "label": "walking",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               165.66,
               203.82,
@@ -14780,7 +14780,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 8,
@@ -14902,7 +14902,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 13,
@@ -15024,7 +15024,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -15259,7 +15259,7 @@
           {
             "capture": "test143_20261122_104723_622966",
             "label": "stumble_recovered",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.98,
               9.66
@@ -15272,7 +15272,7 @@
           {
             "capture": "test220_20261122_152816_571072",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               172.62,
               289.02,
@@ -15291,7 +15291,7 @@
           {
             "capture": "test217_20261122_151426_514936",
             "label": "walking",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               111.9,
               145.26
@@ -15304,7 +15304,7 @@
           {
             "capture": "test224_20261122_172340_777847",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               58.86,
               298.14
@@ -15317,7 +15317,7 @@
           {
             "capture": "test442_20261201_144211_130389",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               7.5
             ],
@@ -15339,7 +15339,7 @@
           {
             "capture": "test464_20261201_150322_512358",
             "label": "crouch_kneel",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               6.78
             ],
@@ -15350,7 +15350,7 @@
           {
             "capture": "test174_20261122_113128_077978",
             "label": "door_slam",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               7.02
             ],
@@ -15361,7 +15361,7 @@
           {
             "capture": "test436_20261201_143828_437719",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               7.26
             ],
@@ -15383,7 +15383,7 @@
           {
             "capture": "test207_20261122_124504_680940",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               21.42
             ],
@@ -15394,7 +15394,7 @@
           {
             "capture": "test184_20261122_113814_559825",
             "label": "door_pass",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               19.26
             ],
@@ -15582,7 +15582,7 @@
           {
             "capture": "test474_20261201_151420_427090",
             "label": "bend_pickup",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               9.66
             ]
@@ -15590,7 +15590,7 @@
           {
             "capture": "test461_20261201_150027_740216",
             "label": "crouch_kneel",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               10.62
             ]
@@ -15598,7 +15598,7 @@
           {
             "capture": "test533_20261201_174635_901544",
             "label": "fall_backward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               7.5
             ]
@@ -15622,7 +15622,7 @@
           {
             "capture": "test396_20261201_114352_234804",
             "label": "fall_recovered",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               19.74
             ]
@@ -15630,7 +15630,7 @@
           {
             "capture": "test99_20261121_191650_523089",
             "label": "fall_recovered",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               10.38
             ]
@@ -15646,7 +15646,7 @@
           {
             "capture": "test402_20261201_121354_007415",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               285.66,
               311.1,
@@ -15657,7 +15657,7 @@
           {
             "capture": "test125_20261121_195147_494134",
             "label": "sit_abrupt",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               6.54
             ]
@@ -15665,7 +15665,7 @@
           {
             "capture": "test404_20261201_125630_045479",
             "label": "sitting",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               67.5
             ]
@@ -15673,7 +15673,7 @@
           {
             "capture": "test581_20261201_192539_385554",
             "label": "walking",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               262.86
             ]
@@ -15963,7 +15963,7 @@
             "fall_capture_false_alarms": 1
           }
         ],
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 8,
@@ -16085,7 +16085,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_hugo": [
+        "room_hugo": [
           {
             "threshold": 0.02,
             "fall_events": 13,
@@ -16207,7 +16207,7 @@
             "fall_capture_false_alarms": 0
           }
         ],
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -16477,7 +16477,7 @@
           {
             "capture": "test220_20261122_152816_571072",
             "label": "random",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               16.14,
               292.86
@@ -16490,7 +16490,7 @@
           {
             "capture": "test115_20261121_194342_030383",
             "label": "lie_down_fast",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               9.9
             ],
@@ -16501,7 +16501,7 @@
           {
             "capture": "test218_20261122_151816_869563",
             "label": "walking",
-            "room": "sala_hugo",
+            "room": "room_hugo",
             "times_s": [
               43.98
             ],
@@ -16911,7 +16911,7 @@
         "alarm_precision": 0.7954545454545454
       }
     ],
-    "cozinha_mateus": [
+    "kitchen_mateus": [
       {
         "fall_events": 138,
         "fall_detected": 81,
@@ -17093,7 +17093,7 @@
         "alarm_precision": 0.7428571428571429
       }
     ],
-    "sala_hugo": [
+    "room_hugo": [
       {
         "fall_events": 147,
         "fall_detected": 70,
@@ -17275,7 +17275,7 @@
         "alarm_precision": 0.5526315789473685
       }
     ],
-    "sala_rodrigo": [
+    "room_rodrigo": [
       {
         "fall_events": 138,
         "fall_detected": 129,
@@ -17851,7 +17851,7 @@
           "alarm_precision": 0.9545454545454546
         }
       ],
-      "cozinha_mateus": [
+      "kitchen_mateus": [
         {
           "fall_events": 46,
           "fall_detected": 27,
@@ -18033,7 +18033,7 @@
           "alarm_precision": 0.8
         }
       ],
-      "sala_hugo": [
+      "room_hugo": [
         {
           "fall_events": 49,
           "fall_detected": 23,
@@ -18215,7 +18215,7 @@
           "alarm_precision": 0.6
         }
       ],
-      "sala_rodrigo": [
+      "room_rodrigo": [
         {
           "fall_events": 46,
           "fall_detected": 43,
@@ -18527,7 +18527,7 @@
         {
           "capture": "test402_20261201_121354_007415",
           "label": "random",
-          "room": "cozinha_mateus",
+          "room": "kitchen_mateus",
           "times_s": [
             177.18,
             287.82
@@ -18540,7 +18540,7 @@
         {
           "capture": "test223_20261122_171113_786310",
           "label": "chores",
-          "room": "sala_hugo",
+          "room": "room_hugo",
           "times_s": [
             128.46
           ],
@@ -18551,7 +18551,7 @@
         {
           "capture": "test405_20261201_133601_171580",
           "label": "random",
-          "room": "cozinha_mateus",
+          "room": "kitchen_mateus",
           "times_s": [
             63.18
           ],
@@ -18562,7 +18562,7 @@
         {
           "capture": "test477_20261201_152110_802749",
           "label": "walking",
-          "room": "cozinha_mateus",
+          "room": "kitchen_mateus",
           "times_s": [
             181.74
           ],
@@ -18573,7 +18573,7 @@
         {
           "capture": "test217_20261122_151426_514936",
           "label": "walking",
-          "room": "sala_hugo",
+          "room": "room_hugo",
           "times_s": [
             151.98
           ],
@@ -18584,7 +18584,7 @@
         {
           "capture": "test462_20261201_150116_274595",
           "label": "crouch_kneel",
-          "room": "cozinha_mateus",
+          "room": "kitchen_mateus",
           "times_s": [
             11.1
           ],
@@ -18595,7 +18595,7 @@
         {
           "capture": "test403_20261201_123149_651536",
           "label": "random",
-          "room": "cozinha_mateus",
+          "room": "kitchen_mateus",
           "times_s": [
             48.54,
             392.46
@@ -18608,7 +18608,7 @@
         {
           "capture": "test218_20261122_151816_869563",
           "label": "walking",
-          "room": "sala_hugo",
+          "room": "room_hugo",
           "times_s": [
             80.46
           ],
@@ -18619,7 +18619,7 @@
         {
           "capture": "test454_20261201_145408_283311",
           "label": "stumble_recovered",
-          "room": "cozinha_mateus",
+          "room": "kitchen_mateus",
           "times_s": [
             8.22
           ],
@@ -18641,7 +18641,7 @@
         {
           "capture": "test131_20261122_103824_511540",
           "label": "sit_abrupt",
-          "room": "sala_hugo",
+          "room": "room_hugo",
           "times_s": [
             15.42
           ],
@@ -18663,7 +18663,7 @@
         {
           "capture": "test183_20261122_113742_517666",
           "label": "door_pass",
-          "room": "sala_hugo",
+          "room": "room_hugo",
           "times_s": [
             11.34
           ],
@@ -18674,7 +18674,7 @@
         {
           "capture": "test224_20261122_172340_777847",
           "label": "random",
-          "room": "sala_hugo",
+          "room": "room_hugo",
           "times_s": [
             24.54
           ],

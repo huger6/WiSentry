@@ -49,7 +49,7 @@ def lab(data=FILE):
 
 def test_the_repository_file_is_valid():
     rooms = load_rooms()
-    assert {"sala_hugo", "academy_3", "cozinha_mateus", "sala_rodrigo"} <= set(rooms)
+    assert {"room_hugo", "academy_3", "kitchen_mateus", "room_rodrigo"} <= set(rooms)
 
 
 def test_null_means_not_measured():

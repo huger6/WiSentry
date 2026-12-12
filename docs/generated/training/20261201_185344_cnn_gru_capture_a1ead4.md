@@ -2,7 +2,7 @@
 
 - Model: `cnn_gru`; split: `capture`; seeds: [0, 1, 2]
 - Dataset: `3e1fb7e233-655f2d` (band `movement`, normalization `none`), 266 captures, 96 fall events
-- Rooms: sala_hugo, academy_3
+- Rooms: room_hugo, academy_3
 - Window 4.0 s, hop 0.25 s; gate: False
 - Threshold: fixed 0.8; final model 0.8
 - Parameters: 21601; MACs/window: 2733552; per-hop latency: 2.43 ms; train throughput: 2.89e+04 windows/s
@@ -138,7 +138,7 @@ Distilled students:
 | 0.9 | 0.617 (87/141) | 1.1 | 0.0333 | 0.906 (87/96) |
 | 0.95 | 0.482 (68/141) | 0.275 | 0.00833 | 0.971 (68/70) |
 
-### sala_hugo
+### room_hugo
 
 | Threshold | Fall recall (events) | False alarms / h (states) | False alarms per non-fall event | Alarms that were falls |
 |---|---|---|---|---|
@@ -196,22 +196,22 @@ Every false alarm of every fold and seed, at each fold's threshold. *When* is th
 | Capture | Label | Room | False alarms | Models that fired | When (s) |
 |---|---|---|---|---|---|
 | `test278_20261125_165916_864906` | chores | academy_3 | 15 | 3/3 | 8.0 ×3, 26.9 ×2, 45.9, 48.3, 62.7 ×2, 73.7, 95.7 ×3, 134.1 ×2 |
-| `test220_20261122_152816_571072` | random | sala_hugo | 13 | 3/3 | 5.3 ×2, 41.8, 175.8 ×3, 191.6, 228.4 ×2, 309.5 ×2, 354.1, 383.8 |
-| `test224_20261122_172340_777847` | random | sala_hugo | 8 | 2/3 | 29.3, 56.7, 314.9, 352.1, 391.3, 599.3, 664.1, 689.6 |
-| `test223_20261122_171113_786310` | chores | sala_hugo | 7 | 3/3 | 10.3 ×3, 106.5 ×2, 117.3 ×2 |
+| `test220_20261122_152816_571072` | random | room_hugo | 13 | 3/3 | 5.3 ×2, 41.8, 175.8 ×3, 191.6, 228.4 ×2, 309.5 ×2, 354.1, 383.8 |
+| `test224_20261122_172340_777847` | random | room_hugo | 8 | 2/3 | 29.3, 56.7, 314.9, 352.1, 391.3, 599.3, 664.1, 689.6 |
+| `test223_20261122_171113_786310` | chores | room_hugo | 7 | 3/3 | 10.3 ×3, 106.5 ×2, 117.3 ×2 |
 | `test226_20261124_183126_155659` | random | academy_3 | 7 | 3/3 | 8.6 ×2, 221.3, 259.3 ×2, 284.3 ×2 |
 | `test227_20261124_183834_557085` | random | academy_3 | 6 | 3/3 | 32.6 ×2, 175.7, 212.9, 325.3, 560.7 |
 | `test277_20261125_165552_470082` | chores | academy_3 | 6 | 3/3 | 16.9, 32.5, 65.6, 82.4 ×3 |
-| `test207_20261122_124504_680940` | random | sala_hugo | 5 | 3/3 | 6.1 ×2, 54.3, 197.1, 219.9 |
-| `test116_20261121_194411_306419` | lie_down_fast | sala_hugo | 3 | 3/3 | 7.1 ×3 |
-| `test208_20261122_125107_579025` | walking | sala_hugo | 3 | 3/3 | 55.5, 86.2, 99.2 |
-| `test218_20261122_151816_869563` | walking | sala_hugo | 3 | 2/3 | 82.6 ×2, 166.9 |
+| `test207_20261122_124504_680940` | random | room_hugo | 5 | 3/3 | 6.1 ×2, 54.3, 197.1, 219.9 |
+| `test116_20261121_194411_306419` | lie_down_fast | room_hugo | 3 | 3/3 | 7.1 ×3 |
+| `test208_20261122_125107_579025` | walking | room_hugo | 3 | 3/3 | 55.5, 86.2, 99.2 |
+| `test218_20261122_151816_869563` | walking | room_hugo | 3 | 2/3 | 82.6 ×2, 166.9 |
 | `test260_20261125_163651_943240` | fall_side_right | academy_3 | 3 | 3/3 | 5.3 ×3 |
 | `test331_20261125_182728_593152` | crouch_kneel | academy_3 | 3 | 3/3 | 8.9 ×3 |
-| `test129_20261122_103708_215117` | sit_abrupt | sala_hugo | 2 | 2/3 | 7.7 ×2 |
-| `test139_20261122_104453_541386` | stumble_recovered | sala_hugo | 2 | 2/3 | 7.3 ×2 |
-| `test143_20261122_104723_622966` | stumble_recovered | sala_hugo | 2 | 2/3 | 7.9 ×2 |
-| `test184_20261122_113814_559825` | door_pass | sala_hugo | 2 | 2/3 | 7.6 ×2 |
+| `test129_20261122_103708_215117` | sit_abrupt | room_hugo | 2 | 2/3 | 7.7 ×2 |
+| `test139_20261122_104453_541386` | stumble_recovered | room_hugo | 2 | 2/3 | 7.3 ×2 |
+| `test143_20261122_104723_622966` | stumble_recovered | room_hugo | 2 | 2/3 | 7.9 ×2 |
+| `test184_20261122_113814_559825` | door_pass | room_hugo | 2 | 2/3 | 7.6 ×2 |
 | `test230_20261124_190919_746289` | walking | academy_3 | 2 | 2/3 | 55.7, 145.5 |
 | `test259_20261125_163555_960224` | fall_side_right | academy_3 | 2 | 2/3 | 5.6 ×2 |
 | `test265_20261125_164318_655506` | fall_recovered | academy_3 | 2 | 2/3 | 24.8 ×2 |
@@ -225,10 +225,10 @@ Every 2 epochs, each model scored the non-fall windows of its training captures 
 | Capture | Label | Room | Models that mined it | When (s) |
 |---|---|---|---|---|
 | `test277_20261125_165552_470082` | chores | academy_3 | 2 | 9.4, 38.5 |
-| `test143_20261122_104723_622966` | stumble_recovered | sala_hugo | 1 | 8.5 |
-| `test191_20261122_114817_748361` | jump_stomp_clap | sala_hugo | 1 | 8.2 |
-| `test217_20261122_151426_514936` | walking | sala_hugo | 1 | 166.6 |
-| `test223_20261122_171113_786310` | chores | sala_hugo | 1 | 281.6 |
+| `test143_20261122_104723_622966` | stumble_recovered | room_hugo | 1 | 8.5 |
+| `test191_20261122_114817_748361` | jump_stomp_clap | room_hugo | 1 | 8.2 |
+| `test217_20261122_151426_514936` | walking | room_hugo | 1 | 166.6 |
+| `test223_20261122_171113_786310` | chores | room_hugo | 1 | 281.6 |
 
 ## Folds
 

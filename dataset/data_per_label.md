@@ -63,10 +63,10 @@ All repetitions are recorded in **the same spot of the room**; there are no posi
 ### Board placement
 
 Board placement decides how strongly a fall shows up in the CSI.
-- **Measured strength.** In sala_hugo, and in cozinha_mateus with the emitter on top of the fridge, falls reached only 4–5× their capture's median, about as much as walking. In academy_3 they reached about 30×, and in cozinha_mateus with the emitter on a chair about 12×.
+- **Measured strength.** In room_hugo, and in kitchen_mateus with the emitter on top of the fridge, falls reached only 4–5× their capture's median, about as much as walking. In academy_3 they reached about 30×, and in kitchen_mateus with the emitter on a chair about 12×.
 - **What worked.** Both boards on tables or chairs, away from large metal objects (fridge, hi-fi), with open floor between them.
 - **Check a new setup before the batch.** Run `python -m ml_pipeline.training.check_recording` after each of the first 2–3 falls (it checks the latest capture in about a second), or look at them in the `motion_energy` plot (`python -m ml_pipeline.visualization.generate <capture.csv>`). The fall should stand clearly above the rest of the capture, about 10× or more.
-- **A few centimetres matter.** In sala_hugo on 2026-12-05, moving the emitter about 4 cm turned falls of about 60× (RSSI −53 dBm) into about 4× (RSSI −48 dBm). Keep checking during the session, and treat a change in RSSI of more than about 2 dB as a moved board.
+- **A few centimetres matter.** In room_hugo on 2026-12-05, moving the emitter about 4 cm turned falls of about 60× (RSSI −53 dBm) into about 4× (RSSI −48 dBm). Keep checking during the session, and treat a change in RSSI of more than about 2 dB as a moved board.
 
 ### Session metadata
 
@@ -175,7 +175,7 @@ If time is short, record `random`, `walking`, `chores`, `lying` and `empty_room`
   - The 19 that remain stay in the dataset and count toward academy_3's targets.
   - Most give fewer positive windows than a 20 s capture, which gives about 10, and almost no data for the severity check.
   - Every later fall capture uses the [Fall timings](#fall-timings) above.
-- **The sala_rodrigo event captures of 2026-12-10 (test956–962) got their markers afterwards.** F9 did not register while they were recorded, as in the archived sala_rodrigo captures of 2026-12-08, so none of the 7 had a marker. Each marker was then placed on the capture's largest motion-energy peak, as `check_recording` computes it, so it sits on the peak (lag 0 s) instead of where a person pressed F9.
+- **The room_rodrigo event captures of 2026-12-10 (test956–962) got their markers afterwards.** F9 did not register while they were recorded, as in the archived room_rodrigo captures of 2026-12-08, so none of the 7 had a marker. Each marker was then placed on the capture's largest motion-energy peak, as `check_recording` computes it, so it sits on the peak (lag 0 s) instead of where a person pressed F9.
   - test956 `fall_forward` at 7.1 s (18× the capture median), test957 `stumble_recovered` at 11.9 s (26×), and the `drop_object` captures test961 at 10.1 s (6.5×) and test962 at 7.4 s (3.8×) each have one clear peak.
   - In the `drop_object` captures test958 (3.5 s), test959 (9.8 s) and test960 (7.0 s) the largest peak is 1.9–2.6×, no stronger than in an empty room, so these markers may not be on the drop.
   - The events are weaker than in the same placement on 2026-12-01 (falls there: median 96×), and the RSSI stayed at the empty room's −50 dBm instead of dropping to about −60 as in those falls, so the person was probably off the line between the boards.

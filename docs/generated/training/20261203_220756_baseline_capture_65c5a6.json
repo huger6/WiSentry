@@ -98,10 +98,10 @@
       "channels": 52,
       "rooms": [
         "academy_3",
-        "cozinha_mateus",
-        "sala_grande_multiusos",
-        "sala_hugo",
-        "sala_rodrigo"
+        "kitchen_mateus",
+        "room_grande_multiusos",
+        "room_hugo",
+        "room_rodrigo"
       ],
       "excluded": [],
       "warnings": []
@@ -193,7 +193,7 @@
   },
   "gate": false,
   "rooms": [
-    "cozinha_mateus"
+    "kitchen_mateus"
   ],
   "exclude_labels": null,
   "init_from": null,
@@ -289,7 +289,7 @@
           {
             "capture": "test772_20261202_152227_154022",
             "label": "door_slam",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               11.34
             ]
@@ -297,7 +297,7 @@
           {
             "capture": "test774_20261202_152323_716896",
             "label": "door_slam",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               10.14
             ]
@@ -305,7 +305,7 @@
           {
             "capture": "test780_20261202_152656_732463",
             "label": "jump_stomp_clap",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               15.42
             ]
@@ -313,7 +313,7 @@
           {
             "capture": "test423_20261201_141859_264270",
             "label": "lie_down_fast",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               19.98
             ]
@@ -321,7 +321,7 @@
           {
             "capture": "test452_20261201_145254_282964",
             "label": "stumble_recovered",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               7.5
             ]
@@ -483,7 +483,7 @@
         }
       ],
       "operating_points_by_room": {
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 10,
@@ -702,7 +702,7 @@
           {
             "capture": "test424_20261201_141928_557114",
             "label": "lie_down_fast",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               7.98
             ]
@@ -710,7 +710,7 @@
           {
             "capture": "test426_20261201_142037_735523",
             "label": "lie_down_fast",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               10.38
             ]
@@ -718,7 +718,7 @@
           {
             "capture": "test405_20261201_133601_171580",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               53.1,
               80.94,
@@ -730,7 +730,7 @@
           {
             "capture": "test443_20261201_144246_774290",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               8.94
             ]
@@ -738,7 +738,7 @@
           {
             "capture": "test445_20261201_144350_874541",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               8.7
             ]
@@ -746,7 +746,7 @@
           {
             "capture": "test404_20261201_125630_045479",
             "label": "sitting",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               38.46,
               155.58,
@@ -911,7 +911,7 @@
         }
       ],
       "operating_points_by_room": {
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 11,
@@ -1127,7 +1127,7 @@
           {
             "capture": "test402_20261201_121354_007415",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               239.58,
               250.86,
@@ -1146,7 +1146,7 @@
           {
             "capture": "test437_20261201_143856_760657",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               13.74
             ]
@@ -1308,7 +1308,7 @@
         }
       ],
       "operating_points_by_room": {
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 10,
@@ -1525,7 +1525,7 @@
           {
             "capture": "test767_20261202_151920_388842",
             "label": "door_pass",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               13.98
             ]
@@ -1533,7 +1533,7 @@
           {
             "capture": "test387_20261201_113542_554761",
             "label": "fall_recovered",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               27.66
             ]
@@ -1541,7 +1541,7 @@
           {
             "capture": "test790_20261202_154155_707221",
             "label": "sedentary_activity",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               26.94
             ]
@@ -1549,7 +1549,7 @@
           {
             "capture": "test441_20261201_144140_533587",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               8.7
             ]
@@ -1557,7 +1557,7 @@
           {
             "capture": "test442_20261201_144211_130389",
             "label": "sit_abrupt",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               5.34
             ]
@@ -1720,7 +1720,7 @@
         }
       ],
       "operating_points_by_room": {
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 11,
@@ -1935,7 +1935,7 @@
           {
             "capture": "test779_20261202_152631_951523",
             "label": "jump_stomp_clap",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               5.82
             ]
@@ -1943,7 +1943,7 @@
           {
             "capture": "test403_20261201_123149_651536",
             "label": "random",
-            "room": "cozinha_mateus",
+            "room": "kitchen_mateus",
             "times_s": [
               14.46,
               38.94,
@@ -2117,7 +2117,7 @@
         }
       ],
       "operating_points_by_room": {
-        "cozinha_mateus": [
+        "kitchen_mateus": [
           {
             "threshold": 0.02,
             "fall_events": 10,

@@ -2,7 +2,7 @@
 
 - Model: `cnn_gru`; split: `capture`; seeds: [0, 1, 2]
 - Dataset: `3e1fb7e233-655f2d` (band `movement`, normalization `none`), 655 captures, 218 fall events
-- Rooms: sala_hugo, academy_3, cozinha_mateus, sala_rodrigo
+- Rooms: room_hugo, academy_3, kitchen_mateus, room_rodrigo
 - Window 4.0 s, hop 0.25 s; gate: False
 - Threshold: fixed 0.8; final model 0.8
 - Parameters: 21601; MACs/window: 2733552; per-hop latency: 2.69 ms; train throughput: 1.91e+04 windows/s
@@ -94,7 +94,7 @@ Seed ensemble:
 | 0.9 | 0.631 (41/65) | 0 | 0.0102 | 0.976 (41/42) |
 | 0.95 | 0.508 (33/65) | 0 | 0.0102 | 0.971 (33/34) |
 
-### cozinha_mateus
+### kitchen_mateus
 
 | Threshold | Fall recall (events) | False alarms / h (states) | False alarms per non-fall event | Alarms that were falls |
 |---|---|---|---|---|
@@ -128,7 +128,7 @@ Seed ensemble:
 | 0.9 | 0.346 (18/52) | 0 | 0.043 | 0.818 (18/22) |
 | 0.95 | 0.288 (15/52) | 0 | 0.0215 | 0.882 (15/17) |
 
-### sala_hugo
+### room_hugo
 
 | Threshold | Fall recall (events) | False alarms / h (states) | False alarms per non-fall event | Alarms that were falls |
 |---|---|---|---|---|
@@ -162,7 +162,7 @@ Seed ensemble:
 | 0.9 | 0.604 (29/48) | 0.726 | 0.0268 | 0.879 (29/33) |
 | 0.95 | 0.438 (21/48) | 0 | 0.0179 | 0.913 (21/23) |
 
-### sala_rodrigo
+### room_rodrigo
 
 | Threshold | Fall recall (events) | False alarms / h (states) | False alarms per non-fall event | Alarms that were falls |
 |---|---|---|---|---|
@@ -205,23 +205,23 @@ Every false alarm of every fold and seed, at each fold's threshold. *When* is th
 | `test278_20261125_165916_864906` | chores | academy_3 | 13 | 3/3 | 6.3, 12.3, 25.7, 41.7 ×2, 79.8 ×3, 95.8 ×2, 125.6, 134.7, 142.6 |
 | `test227_20261124_183834_557085` | random | academy_3 | 10 | 3/3 | 21.4, 134.7, 152.2, 164.7, 224.5, 327.2, 514.6, 524.5, 551.8, 631.7 |
 | `test277_20261125_165552_470082` | chores | academy_3 | 6 | 2/3 | 9.7, 32.7 ×2, 65.1, 68.7, 94.6 |
-| `test224_20261122_172340_777847` | random | sala_hugo | 5 | 3/3 | 31.0, 535.3 ×3, 740.7 |
-| `test402_20261201_121354_007415` | random | cozinha_mateus | 5 | 3/3 | 209.6, 266.5, 583.0 ×2, 776.8 |
-| `test110_20261121_194050_742591` | lie_down_fast | sala_hugo | 4 | 3/3 | 7.5 ×2, 8.7, 17.6 |
-| `test403_20261201_123149_651536` | random | cozinha_mateus | 4 | 2/3 | 93.7, 255.9, 365.1, 411.4 |
-| `test477_20261201_152110_802749` | walking | cozinha_mateus | 4 | 2/3 | 24.1, 61.5, 189.7, 332.9 |
-| `test111_20261121_194125_145389` | lie_down_fast | sala_hugo | 3 | 3/3 | 5.8 ×3 |
-| `test116_20261121_194411_306419` | lie_down_fast | sala_hugo | 3 | 3/3 | 7.3 ×3 |
-| `test125_20261121_195147_494134` | sit_abrupt | sala_hugo | 3 | 3/3 | 7.5, 12.3 ×2 |
+| `test224_20261122_172340_777847` | random | room_hugo | 5 | 3/3 | 31.0, 535.3 ×3, 740.7 |
+| `test402_20261201_121354_007415` | random | kitchen_mateus | 5 | 3/3 | 209.6, 266.5, 583.0 ×2, 776.8 |
+| `test110_20261121_194050_742591` | lie_down_fast | room_hugo | 4 | 3/3 | 7.5 ×2, 8.7, 17.6 |
+| `test403_20261201_123149_651536` | random | kitchen_mateus | 4 | 2/3 | 93.7, 255.9, 365.1, 411.4 |
+| `test477_20261201_152110_802749` | walking | kitchen_mateus | 4 | 2/3 | 24.1, 61.5, 189.7, 332.9 |
+| `test111_20261121_194125_145389` | lie_down_fast | room_hugo | 3 | 3/3 | 5.8 ×3 |
+| `test116_20261121_194411_306419` | lie_down_fast | room_hugo | 3 | 3/3 | 7.3 ×3 |
+| `test125_20261121_195147_494134` | sit_abrupt | room_hugo | 3 | 3/3 | 7.5, 12.3 ×2 |
 | `test228_20261124_185154_299126` | random | academy_3 | 3 | 3/3 | 128.9, 390.8, 443.3 |
 | `test326_20261125_182234_797180` | stumble_recovered | academy_3 | 3 | 3/3 | 9.1 ×3 |
-| `test405_20261201_133601_171580` | random | cozinha_mateus | 3 | 3/3 | 43.0, 343.3 ×2 |
-| `test423_20261201_141859_264270` | lie_down_fast | cozinha_mateus | 3 | 3/3 | 10.1, 11.6, 17.8 |
-| `test430_20261201_142426_834974` | lie_down_fast | cozinha_mateus | 3 | 3/3 | 8.6 ×3 |
-| `test446_20261201_144430_443087` | sit_abrupt | cozinha_mateus | 3 | 3/3 | 8.2 ×2, 10.9 |
-| `test452_20261201_145254_282964` | stumble_recovered | cozinha_mateus | 3 | 3/3 | 7.6 ×3 |
-| `test454_20261201_145408_283311` | stumble_recovered | cozinha_mateus | 3 | 3/3 | 8.3 ×3 |
-| `test460_20261201_145916_012101` | crouch_kneel | cozinha_mateus | 3 | 3/3 | 8.1 ×2, 9.9 |
+| `test405_20261201_133601_171580` | random | kitchen_mateus | 3 | 3/3 | 43.0, 343.3 ×2 |
+| `test423_20261201_141859_264270` | lie_down_fast | kitchen_mateus | 3 | 3/3 | 10.1, 11.6, 17.8 |
+| `test430_20261201_142426_834974` | lie_down_fast | kitchen_mateus | 3 | 3/3 | 8.6 ×3 |
+| `test446_20261201_144430_443087` | sit_abrupt | kitchen_mateus | 3 | 3/3 | 8.2 ×2, 10.9 |
+| `test452_20261201_145254_282964` | stumble_recovered | kitchen_mateus | 3 | 3/3 | 7.6 ×3 |
+| `test454_20261201_145408_283311` | stumble_recovered | kitchen_mateus | 3 | 3/3 | 8.3 ×3 |
+| `test460_20261201_145916_012101` | crouch_kneel | kitchen_mateus | 3 | 3/3 | 8.1 ×2, 9.9 |
 
 71 more captures with false alarms are listed in the JSON report (`false_alarms_by_capture` of each fold).
 
@@ -231,26 +231,26 @@ Every 2 epochs, each model scored the non-fall windows of its training captures 
 
 | Capture | Label | Room | Models that mined it | When (s) |
 |---|---|---|---|---|
-| `test220_20261122_152816_571072` | random | sala_hugo | 2 | 289.0 ×2 |
+| `test220_20261122_152816_571072` | random | room_hugo | 2 | 289.0 ×2 |
 | `test278_20261125_165916_864906` | chores | academy_3 | 2 | 5.3, 8.7 |
-| `test423_20261201_141859_264270` | lie_down_fast | cozinha_mateus | 2 | 19.9 ×2 |
+| `test423_20261201_141859_264270` | lie_down_fast | kitchen_mateus | 2 | 19.9 ×2 |
 | `test754_20261202_191938_465005` | door_pass | academy_3 | 2 | 14.1 ×2 |
-| `test110_20261121_194050_742591` | lie_down_fast | sala_hugo | 1 | 10.6 |
-| `test116_20261121_194411_306419` | lie_down_fast | sala_hugo | 1 | 12.5 |
-| `test129_20261122_103708_215117` | sit_abrupt | sala_hugo | 1 | 9.9 |
-| `test207_20261122_124504_680940` | random | sala_hugo | 1 | 206.7 |
-| `test218_20261122_151816_869563` | walking | sala_hugo | 1 | 70.9 |
-| `test223_20261122_171113_786310` | chores | sala_hugo | 1 | 108.3 |
+| `test110_20261121_194050_742591` | lie_down_fast | room_hugo | 1 | 10.6 |
+| `test116_20261121_194411_306419` | lie_down_fast | room_hugo | 1 | 12.5 |
+| `test129_20261122_103708_215117` | sit_abrupt | room_hugo | 1 | 9.9 |
+| `test207_20261122_124504_680940` | random | room_hugo | 1 | 206.7 |
+| `test218_20261122_151816_869563` | walking | room_hugo | 1 | 70.9 |
+| `test223_20261122_171113_786310` | chores | room_hugo | 1 | 108.3 |
 | `test227_20261124_183834_557085` | random | academy_3 | 1 | 212.9 |
 | `test228_20261124_185154_299126` | random | academy_3 | 1 | 111.9 |
 | `test326_20261125_182234_797180` | stumble_recovered | academy_3 | 1 | 11.6 |
 | `test329_20261125_182607_439055` | crouch_kneel | academy_3 | 1 | 13.5 |
-| `test403_20261201_123149_651536` | random | cozinha_mateus | 1 | 93.4 |
-| `test432_20261201_142622_937937` | lie_down_fast | cozinha_mateus | 1 | 7.3 |
-| `test592_20261201_201357_775742` | lie_down_fast | sala_rodrigo | 1 | 9.4 |
-| `test634_20261201_210956_460287` | vigorous | sala_rodrigo | 1 | 44.2 |
+| `test403_20261201_123149_651536` | random | kitchen_mateus | 1 | 93.4 |
+| `test432_20261201_142622_937937` | lie_down_fast | kitchen_mateus | 1 | 7.3 |
+| `test592_20261201_201357_775742` | lie_down_fast | room_rodrigo | 1 | 9.4 |
+| `test634_20261201_210956_460287` | vigorous | room_rodrigo | 1 | 44.2 |
 | `test760_20261202_192239_490651` | door_pass | academy_3 | 1 | 13.7 |
-| `test769_20261202_152005_889974` | door_pass | cozinha_mateus | 1 | 8.2 |
+| `test769_20261202_152005_889974` | door_pass | kitchen_mateus | 1 | 8.2 |
 
 2 more captures are listed in the JSON report (`training.hard_negatives` of each fold).
 

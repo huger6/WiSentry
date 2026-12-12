@@ -19,8 +19,8 @@ were dropped on 2026-12-02 to save time, as they stayed within run-to-run noise)
 Each run's output is shown live and saved to models\runs\comparison_logs\<start time>\.
 
 .PARAMETER Rooms
-Rooms to train on (the `room` value in each capture's metadata). Default: sala_hugo, academy_3,
-cozinha_mateus and sala_rodrigo. Each room adds two per-room runs.
+Rooms to train on (the `room` value in each capture's metadata). Default: room_hugo, academy_3,
+kitchen_mateus and room_rodrigo. Each room adds two per-room runs.
 
 .PARAMETER RoomSplit
 Also run the cross-room cnn_gru (--split room).
@@ -40,10 +40,10 @@ Python interpreter to use (default: the project's .venv).
 .\run_training_comparison.ps1 -RoomSplit
 .\run_training_comparison.ps1 -DryRun
 .\run_training_comparison.ps1 -Seeds 0,1,2,3,4
-.\run_training_comparison.ps1 -Rooms sala_hugo,academy_3,cozinha_mateus
+.\run_training_comparison.ps1 -Rooms room_hugo,academy_3,kitchen_mateus
 #>
 param(
-    [string[]]$Rooms = @("sala_hugo", "academy_3", "cozinha_mateus", "sala_rodrigo"),
+    [string[]]$Rooms = @("room_hugo", "academy_3", "kitchen_mateus", "room_rodrigo"),
     [switch]$RoomSplit,
     [switch]$DryRun,
     [int[]]$Seeds = @(0, 1, 2),

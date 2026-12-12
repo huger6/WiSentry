@@ -13,7 +13,7 @@ disagreements are averaged out, and the lower the student's probabilities get. A
 such as 0.8 that means fewer falls caught and fewer false alarms. If the recall at -Threshold is too
 low, a lower -DistillWeight (for example 0.5) leans more on the labels and raises the probabilities.
 
-The default threshold is 0.7. For the 3-teacher student of run 20261205_235053 (without sala_hugo,
+The default threshold is 0.7. For the 3-teacher student of run 20261205_235053 (without room_hugo,
 whose falls and non-falls come from different placements), 0.7 caught as many falls as the receiver's
 model at 0.6 (73 % against 72 %) with half the false alarms (4.3 against 8.6 per hour), and 77 % of
 its alarms were falls; 0.8 caught 63 % at 1.8 per hour. Check the students' operating points of the
@@ -35,8 +35,8 @@ Output is shown live and saved to models\runs\comparison_logs\<start time>_disti
 Do not start another training at the same time: they would share the GPU and stall.
 
 .PARAMETER Rooms
-Rooms to train on (the `room` value in each capture's metadata). Default: sala_hugo, academy_3,
-cozinha_mateus and sala_rodrigo.
+Rooms to train on (the `room` value in each capture's metadata). Default: room_hugo, academy_3,
+kitchen_mateus and room_rodrigo.
 
 .PARAMETER Teachers
 Seeds of the teachers (and of the students). Default 0 1 2 3 4: five teachers.
@@ -72,7 +72,7 @@ Python interpreter to use (default: the project's .venv).
 .\run_distilled.ps1 -DistillWeight 0.5
 #>
 param(
-    [string[]]$Rooms = @("sala_hugo", "academy_3", "cozinha_mateus", "sala_rodrigo"),
+    [string[]]$Rooms = @("room_hugo", "academy_3", "kitchen_mateus", "room_rodrigo"),
     [int[]]$Teachers = @(0, 1, 2, 3, 4),
     [ValidateRange(0.01, 0.99)]
     [double]$Threshold = 0.7,

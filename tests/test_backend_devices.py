@@ -436,6 +436,8 @@ def test_good_files_are_accepted_by_both():
     assert read_model(model).name == "sala-01_v3"
     assert read_firmware(firmware).name == provision.check_firmware(firmware) == "v1.4.0"
     shipped = provision.ROOT / "firmware/components/detector_app/model/default_model.wsm"
+    # The shipped package was exported before the rooms got English names (2026-12-12), and a
+    # package cannot be edited (SHA-256 trailer), so it still carries the old names.
     assert read_model(shipped.read_bytes()).rooms == ["academy_3", "cozinha_mateus", "sala_hugo", "sala_rodrigo"]
 
 

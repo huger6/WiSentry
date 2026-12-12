@@ -18,8 +18,8 @@ duration. Each run's output is shown live and saved to models\runs\comparison_lo
 Do not start another training at the same time: they would share the GPU and stall.
 
 .PARAMETER Rooms
-Rooms to use, at least two (the `room` value in each capture's metadata). Default: sala_hugo,
-academy_3, cozinha_mateus and sala_rodrigo.
+Rooms to use, at least two (the `room` value in each capture's metadata). Default: room_hugo,
+academy_3, kitchen_mateus and room_rodrigo.
 
 .PARAMETER Seeds
 Seeds of the network runs (default 0 1 2).
@@ -37,10 +37,10 @@ Python interpreter to use (default: the project's .venv).
 .\run_room_split.ps1
 .\run_room_split.ps1 -DryRun
 .\run_room_split.ps1 -Distill
-.\run_room_split.ps1 -Rooms sala_hugo,academy_3,cozinha_mateus -Seeds 0,1
+.\run_room_split.ps1 -Rooms room_hugo,academy_3,kitchen_mateus -Seeds 0,1
 #>
 param(
-    [string[]]$Rooms = @("sala_hugo", "academy_3", "cozinha_mateus", "sala_rodrigo"),
+    [string[]]$Rooms = @("room_hugo", "academy_3", "kitchen_mateus", "room_rodrigo"),
     [int[]]$Seeds = @(0, 1, 2),
     [switch]$Distill,
     [switch]$DryRun,

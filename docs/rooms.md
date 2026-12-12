@@ -77,7 +77,7 @@ The app only sends rectangles that stand on the floor, with every value filled i
 
 ```powershell
 python -m ml_pipeline.rooms check                   # mistakes, what is missing, captures per setup
-python -m ml_pipeline.rooms draw --room sala_hugo   # pictures in docs/generated/figures/rooms
+python -m ml_pipeline.rooms draw --room room_hugo   # pictures in docs/generated/figures/rooms
 ```
 
 Always look at the picture after filling in a room: a swapped `x` and `y` is obvious there. Furniture that blocks the direct line between the boards is drawn in a darker color.
@@ -87,7 +87,7 @@ Always look at the picture after filling in a room: a swapped `x` and `y` is obv
 Give the setup's name with the room:
 
 ```powershell
-python -m ml_pipeline.data_collection.serial_collector --label fall_forward --room sala_hugo --setup corner_hifi
+python -m ml_pipeline.data_collection.serial_collector --label fall_forward --room room_hugo --setup corner_hifi
 ```
 
 The collector warns when the setup is not described, and records anyway.

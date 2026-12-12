@@ -71,7 +71,7 @@ class FakeServer {
               'model_id': key,
               'sha256': sha256.convert(value).toString(),
               'size': value.length,
-              'rooms': ['sala_hugo', 'academy_3'],
+              'rooms': ['room_hugo', 'academy_3'],
               'notes': 'Modelo $index',
               'created_at': now.add(Duration(days: index)).toIso8601String(),
             },

@@ -86,8 +86,8 @@ A wall that ends inside the room, such as a partition between a kitchen and a li
 6. Check the result:
 
 ```powershell
-python -m ml_pipeline.rooms check --room sala_hugo
-python -m ml_pipeline.rooms draw --room sala_hugo
+python -m ml_pipeline.rooms check --room room_hugo
+python -m ml_pipeline.rooms draw --room room_hugo
 ```
 
 ## Common mistakes

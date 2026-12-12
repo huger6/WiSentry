@@ -33,7 +33,15 @@ from ml_pipeline.training.labels import read_markers  # noqa: E402
 
 EXPERIMENTS_DIR = PROJECT_DIR / "dataset" / "experiments"
 GENERATION = re.compile(r"^test(\d+)_")
-ANGLES = [str(angle) for angle in range(0, 360, 30)]
+# Rotation sweep, antenna always up: positive angles turn counter-clockwise seen from above,
+# negative ones clockwise, so the full circle is 0..180 one way and -15..-165 the other.
+ANGLES = list(range(0, 181, 15)) + list(range(-15, -180, -15))
+
+
+def _angle(degrees: int) -> str:
+    """One name per orientation, in (-180, 180]: 345 and -15 are the same angle."""
+    degrees %= 360
+    return str(degrees - 360 if degrees > 180 else degrees)
 AUTO_MARKER_SKIP_S = 3.0  # Getting into position; check_recording wants falls 4 s or more in.
 FIELDS = ["time", "capture", "path", "phase", "height_m", "angle", "label", "rssi_dbm",
           "rate_hz", "strength", "other", "activity", "marker", "problems", "kept"]
@@ -223,18 +231,19 @@ def run_height(args) -> None:
 def run_rotation_link(args) -> None:
     height = f"{args.height:.2f}"
     print(f"\n=== Link sweep at {height} m: no falls, one short capture per angle ===")
-    print("    Turn the emitter about its antenna, not about the board's centre, together with its cable "
-          "and power bank. 0 = antenna toward the receiver; 'flat' = board lying down.")
+    print("    The antenna stays up. Turn the board about its antenna, not about the board's centre, "
+          "together with its cable and power bank. 0 = the orientation of the height phase; positive "
+          "angles turn counter-clockwise seen from above, negative ones clockwise.")
     for angle in args.angles:
         if _done(args, "rotation-link", height, angle):
             print(f"Angle {angle}: already recorded, skipped")
             continue
-        where = "lay the board flat" if angle == "flat" else f"turn the emitter to {angle} degrees"
         try:
             _capture_step(args, args.state_label, args.state_seconds, args.state_delay, "rotation-link",
                           height, angle,
-                          f"Angle {angle}: {where}. During the countdown go to your fixed spot, off the line "
-                          f"between the boards, and stay still for {args.state_seconds:g} s.", "this angle")
+                          f"Angle {angle}: turn the emitter to {angle} degrees. During the countdown go to your "
+                          f"fixed spot, off the line between the boards, and stay still for "
+                          f"{args.state_seconds:g} s.", "this angle")
         except Skip:
             print(f"  Skipped angle {angle}.")
     summarize(args)
@@ -356,9 +365,9 @@ def summarize(args) -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--name", default="sala_hugo_placement",
+    common.add_argument("--name", default="room_hugo_placement",
                         help="Experiment folder under dataset/experiments (default: %(default)s)")
-    common.add_argument("--room", default="sala_hugo", help="Room written to the captures' metadata")
+    common.add_argument("--room", default="room_hugo", help="Room written to the captures' metadata")
     common.add_argument("--person", help="Who falls, written to the captures' notes")
 
     recording = argparse.ArgumentParser(add_help=False, parents=[common])
@@ -381,8 +390,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     link = commands.add_parser("rotation-link", parents=[recording], help="Link sweep over angles, no falls")
     link.add_argument("--height", type=float, required=True, help="Antenna height in metres")
-    link.add_argument("--angles", nargs="+", default=ANGLES,
-                      help="Angles in degrees, and optionally 'flat' (default: every 30 degrees)")
+    link.add_argument("--angles", type=int, nargs="+", default=ANGLES,
+                      help="Angles in degrees, antenna up; positive = counter-clockwise seen from above, "
+                           "negative = clockwise (default: every 15 degrees, 0 to 180 and -15 to -165)")
     link.add_argument("--state-label", default="standing")
     link.add_argument("--state-seconds", type=float, default=20)
     link.add_argument("--state-delay", type=float, default=8)
@@ -390,7 +400,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     falls = commands.add_parser("rotation-falls", parents=[recording], help="Falls at a few angles")
     falls.add_argument("--height", type=float, required=True, help="Antenna height in metres")
-    falls.add_argument("--angles", nargs="+",
+    falls.add_argument("--angles", type=int, nargs="+",
                        help="Angles to fall at (default: best and worst RSSI of the link sweep, and 0)")
     falls.add_argument("--falls", type=int, default=3, help="Falls per angle (default: 3)")
     falls.set_defaults(run=run_rotation_falls)
@@ -399,6 +409,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     summary.set_defaults(run=summarize)
 
     args = parser.parse_args(argv)
+    if getattr(args, "angles", None):
+        args.angles = [_angle(angle) for angle in args.angles]  # results.csv keeps angles as text.
     args.data_dir = EXPERIMENTS_DIR / args.name
     args.results = args.data_dir / "results.csv"
     return args

@@ -65,7 +65,10 @@ def parse_args():
     parser.add_argument('--hotkey', default='F9', help='Global function key for event markers (default: F9). '
                         'Windows only: elsewhere each Enter in the terminal is a marker.')
     parser.add_argument('--segment-plan', type=Path, help='CSV with name,duration columns for sequential segments.')
-    parser.add_argument('--output', type=Path)
+    parser.add_argument('--output', type=Path, help='Capture CSV path; its logs go to logs/<stem>/ next to it.')
+    parser.add_argument('--data-dir', type=Path, default=DATA_DIR,
+                        help='Folder that holds <label>/test<N>_....csv and their logs (default: dataset/raw). '
+                             'Training reads only dataset/raw, so captures elsewhere stay out of it.')
     parser.add_argument('--raw-dump', type=Path,
                         help='Optional file for the exact bytes read from the serial port (no dataset default).')
     parser.add_argument('--firmware-config', type=Path,
@@ -307,8 +310,11 @@ def _unique_path(path: Path) -> Path:
     raise FileExistsError(f'Could not find an unused capture name for {path}')
 
 
-def get_next_generation():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+def get_next_generation(data_dir: Path | None = None):
+    """Reserve the next capture number. It counts captures in dataset/raw and in ``data_dir``,
+    so captures recorded elsewhere (--data-dir) never share a number with dataset ones."""
+    data_dir = data_dir or DATA_DIR
+    data_dir.mkdir(parents=True, exist_ok=True)
     try:
         current_generation = int(GENERATION_FILE.read_text(encoding='utf-8-sig').strip())
     except FileNotFoundError:
@@ -317,10 +323,11 @@ def get_next_generation():
         raise ValueError(f"'{GENERATION_FILE}' does not contain a valid generation number") from exc
     generations = []
     pattern = re.compile(r'^test(\d+)_.*\.csv$')
-    for path in DATA_DIR.rglob('*.csv'):
-        match = pattern.match(path.name)
-        if match:
-            generations.append(int(match.group(1)))
+    for folder in {DATA_DIR, data_dir}:
+        for path in folder.rglob('*.csv') if folder.is_dir() else ():
+            match = pattern.match(path.name)
+            if match:
+                generations.append(int(match.group(1)))
     next_generation = max(current_generation, max(generations, default=0)) + 1
     GENERATION_FILE.write_text(f'{next_generation}\n', encoding='utf-8')
     return next_generation
@@ -537,13 +544,12 @@ def main():
     warning = room_warning(_session_context(args))
     if warning:
         print(f'WARNING: {warning}', flush=True)
-    generation = get_next_generation()
+    generation = get_next_generation(args.data_dir)
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
-    output_path = _unique_path(args.output or DATA_DIR / args.label / f'test{generation}_{timestamp}.csv')
-    while (DATA_DIR / args.label / 'logs' / output_path.stem).exists():
-        output_path = _unique_path(output_path.with_name(f'{output_path.stem}_1{output_path.suffix}'))
+    output_path = _unique_path(args.output or args.data_dir / args.label / f'test{generation}_{timestamp}.csv')
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    log_dir = DATA_DIR / args.label / 'logs' / output_path.stem
+    # Logs sit next to the CSV, where _unique_path, check_recording and training look for them.
+    log_dir = output_path.parent / 'logs' / output_path.stem
     log_dir.mkdir(parents=True, exist_ok=True)
     stats_path = log_dir / f'{output_path.stem}.stats.csv'
     log_path = log_dir / f'{output_path.stem}.log'

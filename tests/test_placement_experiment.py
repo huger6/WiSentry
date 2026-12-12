@@ -1,0 +1,111 @@
+"""The placement experiment (tools/placement_experiment.py) and the collector's --data-dir."""
+import sys
+from pathlib import Path
+
+import pytest
+
+from ml_pipeline.data_collection import serial_collector
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import placement_experiment as experiment  # noqa: E402
+
+
+def _row(phase, height, angle="0", point="P0", rssi="", strength="", kept="1"):
+    row = dict.fromkeys(experiment.FIELDS, "")
+    row.update(phase=phase, height_m=height, point=point, angle=angle, rssi_dbm=rssi, strength=strength,
+               kept=kept)
+    return row
+
+
+def _args(tmp_path, *argv):
+    args = experiment.parse_args([*argv])
+    args.data_dir = tmp_path / "exp"
+    args.results = args.data_dir / "results.csv"
+    return args
+
+
+def test_rotation_falls_go_to_the_best_and_worst_rssi_of_the_sweep_and_to_zero():
+    rows = [_row("rotation-link", "0.65", "0", rssi="-50"),
+            _row("rotation-link", "0.65", "90", rssi="-44"),
+            _row("rotation-link", "0.65", "180", rssi="-58"),
+            _row("rotation-link", "0.65", "270", rssi="-40", kept="0"),     # Recorded again: ignored.
+            _row("rotation-link", "1.20", "30", rssi="-70")]                # Another height.
+    assert experiment.pick_angles(rows, "0.65") == ["90", "180", "0"]
+    assert experiment.pick_angles(rows, "0.650") == ["90", "180", "0"]
+    assert experiment.pick_angles([_row("rotation-link", "0.65", "0", rssi="-50")], "0.65") == ["0"]
+    assert experiment.pick_angles(rows, "0.15") == []
+
+
+def test_a_capture_recorded_again_is_kept_out_and_q_keeps_the_last_one(tmp_path, monkeypatch):
+    args = _args(tmp_path, "height", "--port", "X")
+    captures = iter(tmp_path / f"test{n}_x.csv" for n in (1, 2, 3))
+    monkeypatch.setattr(experiment, "_record", lambda *a: next(captures))
+    monkeypatch.setattr(experiment, "check_capture", lambda path: {
+        "label": "fall_forward", "rssi_dbm": -50.0, "rate_hz": 100.0, "problems": [], "notes": [],
+        "events": [{"strength": 12.0, "other": 2.0}]})
+    monkeypatch.setattr(experiment, "format_report", lambda report: "")
+    monkeypatch.setattr(experiment, "PROJECT_DIR", tmp_path)
+    answers = iter(["", "r", "", ""])            # start, redo, start again, keep
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    experiment._capture_step(args, "fall_forward", 20, 5, "height", "0.15", "P0", "0", "Fall")
+    rows = experiment._read(args.results)
+    assert [(row["capture"], row["kept"]) for row in rows] == [("test1_x", "0"), ("test2_x", "1")]
+    assert experiment._done(args, "height", "0.15", "P0", "0") == 1
+
+    answers = iter(["", "q"])
+    with pytest.raises(experiment.Quit):
+        experiment._capture_step(args, "fall_forward", 20, 5, "height", "0.15", "P1", "0", "Fall")
+    assert experiment._read(args.results)[-1]["kept"] == "1"
+
+
+def test_a_stopped_height_run_resumes_where_it_stopped(tmp_path, monkeypatch):
+    args = _args(tmp_path, "height", "--port", "X", "--heights", "0.15", "1.2", "--falls", "2",
+                 "--reference-falls", "1")
+    for row in (_row("height", "0.15", strength="40"), _row("height", "0.15", strength="50")):
+        experiment._append(args.results, row)
+    steps = []
+    monkeypatch.setattr(experiment, "_capture_step",
+                        lambda args, label, seconds, delay, phase, height, point, angle, text:
+                        steps.append((phase, height, point)))
+    monkeypatch.setattr(experiment, "summarize", lambda args: None)
+    experiment.run_height(args)
+    assert steps == [("height", "0.15", "P1")] * 2 + [("height", "1.20", "P0")] * 2 + \
+        [("height", "1.20", "P1")] * 2 + [("height-ref", "0.15", "P0")]
+
+
+def test_the_summary_compares_heights_with_the_points_of_one_height(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(experiment, "PROJECT_DIR", tmp_path)
+    args = _args(tmp_path, "summary")
+    for row in (_row("height", "0.15", strength="40"), _row("height", "0.15", strength="60"),
+                _row("height", "0.15", point="P1", strength="25"),
+                _row("height", "1.20", strength="5"), _row("height", "1.20", point="P1", strength="4"),
+                _row("height-ref", "0.15", strength="45")):
+        experiment._append(args.results, row)
+    experiment.summarize(args)
+    out = capsys.readouterr().out
+    assert "the strongest median is 8.9x the weakest" in out            # median 40 against 4.5
+    assert "Between the points of one height: up to 2.0x" in out         # 0.15 m: 50 against 25
+    assert "median 50x at the start, 45x at the end" in out
+
+
+def test_captures_of_another_folder_get_their_own_numbers_and_logs(tmp_path, monkeypatch):
+    raw, other = tmp_path / "raw", tmp_path / "experiments"
+    (raw / "walking").mkdir(parents=True)
+    (raw / "walking" / "test7_a.csv").touch()
+    (other / "standing").mkdir(parents=True)
+    (other / "standing" / "test12_b.csv").touch()
+    monkeypatch.setattr(serial_collector, "DATA_DIR", raw)
+    monkeypatch.setattr(serial_collector, "GENERATION_FILE", tmp_path / "generation.txt")
+    (tmp_path / "generation.txt").write_text("5\n")
+    assert serial_collector.get_next_generation() == 8
+    assert serial_collector.get_next_generation(other) == 13
+    assert (tmp_path / "generation.txt").read_text() == "13\n"
+    assert serial_collector.get_next_generation() == 14
+
+
+def test_logs_follow_the_capture_so_check_recording_finds_them():
+    source = (ROOT / "ml_pipeline" / "data_collection" / "serial_collector.py").read_text(encoding="utf-8")
+    assert "log_dir = output_path.parent / 'logs' / output_path.stem" in source
+    assert "DATA_DIR / args.label" not in source

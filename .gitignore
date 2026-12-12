@@ -9,6 +9,7 @@
 # room-aware model selection, so capture metadata is tracked.
 !dataset/raw/**/*.meta.json
 !dataset/archive/**/*.meta.json
+!dataset/experiments/**/*.meta.json
 *build/
 # menuconfig's backup of the previous configuration; the tracked sdkconfig is enough.
 sdkconfig.old

@@ -109,6 +109,7 @@ python -m ml_pipeline.preprocessing.sampling <capture.csv>        # sampling-rat
 python -m ml_pipeline.data_collection.shift_markers <test N> <seconds> [--dry-run]   # shift a capture's F9 markers (e.g. 14 -1)
 python ml_pipeline\preprocessing\check_csv.py <capture.csv> [--remove-anomalies]
 python -m ml_pipeline.rooms {check,draw} [--room sala_hugo]       # room descriptions: what is missing, pictures
+python tools\placement_experiment.py {height,rotation-link,rotation-falls,summary} [--port COM19]   # emitter height/rotation experiment, to dataset/experiments/ (out of training)
 .\clear_generation.ps1 [N] [-WhatIf]   # delete the latest N capture generations and everything derived from them
 python tools\mock_backend.py --token <token> [--port 8080] [--fail 503 --fail-count 3 --retry-after 5]   # local backend for the receiver's uplink
 python tools\provision.py --port COM19 {info,status,label,setup,finish,config,model,firmware,factory-reset}   # setup of detector_ble over USB
@@ -277,6 +278,7 @@ Read `docs/protocol.md` for the session semantics: START idempotency, which comm
 - Commits follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `wip:`). `main` is the PR base.
 - Captured data under `dataset/raw` is committed in some commits and cleared in others, for example after corrupted captures. `clear_generation.ps1` is the supported way to remove captures.
 - `dataset/archive/<batch>/` keeps captures that are out of use but not deleted, in the same layout as `dataset/raw/` and with a README per batch. Every tool reads only `dataset/raw/`, so archived captures are out of training. Since 2026-12-05 it holds the 49 sala_hugo falls of the old placement (`sala_hugo_corner_hifi`), replaced by falls with the emitter lowered.
+- `dataset/experiments/<name>/` holds captures recorded to answer one question (README there), in the layout of `dataset/raw/` and with normal labels. No tool reads it for training. The collector writes there with `--data-dir`; capture numbers stay shared with `dataset/raw/`, and logs always go to `logs/<stem>/` next to the CSV (also with `--output`).
 - A capture whose files end in `.bak` inside `dataset/raw/` is set aside and read by no tool; removing the suffix brings it back. `shift_markers` also writes `.events.csv.bak` backups next to captures still in use. The sala_hugo falls of 2026-12-05 come from two emitter positions 4 cm apart with the same metadata text: `fall_forward` 794–806 are strong (60×), the afternoon ones 811–852 weak (about 4×, like the old placement).
 - The markers of the sala_rodrigo event captures of 2026-12-10 (test956–962) were not pressed: F9 did not register, so they were placed afterwards on each capture's largest motion peak (lag 0 s; `dataset/data_per_label.md`, Known issues).
 - Generated outputs are gitignored and never committed: `dataset/processed/`, `docs/generated/figures/` and `docs/generated/processed/`. Regenerate them locally with the preprocessing and visualization CLIs. Training reports in `docs/generated/training/` are still tracked.

@@ -1,15 +1,23 @@
-"""Modelos e firmwares que a app pode instalar. Os ficheiros ficam na base de dados."""
+"""Modelos e firmwares que a app pode instalar. Os ficheiros ficam na base de dados.
 
-from dataclasses import dataclass
+Cada modelo traz também onde foi treinado e como se portou em cada sala (model_details e
+model_rooms), e as salas de treino ficam em training_rooms, para se escolher um modelo pelo
+tamanho da sala (model_choice.py).
+"""
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import re
 import struct
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from backend.app.models import Artifact, ArtifactContent
+from backend.app.models import Artifact, ArtifactContent, ModelDetails, ModelRoom, TrainingRoom
+from ml_pipeline.shared.rooms import current_room_name, parse_rooms, room_area
 
 
 KIND_MODEL = "model"
@@ -35,6 +43,8 @@ class ArtifactInfo:
 
     name: str
     rooms: list[str]
+    # Secção METADATA de um modelo (docs/model_package.md); vazia num firmware.
+    metadata: dict = field(default_factory=dict)
 
 
 def _check_name(name: str) -> str:
@@ -55,6 +65,7 @@ def read_model(data: bytes) -> ArtifactInfo:
 
     name = None
     rooms: list[str] = []
+    metadata: dict = {}
     offset, end = _WSM_HEADER_SIZE, len(data) - 32
     for _ in range(struct.unpack_from("<H", data, 12)[0]):
         if offset + 8 > end:
@@ -66,13 +77,15 @@ def read_model(data: bytes) -> ArtifactInfo:
         if kind == _WSM_SECTION_IDENTITY and payload:
             name = payload[1 : 1 + payload[0]].decode("ascii", errors="replace")
         elif kind == _WSM_SECTION_METADATA:
-            metadata = json.loads(payload)
-            found = metadata.get("rooms") if isinstance(metadata, dict) else None
-            rooms = [str(room) for room in found] if isinstance(found, list) else []
+            found = json.loads(payload)
+            metadata = found if isinstance(found, dict) else {}
+            found = metadata.get("rooms")
+            # Os pacotes exportados antes de 2026-12-12 têm os nomes antigos das salas.
+            rooms = [current_room_name(str(room)) for room in found] if isinstance(found, list) else []
         offset += 8 + (length + 3) // 4 * 4
     if name is None:
         raise ValueError("this model package has no identity")
-    return ArtifactInfo(_check_name(name), rooms)
+    return ArtifactInfo(_check_name(name), rooms, metadata)
 
 
 def read_firmware(data: bytes) -> ArtifactInfo:
@@ -96,14 +109,136 @@ def read_firmware(data: bytes) -> ArtifactInfo:
     return ArtifactInfo(_check_name(text(16)), [])
 
 
-def add_artifact(
+def save_training_rooms(session: Session, data: object) -> list[TrainingRoom]:
+    """Guarda as salas de dataset/rooms.json (já lido) como salas de treino, sem fazer commit.
+
+    Lança RoomError se o ficheiro tiver erros. As salas que já não estão no ficheiro ficam, porque
+    os modelos publicados podem ter sido treinados nelas.
+    """
+    rooms = parse_rooms(data)
+    saved = []
+    for name, room in rooms.items():
+        item = session.get(TrainingRoom, name) or TrainingRoom(room=name)
+        item.kind = room.kind
+        item.width_m, item.depth_m = room.size
+        item.area_m2 = room_area(room)
+        item.ceiling_m = room.ceiling
+        item.description = data["rooms"][name]
+        item.updated_at = datetime.now(timezone.utc)
+        session.add(item)
+        saved.append(item)
+    session.flush()
+    return saved
+
+
+def _number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) else None
+
+
+def _integer(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _text(value: object, size: int) -> str | None:
+    return value[:size] if isinstance(value, str) and value else None
+
+
+def _moment(value: object) -> datetime | None:
+    """Hora de treino do model card. Sem fuso horário é a de Portugal no inverno, UTC."""
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _save_model_details(
+    session: Session, artifact: Artifact, metadata: dict, catalog: dict
+) -> list[str]:
+    """Guarda como e onde o modelo foi treinado. Devolve as salas que não são salas de treino."""
+    details = session.get(ModelDetails, (KIND_MODEL, artifact.name))
+    if details is None:
+        details = ModelDetails(kind=KIND_MODEL, name=artifact.name)
+        session.add(details)
+    cv = catalog.get("cv") if isinstance(catalog.get("cv"), dict) else {}
+    details.run_id = _text(metadata.get("run_id"), 64)
+    details.arch = _text(metadata.get("arch"), 32)
+    details.split = _text(catalog.get("split") or metadata.get("split"), 16)
+    details.trained_at = _moment(catalog.get("trained"))
+    git = metadata.get("git") if isinstance(metadata.get("git"), dict) else {}
+    details.code_version = _text(catalog.get("code") or git.get("commit"), 40)
+    threshold = catalog.get("threshold", metadata.get("threshold"))
+    details.threshold = _number(threshold)
+    distilled = catalog.get("distilled")
+    details.distilled = distilled if isinstance(distilled, bool) else None
+    details.seeds = _integer(catalog.get("seeds"))
+    details.captures = _integer(catalog.get("captures"))
+    details.fall_captures = _integer(catalog.get("fall_captures"))
+    details.cv_fall_recall = _number(cv.get("fall_recall"))
+    details.cv_false_alarms_per_hour = _number(cv.get("false_alarms_per_hour"))
+    details.details = catalog
+    session.flush()  # As salas referem-se a este registo.
+
+    session.execute(
+        delete(ModelRoom).where(ModelRoom.kind == KIND_MODEL, ModelRoom.name == artifact.name)
+    )
+    known = set(
+        session.scalars(select(TrainingRoom.room).where(TrainingRoom.room.in_(artifact.rooms)))
+    )
+    found = catalog.get("rooms") if isinstance(catalog.get("rooms"), dict) else {}
+    found = {current_room_name(str(name)): entry for name, entry in found.items()}
+    unknown = []
+    for room in artifact.rooms:
+        if room not in known:
+            unknown.append(room)
+            continue
+        entry = found.get(room) if isinstance(found.get(room), dict) else {}
+        room_cv = entry.get("cv") if isinstance(entry.get("cv"), dict) else {}
+        setups = entry.get("setups") if isinstance(entry.get("setups"), dict) else {}
+        session.add(
+            ModelRoom(
+                kind=KIND_MODEL,
+                name=artifact.name,
+                room=room,
+                captures=_integer(entry.get("captures")),
+                fall_captures=_integer(entry.get("fall_captures")),
+                setups={str(key): value for key, value in setups.items() if _integer(value)},
+                data_fingerprint=_text(entry.get("data"), 64),
+                cv_fall_events=_integer(room_cv.get("fall_events")),
+                cv_fall_recall=_number(room_cv.get("fall_recall")),
+                cv_state_hours=_number(room_cv.get("state_hours")),
+                cv_false_alarms_per_hour=_number(room_cv.get("false_alarms_per_hour")),
+            )
+        )
+    return unknown
+
+
+@dataclass(frozen=True)
+class Published:
+    """Resultado de uma publicação."""
+
+    artifact: Artifact
+    # Salas de treino do modelo que não estão em training_rooms, e por isso não contam na escolha.
+    unknown_rooms: list[str] = field(default_factory=list)
+
+
+def publish(
     session: Session,
     kind: str,
     data: bytes,
     notes: str = "",
     replace: bool = False,
-) -> Artifact:
-    """Valida o ficheiro e guarda-o na base de dados."""
+    details: dict | None = None,
+) -> Published:
+    """Valida o ficheiro e guarda-o na base de dados, com os detalhes de um modelo.
+
+    ``details`` é o bloco "catalog" dos metadados (docs/model_package.md). Por omissão lê-se do
+    próprio pacote; os pacotes exportados antes dele existir recebem-no à parte.
+    """
     if kind not in MAX_SIZE:
         raise ValueError(f"unknown kind: {kind}")
     if len(data) > MAX_SIZE[kind]:
@@ -120,9 +255,15 @@ def add_artifact(
     if artifact is None:
         artifact = Artifact(kind=kind, name=info.name)
         session.add(artifact)
+    catalog = details if details is not None else info.metadata.get("catalog")
+    catalog = catalog if isinstance(catalog, dict) else {}
+    found = catalog.get("rooms")
     artifact.sha256 = digest
     artifact.size = len(data)
-    artifact.rooms = info.rooms
+    # Um pacote sem a lista de salas ainda pode trazê-las no catálogo.
+    artifact.rooms = info.rooms or (
+        sorted(current_room_name(str(room)) for room in found) if isinstance(found, dict) else []
+    )
     artifact.notes = notes
     session.flush()  # O ficheiro refere-se a este registo.
     content = session.get(ArtifactContent, (kind, info.name))
@@ -130,8 +271,38 @@ def add_artifact(
         session.add(ArtifactContent(kind=kind, name=info.name, content=data))
     else:
         content.content = data
-    session.commit()  # Registo e ficheiro juntos: a API nunca vê um sem o outro.
-    return artifact
+    unknown = (
+        _save_model_details(session, artifact, info.metadata, catalog)
+        if kind == KIND_MODEL
+        else []
+    )
+    session.commit()  # Registo, ficheiro e detalhes juntos: a API nunca vê um sem o outro.
+    return Published(artifact, unknown)
+
+
+def add_artifact(
+    session: Session,
+    kind: str,
+    data: bytes,
+    notes: str = "",
+    replace: bool = False,
+    details: dict | None = None,
+) -> Artifact:
+    """Valida o ficheiro e guarda-o na base de dados."""
+    return publish(session, kind, data, notes, replace, details).artifact
+
+
+def remove_artifact(session: Session, kind: str, name: str) -> bool:
+    """Apaga um modelo ou firmware publicado, com o ficheiro e os detalhes. Devolve se existia."""
+    artifact = session.get(Artifact, (kind, name))
+    if artifact is None:
+        return False
+    # Apaga tudo explicitamente: o SQLite dos testes não aplica o ON DELETE CASCADE.
+    for table in (ModelRoom, ModelDetails, ArtifactContent):
+        session.execute(delete(table).where(table.kind == kind, table.name == name))
+    session.delete(artifact)
+    session.commit()
+    return True
 
 
 def list_artifacts(session: Session, kind: str) -> list[Artifact]:

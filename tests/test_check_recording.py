@@ -9,7 +9,7 @@ SUBCARRIERS = 53
 FS = 100
 
 
-def _write_capture(path, seconds, burst_at_s=None, burst_scale=0.8, marker_after_s=1.0, room="sala_x"):
+def _write_capture(path, seconds, burst_at_s=None, burst_scale=0.8, marker_after_s=1.0, room="room_x"):
     """A raw capture with an optional 5 Hz burst (0.6 s) and one F9 marker after it."""
     rng = np.random.default_rng(int(seconds * 10 + burst_scale * 100))
     t = 1_000_000 + np.arange(int(seconds * FS)) * 10_000

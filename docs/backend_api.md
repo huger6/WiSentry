@@ -321,7 +321,8 @@ administrator can free the receiver with `python -m backend.app.release_device`.
 ## Room description
 
 A caregiver can describe the room of a receiver in the app: size, furniture, and where the
-receiver and the router are. It will be used to choose a model ([rooms.md](rooms.md)).
+receiver and the router are. Its size chooses a model
+([Choosing a model for a room](#choosing-a-model-for-a-room), [rooms.md](rooms.md)).
 
 | Endpoint | What it does |
 |---|---|
@@ -340,7 +341,8 @@ receiver and the router are. It will be used to choose a model ([rooms.md](rooms
 
 | Endpoint | Answer |
 |---|---|
-| `GET /v1/models` | `model_id`, `sha256`, `size`, `rooms`, `notes`, `created_at` of each model |
+| `GET /v1/models` | `model_id`, `sha256`, `size`, `rooms`, `notes`, `created_at` of each model, and its details (below) |
+| `POST /v1/models/recommendation` | The model for a room, chosen by its size ([below](#choosing-a-model-for-a-room)) |
 | `GET /v1/models/{model_id}/file` | The `.wsm` bytes |
 | `GET /v1/firmware` | `version`, `sha256`, `size`, `notes`, `created_at` of each `detector_ble` firmware |
 | `GET /v1/firmware/{version}/file` | The `.bin` bytes |
@@ -350,7 +352,53 @@ The app lists the models only; since 2026-12-05 it no longer installs firmwares,
 
 They need a Firebase ID token. The app checks the SHA-256 after the download, and the
 receiver checks the file again. There is no upload endpoint: an administrator publishes files
-with `python -m backend.app.add_artifact`.
+with `python -m backend.app.add_artifact`, or the newest training round at once with
+`python tools/publish_models.py`, and removes them with `python -m backend.app.remove_artifact`.
+
+**Model details** (since 2026-12-12, added fields; null for a model published without them):
+
+| Field | Meaning |
+|---|---|
+| `run_id`, `trained_at`, `threshold` | The training run, when it ran, and the package's alarm threshold on p(fall) |
+| `code_version` | Git commit of the training code: the models of one training round share it |
+| `split` | `capture`: tested on captures it did not see; `room`: on rooms it did not see |
+| `distilled`, `captures` | Whether the network is a distilled student; training captures |
+| `fall_recall`, `false_alarms_per_hour` | Cross-validation in all its training rooms, at `threshold` |
+| `current` | Trained on the newest captures, with the newest training code, in each of its rooms: only these are recommended |
+| `training_rooms` | Per room: `room`, `captures`, `fall_captures`, `setups` (captures per board placement), and `fall_recall`, `false_alarms_per_hour` on that room's captures |
+
+### Choosing a model for a room
+
+`POST /v1/models/recommendation` takes a room description, in the format of
+[`PUT .../room`](#room-description), and answers with the model to install. Only the size is
+used today:
+
+1. The training rooms (`dataset/rooms.json`) are compared with the room by their sides: short
+   side with short side, long with long. A room is **similar** when neither side differs by
+   more than 25 % (`max_size_difference`, ln 1.25).
+2. With a similar room (`basis: "similar_room"`), the current models trained in the most similar
+   one are ranked by their cross-validation results on that room's captures: most falls found
+   among those with at most 10 false alarms per hour (`max_false_alarms_per_hour`), then fewest
+   false alarms.
+3. Without one (`basis: "general"`), the same rule ranks, on the results in all rooms, the
+   current models trained in the most rooms. `basis: "none"`: no published model has details.
+
+| Field | Meaning |
+|---|---|
+| `width_m`, `depth_m`, `area_m2` | The described room |
+| `basis`, `room` | Why the model was chosen, and the training room whose results decided (null in `general`) |
+| `training_rooms` | Every training room from the most similar: `room`, `kind`, `width_m`, `depth_m`, `area_m2`, `size_difference`, `similar` |
+| `model` | The recommended model, with the fields of `GET /v1/models` plus `result`: `room`, `fall_recall`, `false_alarms_per_hour` that decided. Null with `basis: "none"` |
+| `alternatives` | The other candidates, best first |
+
+A model is **current** when, for each of its rooms, it was trained on the same captures and with
+the same training code (`code_version`) as that room's reference model: the one with the most
+captures of the room (`training_rooms[].captures`, compared by a fingerprint of the capture
+list), and the newest of those. So models of older training rounds are never recommended, even
+when they were trained on the same captures; current models were tested on the same captures,
+so their results compare. Models of `split: "room"` are never recommended: their
+per-room results come from rooms they did not see. A wrong description answers 422, like the
+room endpoint.
 
 ## What the real backend must implement
 

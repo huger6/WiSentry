@@ -8,6 +8,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../models/room_description.dart';
 import '../../services/app_controller.dart';
 import '../../services/backend_api.dart';
 import '../../services/provisioning_protocol.dart';
@@ -84,8 +85,14 @@ class _SetupPageState extends State<SetupPage> {
   String? _accountError;
   bool _roomDescribed = false;
 
+  /// A sala do recetor, para a API sugerir um modelo. Nula enquanto não foi medida.
+  RoomDescription? _roomDescription;
+
   /// Modelos publicados na API. Carregados ao abrir o passo do modelo.
   Future<List<ServerModel>>? _models;
+
+  /// O modelo que a API sugere para a sala. Pedido ao abrir o passo do modelo.
+  Future<ModelRecommendation?>? _recommendation;
 
   BackendApi? get _api => widget.controller.api;
 
@@ -135,6 +142,8 @@ class _SetupPageState extends State<SetupPage> {
       _linkAccount = false;
       _linked = null;
       _roomDescribed = false;
+      _roomDescription = null;
+      _recommendation = null;
       _done.removeAll(SetupStep.values);
       _skipped.clear();
       _ssid.text = info.wifiSsid;
@@ -189,7 +198,11 @@ class _SetupPageState extends State<SetupPage> {
     try {
       final room = await widget.controller.roomStore(deviceId).load();
       if (mounted && deviceId == _checkedDeviceId) {
-        setState(() => _roomDescribed = room != null);
+        setState(() {
+          _roomDescribed = room != null;
+          _roomDescription = room;
+          _recommendation = null; // A sugestão depende das medidas.
+        });
       }
     } on Exception {
       // Sem resposta, a página das dimensões pergunta outra vez.
@@ -284,6 +297,7 @@ class _SetupPageState extends State<SetupPage> {
     if (!saved || !mounted) return;
     widget.controller.roomSaved(deviceId);
     _roomDescribed = true;
+    unawaited(_loadRoom(deviceId));
     _next();
   }
 
@@ -318,6 +332,8 @@ class _SetupPageState extends State<SetupPage> {
     _checkedDeviceId = null;
     _remembered = null;
     _saved = false;
+    _roomDescription = null;
+    _recommendation = null;
     _done.clear();
     _skipped.clear();
     for (final field in [_labelCode, _ssid, _password, _room, _token]) {
@@ -835,10 +851,15 @@ class _SetupPageState extends State<SetupPage> {
     final info = _service.info;
     final ready = !_service.busy && _service.connected;
     final api = _api;
-    if (api != null) _models ??= api.listModels();
+    final room = _roomDescription;
+    if (api != null) {
+      _models ??= api.listModels();
+      if (room != null) _recommendation ??= api.recommendModel(room);
+    }
     return [
       _header(
-        'O recetor já traz um modelo. Só precisa de mudar se lhe tiverem pedido.',
+        'O recetor já traz um modelo. Com as medidas da sala, a app sugere o '
+        'que se portou melhor na sala de treino mais parecida.',
       ),
       ActionTile(
         icon: Icons.memory,
@@ -857,6 +878,28 @@ class _SetupPageState extends State<SetupPage> {
           onPressed: ready ? _service.useDefaultModel : null,
           child: const Text('Voltar ao modelo incluído'),
         ),
+      if (api != null) ...[
+        const SectionTitle('Sugerido para esta sala'),
+        if (room == null)
+          NoticeBox(
+            'Meça a sala para a app sugerir o modelo mais adequado ao tamanho '
+            'dela.',
+            icon: Icons.straighten,
+            action: 'Medir a sala',
+            onAction: () => _go(SetupStep.room),
+          )
+        else
+          FutureBuilder<ModelRecommendation?>(
+            future: _recommendation,
+            builder: (context, snapshot) => _Suggestion(
+              snapshot: snapshot,
+              installed: info?.modelId,
+              onInstall: ready ? _install : null,
+              onRetry: () =>
+                  setState(() => _recommendation = api.recommendModel(room)),
+            ),
+          ),
+      ],
       const SectionTitle('Modelos no servidor'),
       if (api == null)
         const NoticeBox('Na demonstração não há servidor, nem modelos.')
@@ -962,6 +1005,112 @@ class _SetupPageState extends State<SetupPage> {
   );
 }
 
+/// Percentagem sem casas decimais: 0,724 → "72 %".
+String _percent(double share) => '${(share * 100).round()} %';
+
+/// Uma casa decimal, com vírgula: 3,16 → "3,2".
+String _decimal(double value) => value.toStringAsFixed(1).replaceAll('.', ',');
+
+/// O modelo que a API sugere para a sala, e porquê.
+class _Suggestion extends StatelessWidget {
+  const _Suggestion({
+    required this.snapshot,
+    required this.installed,
+    required this.onInstall,
+    required this.onRetry,
+  });
+
+  final AsyncSnapshot<ModelRecommendation?> snapshot;
+  final String? installed;
+
+  /// Nulo enquanto não se pode enviar nada ao recetor.
+  final ValueChanged<ServerModel>? onInstall;
+  final VoidCallback onRetry;
+
+  /// "numa cozinha", "num quarto"...
+  static String _inKind(String? code) {
+    final kind = RoomKind.values
+        .where((kind) => kind.code == code && kind != RoomKind.other)
+        .firstOrNull;
+    if (kind == null) return 'numa sala';
+    const masculine = {RoomKind.bedroom, RoomKind.hallway, RoomKind.office};
+    return '${masculine.contains(kind) ? 'num' : 'numa'} '
+        '${kind.label.toLowerCase()}';
+  }
+
+  static String _results(ModelProposal proposal) {
+    final (recall, alarms) = (proposal.fallRecall, proposal.falseAlarmsPerHour);
+    if (recall == null || alarms == null) return 'Sem resultados de testes.';
+    return 'Nos testes detetou ${_percent(recall)} das quedas, com '
+        '${_decimal(alarms)} falsos alarmes por hora de atividade.';
+  }
+
+  static String _reason(ModelRecommendation recommendation) {
+    final size =
+        '${formatMetres(recommendation.width)} × '
+        '${formatMetres(recommendation.depth)} m';
+    if (recommendation.similarRoom case final room?) {
+      return 'Treinámos ${_inKind(room.kind)} de ${formatMetres(room.width)} × '
+          '${formatMetres(room.depth)} m, parecida com esta ($size). Este foi o '
+          'modelo que melhor se portou nos testes dessa sala.';
+    }
+    return 'Nenhuma sala onde treinámos tem medidas parecidas com esta '
+        '($size). Por isso sugere o modelo treinado em mais salas, que pode falhar '
+        'mais numa sala nova.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (snapshot.hasError) {
+      return NoticeBox(
+        '${snapshot.error}',
+        tone: Tone.warning,
+        action: 'Tentar de novo',
+        onAction: onRetry,
+      );
+    }
+    if (snapshot.connectionState != ConnectionState.done) {
+      return const LinearProgressIndicator();
+    }
+    final recommendation = snapshot.data;
+    final proposal = recommendation?.model;
+    if (recommendation == null) {
+      return const NoticeBox(
+        'Este servidor ainda não sugere modelos. Escolha da lista, se lhe tiverem '
+        'pedido.',
+      );
+    }
+    if (proposal == null) {
+      return const NoticeBox(
+        'O servidor ainda não tem modelos com resultados por sala. O modelo '
+        'incluído no recetor serve.',
+      );
+    }
+    final model = proposal.model;
+    final inUse = model.name == installed;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ActionTile(
+          icon: Icons.recommend_outlined,
+          tone: inUse ? Tone.ok : Tone.info,
+          title: model.name,
+          subtitle: _results(proposal),
+          trailing: inUse ? const Chip(label: Text('Em uso')) : null,
+          onTap: inUse || onInstall == null ? null : () => onInstall!(model),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+          child: Text(
+            _reason(recommendation),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Os modelos que a API oferece, com o que está em uso marcado.
 class _ServerModels extends StatelessWidget {
   const _ServerModels({
@@ -1008,6 +1157,7 @@ class _ServerModels extends StatelessWidget {
                 if (model.rooms.isNotEmpty)
                   'Treinado em ${model.rooms.length} '
                       '${model.rooms.length == 1 ? 'sala' : 'salas'}',
+                if (model.current) 'Com os dados mais recentes',
                 if (model.createdAt case final date?)
                   'Publicado a ${localizations.formatMediumDate(date.toLocal())}',
               ].join(' · '),

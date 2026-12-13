@@ -3,7 +3,7 @@
 Compares the default training augmentation with a wider random gain, and with a wider gain plus more noise.
 
 .DESCRIPTION
-Background (2026-12-05): fall strength depends on the exact board placement. In sala_hugo, moving the
+Background (2026-12-05): fall strength depends on the exact board placement. In room_hugo, moving the
 emitter about 4 cm changed the falls from about 49x to about 4x their capture's median. The dataset
 now mixes strong and weak falls, and the strong ones come from one placement only, so a model can learn
 "strong window = fall". These runs test whether hiding the overall level helps:
@@ -19,7 +19,7 @@ GPU training is not deterministic, and two identical runs can differ by about 6 
 repeats before reading a difference as real.
 
 What to compare, per report and in summary.md:
-  - fall recall and false alarms per hour (pooled, and by room: sala_hugo is the room this targets)
+  - fall recall and false alarms per hour (pooled, and by room: room_hugo is the room this targets)
   - window AP and the seed spread
 
 Each run starts only when the previous one has finished. A failed run is reported and the next one
@@ -29,8 +29,8 @@ Each run's output is shown live and saved to models\runs\comparison_logs\<start 
 Do not start another training at the same time: they would share the GPU and stall.
 
 .PARAMETER Rooms
-Rooms to train on (the `room` value in each capture's metadata). Default: sala_hugo, academy_3,
-cozinha_mateus and sala_rodrigo.
+Rooms to train on (the `room` value in each capture's metadata). Default: room_hugo, academy_3,
+kitchen_mateus and room_rodrigo.
 
 .PARAMETER Seeds
 Seeds of each run (default 0 1 2).
@@ -48,10 +48,10 @@ Python interpreter to use (default: the project's .venv).
 .\run_augmentation_comparison.ps1
 .\run_augmentation_comparison.ps1 -DryRun
 .\run_augmentation_comparison.ps1 -Repeats 1
-.\run_augmentation_comparison.ps1 -Rooms sala_hugo,academy_3 -Seeds 0,1
+.\run_augmentation_comparison.ps1 -Rooms room_hugo,academy_3 -Seeds 0,1
 #>
 param(
-    [string[]]$Rooms = @("sala_hugo", "academy_3", "cozinha_mateus", "sala_rodrigo"),
+    [string[]]$Rooms = @("room_hugo", "academy_3", "kitchen_mateus", "room_rodrigo"),
     [int[]]$Seeds = @(0, 1, 2),
     [ValidateRange(1, 10)]
     [int]$Repeats = 2,

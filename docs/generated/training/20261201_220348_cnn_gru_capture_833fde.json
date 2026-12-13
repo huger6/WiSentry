@@ -100,10 +100,10 @@
       "channels": 52,
       "rooms": [
         "academy_3",
-        "cozinha_mateus",
-        "sala_grande_multiusos",
-        "sala_hugo",
-        "sala_rodrigo"
+        "kitchen_mateus",
+        "room_grande_multiusos",
+        "room_hugo",
+        "room_rodrigo"
       ],
       "excluded": [
         {
@@ -258,7 +258,7 @@
   },
   "gate": false,
   "rooms": [
-    "sala_rodrigo"
+    "room_rodrigo"
   ],
   "exclude_labels": null,
   "init_from": null,
@@ -445,7 +445,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 10,
@@ -713,7 +713,7 @@
           {
             "capture": "test539_20261201_175644_131677",
             "label": "fall_forward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               12.78
             ]
@@ -721,7 +721,7 @@
           {
             "capture": "test574_20261201_185942_825139",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               29.1
             ]
@@ -729,7 +729,7 @@
           {
             "capture": "test556_20261201_181237_623729",
             "label": "fall_side_left",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               7.26
             ]
@@ -881,7 +881,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 10,
@@ -1243,7 +1243,7 @@
           {
             "capture": "test556_20261201_181237_623729",
             "label": "fall_side_left",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               7.5
             ]
@@ -1395,7 +1395,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 10,
@@ -1915,7 +1915,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -2314,7 +2314,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -2576,7 +2576,7 @@
           {
             "capture": "test575_20261201_190024_899364",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               29.1
             ]
@@ -2725,7 +2725,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -3033,7 +3033,7 @@
           {
             "capture": "test582_20261201_193318_728012",
             "label": "standing",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               6.3,
               30.54,
@@ -3196,7 +3196,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -3575,7 +3575,7 @@
           {
             "capture": "test569_20261201_185617_366187",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               25.98
             ]
@@ -3583,7 +3583,7 @@
           {
             "capture": "test570_20261201_185657_652367",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               27.18
             ]
@@ -3591,7 +3591,7 @@
           {
             "capture": "test553_20261201_181033_731107",
             "label": "fall_side_left",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               7.02
             ]
@@ -3599,7 +3599,7 @@
           {
             "capture": "test582_20261201_193318_728012",
             "label": "standing",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               5.34,
               30.06,
@@ -3764,7 +3764,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -4088,7 +4088,7 @@
           {
             "capture": "test534_20261201_174713_573717",
             "label": "fall_backward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               7.98
             ]
@@ -4096,7 +4096,7 @@
           {
             "capture": "test569_20261201_185617_366187",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               26.7
             ]
@@ -4104,7 +4104,7 @@
           {
             "capture": "test570_20261201_185657_652367",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               28.38
             ]
@@ -4112,7 +4112,7 @@
           {
             "capture": "test553_20261201_181033_731107",
             "label": "fall_side_left",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               7.26
             ]
@@ -4120,7 +4120,7 @@
           {
             "capture": "test582_20261201_193318_728012",
             "label": "standing",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               6.3,
               30.3,
@@ -4281,7 +4281,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -4800,7 +4800,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -5013,7 +5013,7 @@
           {
             "capture": "test565_20261201_182452_532200",
             "label": "pet",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               257.34
             ],
@@ -5084,7 +5084,7 @@
           {
             "capture": "test545_20261201_180036_284297",
             "label": "fall_forward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               5.34
             ]
@@ -5092,7 +5092,7 @@
           {
             "capture": "test561_20261201_181749_271098",
             "label": "fall_side_right",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               5.34
             ]
@@ -5100,7 +5100,7 @@
           {
             "capture": "test581_20261201_192539_385554",
             "label": "walking",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               203.34
             ]
@@ -5243,7 +5243,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -5532,7 +5532,7 @@
           {
             "capture": "test545_20261201_180036_284297",
             "label": "fall_forward",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               5.34
             ]
@@ -5540,7 +5540,7 @@
           {
             "capture": "test561_20261201_181749_271098",
             "label": "fall_side_right",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               5.34
             ]
@@ -5683,7 +5683,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -6088,7 +6088,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -6476,7 +6476,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -6727,7 +6727,7 @@
           {
             "capture": "test568_20261201_185534_365894",
             "label": "fall_recovered",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               24.3
             ]
@@ -6735,7 +6735,7 @@
           {
             "capture": "test563_20261201_181903_194052",
             "label": "fall_side_right",
-            "room": "sala_rodrigo",
+            "room": "room_rodrigo",
             "times_s": [
               10.62
             ]
@@ -6877,7 +6877,7 @@
         }
       ],
       "operating_points_by_room": {
-        "sala_rodrigo": [
+        "room_rodrigo": [
           {
             "threshold": 0.02,
             "fall_events": 9,
@@ -7523,7 +7523,7 @@
       }
     ],
     "operating_points_by_room": {
-      "sala_rodrigo": [
+      "room_rodrigo": [
         {
           "fall_events": 46,
           "fall_detected": 43,
@@ -7824,7 +7824,7 @@
         {
           "capture": "test582_20261201_193318_728012",
           "label": "standing",
-          "room": "sala_rodrigo",
+          "room": "room_rodrigo",
           "times_s": [
             32.22,
             46.14,

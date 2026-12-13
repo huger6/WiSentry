@@ -154,3 +154,29 @@ def test_the_automatic_marker_leaves_out_getting_into_position(tmp_path):
     capture.write_text("\n".join(lines) + "\n")
     assert (largest_peak_us(capture) - 1_000_000) / 1e6 < 3
     assert (largest_peak_us(capture, skip_s=3) - 1_000_000) / 1e6 == pytest.approx(9.3, abs=0.4)
+
+
+def test_experiment_captures_never_reach_training():
+    from ml_pipeline.training.config import RAW_DIR
+    from ml_pipeline.training.dataset import discover_captures
+
+    experiments = (ROOT / "dataset" / "experiments").resolve()
+    assert RAW_DIR.resolve() == (ROOT / "dataset" / "raw").resolve()
+    assert experiment.EXPERIMENTS_DIR.resolve() == experiments
+    assert not experiments.is_relative_to(RAW_DIR.resolve())
+    assert not any(path.resolve().is_relative_to(experiments) for path in discover_captures(RAW_DIR))
+    # No experiment capture was copied into dataset/raw under the same name.
+    raw_names = {path.name for path in RAW_DIR.rglob("test*.csv")}
+    assert not raw_names & {path.name for path in experiments.rglob("test*.csv")}
+
+
+def test_the_rotation_sweep_goes_every_15_degrees_both_ways_with_the_antenna_up():
+    args = experiment.parse_args(["rotation-link", "--port", "X", "--height", "0.9"])
+    assert args.angles == [str(a) for a in range(0, 181, 15)] + [str(a) for a in range(-15, -180, -15)]
+    assert len(set(args.angles)) == 24                                  # The full circle, once.
+    clockwise = experiment.parse_args(["rotation-link", "--port", "X", "--height", "0.9",
+                                       "--angles", "-15", "-30", "345", "-180", "360"])
+    assert clockwise.angles == ["-15", "-30", "-15", "180", "0"]        # One name per orientation.
+    assert experiment.parse_args(["rotation-falls", "--port", "X", "--height", "0.9", "--angles", "45", "0"]).angles == ["45", "0"]
+    with pytest.raises(SystemExit):
+        experiment.parse_args(["rotation-link", "--port", "X", "--height", "0.9", "--angles", "flat"])

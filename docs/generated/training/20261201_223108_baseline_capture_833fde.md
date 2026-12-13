@@ -2,7 +2,7 @@
 
 - Model: `baseline`; split: `capture`; seeds: [0]
 - Dataset: `3e1fb7e233-655f2d` (band `movement`, normalization `none`), 52 captures, 46 fall events
-- Rooms: sala_rodrigo
+- Rooms: room_rodrigo
 - Window 4.0 s, hop 0.25 s; gate: False
 - Threshold: fixed 0.7; final model 0.7
 
@@ -39,14 +39,14 @@ Every false alarm of every fold and seed, at each fold's threshold. *When* is th
 
 | Capture | Label | Room | False alarms | Models that fired | When (s) |
 |---|---|---|---|---|---|
-| `test582_20261201_193318_728012` | standing | sala_rodrigo | 4 | 1/1 | 31.7, 72.3, 96.8, 106.9 |
-| `test544_20261201_180002_272847` | fall_forward | sala_rodrigo | 1 | 1/1 | 8.2 |
-| `test555_20261201_181157_566391` | fall_side_left | sala_rodrigo | 1 | 1/1 | 11.1 |
-| `test566_20261201_185350_390693` | fall_recovered | sala_rodrigo | 1 | 1/1 | 26.7 |
-| `test568_20261201_185534_365894` | fall_recovered | sala_rodrigo | 1 | 1/1 | 19.3 |
-| `test572_20261201_185818_291554` | fall_recovered | sala_rodrigo | 1 | 1/1 | 23.1 |
-| `test574_20261201_185942_825139` | fall_recovered | sala_rodrigo | 1 | 1/1 | 28.6 |
-| `test575_20261201_190024_899364` | fall_recovered | sala_rodrigo | 1 | 1/1 | 29.1 |
+| `test582_20261201_193318_728012` | standing | room_rodrigo | 4 | 1/1 | 31.7, 72.3, 96.8, 106.9 |
+| `test544_20261201_180002_272847` | fall_forward | room_rodrigo | 1 | 1/1 | 8.2 |
+| `test555_20261201_181157_566391` | fall_side_left | room_rodrigo | 1 | 1/1 | 11.1 |
+| `test566_20261201_185350_390693` | fall_recovered | room_rodrigo | 1 | 1/1 | 26.7 |
+| `test568_20261201_185534_365894` | fall_recovered | room_rodrigo | 1 | 1/1 | 19.3 |
+| `test572_20261201_185818_291554` | fall_recovered | room_rodrigo | 1 | 1/1 | 23.1 |
+| `test574_20261201_185942_825139` | fall_recovered | room_rodrigo | 1 | 1/1 | 28.6 |
+| `test575_20261201_190024_899364` | fall_recovered | room_rodrigo | 1 | 1/1 | 29.1 |
 
 ## Folds
 

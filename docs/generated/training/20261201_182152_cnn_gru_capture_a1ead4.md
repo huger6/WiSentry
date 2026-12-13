@@ -2,7 +2,7 @@
 
 - Model: `cnn_gru`; split: `capture`; seeds: [0, 1, 2]
 - Dataset: `3e1fb7e233-655f2d` (band `movement`, normalization `none`), 266 captures, 96 fall events
-- Rooms: sala_hugo, academy_3
+- Rooms: room_hugo, academy_3
 - Window 4.0 s, hop 0.25 s; gate: False
 - Threshold: fixed 0.8; final model 0.8
 - Parameters: 21601; MACs/window: 2733552; per-hop latency: 2.32 ms; train throughput: 3.83e+04 windows/s
@@ -93,7 +93,7 @@ Seed ensemble:
 | 0.9 | 0.617 (29/47) | 2.47 | 0.025 | 0.806 (29/36) |
 | 0.95 | 0.617 (29/47) | 0 | 0.025 | 0.967 (29/30) |
 
-### sala_hugo
+### room_hugo
 
 | Threshold | Fall recall (events) | False alarms / h (states) | False alarms per non-fall event | Alarms that were falls |
 |---|---|---|---|---|
@@ -134,23 +134,23 @@ Every false alarm of every fold and seed, at each fold's threshold. *When* is th
 | Capture | Label | Room | False alarms | Models that fired | When (s) |
 |---|---|---|---|---|---|
 | `test278_20261125_165916_864906` | chores | academy_3 | 18 | 3/3 | 7.8 ×3, 26.7 ×2, 47.6, 48.8, 62.2, 64.4, 80.6 ×2, 95.8 ×3, 134.5 ×3, 152.5 |
-| `test220_20261122_152816_571072` | random | sala_hugo | 15 | 3/3 | 5.3 ×2, 42.1, 172.6, 176.0 ×2, 191.1, 196.1, 200.0, 221.6, 228.5, 308.5, 353.8 ×2, 381.2 |
+| `test220_20261122_152816_571072` | random | room_hugo | 15 | 3/3 | 5.3 ×2, 42.1, 172.6, 176.0 ×2, 191.1, 196.1, 200.0, 221.6, 228.5, 308.5, 353.8 ×2, 381.2 |
 | `test230_20261124_190919_746289` | walking | academy_3 | 14 | 3/3 | 13.7, 39.9, 55.7 ×2, 67.7, 127.0 ×2, 145.7 ×3, 161.8, 200.5, 223.5, 238.6 |
-| `test207_20261122_124504_680940` | random | sala_hugo | 10 | 3/3 | 6.1 ×2, 54.1, 93.7, 109.0, 169.7 ×2, 196.9, 219.9, 230.7 |
+| `test207_20261122_124504_680940` | random | room_hugo | 10 | 3/3 | 6.1 ×2, 54.1, 93.7, 109.0, 169.7 ×2, 196.9, 219.9, 230.7 |
 | `test277_20261125_165552_470082` | chores | academy_3 | 10 | 3/3 | 16.9 ×3, 32.5 ×2, 65.6 ×2, 72.1, 82.1 ×2 |
-| `test223_20261122_171113_786310` | chores | sala_hugo | 8 | 3/3 | 10.2 ×3, 106.5 ×3, 117.3 ×2 |
-| `test224_20261122_172340_777847` | random | sala_hugo | 8 | 2/3 | 24.5, 56.9, 351.2, 352.4, 388.1, 391.7, 502.9, 664.1 |
-| `test218_20261122_151816_869563` | walking | sala_hugo | 7 | 3/3 | 50.3 ×2, 82.7 ×3, 129.4, 165.9 |
-| `test208_20261122_125107_579025` | walking | sala_hugo | 6 | 2/3 | 47.1, 68.5, 85.7, 99.5 ×2, 111.4 |
+| `test223_20261122_171113_786310` | chores | room_hugo | 8 | 3/3 | 10.2 ×3, 106.5 ×3, 117.3 ×2 |
+| `test224_20261122_172340_777847` | random | room_hugo | 8 | 2/3 | 24.5, 56.9, 351.2, 352.4, 388.1, 391.7, 502.9, 664.1 |
+| `test218_20261122_151816_869563` | walking | room_hugo | 7 | 3/3 | 50.3 ×2, 82.7 ×3, 129.4, 165.9 |
+| `test208_20261122_125107_579025` | walking | room_hugo | 6 | 2/3 | 47.1, 68.5, 85.7, 99.5 ×2, 111.4 |
 | `test227_20261124_183834_557085` | random | academy_3 | 6 | 3/3 | 32.6 ×2, 135.7, 162.7 ×2, 586.6 |
 | `test226_20261124_183126_155659` | random | academy_3 | 5 | 3/3 | 8.7, 259.1 ×2, 284.1 ×2 |
-| `test116_20261121_194411_306419` | lie_down_fast | sala_hugo | 3 | 3/3 | 7.1 ×3 |
-| `test122_20261121_194920_414880` | sit_abrupt | sala_hugo | 3 | 3/3 | 6.7 ×2, 15.7 |
-| `test139_20261122_104453_541386` | stumble_recovered | sala_hugo | 3 | 3/3 | 7.2 ×3 |
-| `test143_20261122_104723_622966` | stumble_recovered | sala_hugo | 3 | 3/3 | 6.3 ×2, 7.7 |
-| `test182_20261122_113712_515637` | door_pass | sala_hugo | 3 | 3/3 | 11.7 ×3 |
-| `test184_20261122_113814_559825` | door_pass | sala_hugo | 3 | 3/3 | 7.5 ×3 |
-| `test186_20261122_113922_573988` | door_pass | sala_hugo | 3 | 3/3 | 6.5 ×3 |
+| `test116_20261121_194411_306419` | lie_down_fast | room_hugo | 3 | 3/3 | 7.1 ×3 |
+| `test122_20261121_194920_414880` | sit_abrupt | room_hugo | 3 | 3/3 | 6.7 ×2, 15.7 |
+| `test139_20261122_104453_541386` | stumble_recovered | room_hugo | 3 | 3/3 | 7.2 ×3 |
+| `test143_20261122_104723_622966` | stumble_recovered | room_hugo | 3 | 3/3 | 6.3 ×2, 7.7 |
+| `test182_20261122_113712_515637` | door_pass | room_hugo | 3 | 3/3 | 11.7 ×3 |
+| `test184_20261122_113814_559825` | door_pass | room_hugo | 3 | 3/3 | 7.5 ×3 |
+| `test186_20261122_113922_573988` | door_pass | room_hugo | 3 | 3/3 | 6.5 ×3 |
 | `test259_20261125_163555_960224` | fall_side_right | academy_3 | 3 | 3/3 | 5.7 ×3 |
 | `test260_20261125_163651_943240` | fall_side_right | academy_3 | 3 | 3/3 | 5.3 ×3 |
 

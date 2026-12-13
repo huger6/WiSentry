@@ -30,6 +30,10 @@ The SQL scripts reproduce `backend/app/models.py` for PostgreSQL and Neon:
 7. [`sql/007_caregiver_phone.sql`](sql/007_caregiver_phone.sql): adds `caregivers.phone`.
 8. [`sql/008_heartbeat_every_minute.sql`](sql/008_heartbeat_every_minute.sql): moves the
    receivers registered with the old 300 s heartbeat interval to 60 s. No table changes.
+9. [`sql/009_model_catalog.sql`](sql/009_model_catalog.sql): adds `training_rooms` (the rooms
+   of `dataset/rooms.json` with their sizes), `model_details` and `model_rooms` (where each
+   model was trained and how it did in each room), used to choose a model by the size of a
+   room. Existing tables are not changed; models published before it must be published again.
 
 These scripts are the only way to create or change the tables. The API, the worker
 and the administrative commands no longer create them: at startup they check the
@@ -37,13 +41,14 @@ tables and columns, and stop with the list of what is missing.
 
 Run each complete script once, in this order, before starting the API:
 
-- **Fresh database:** execute all eight, from `001` to `008`.
-- **Existing v1 database with only `devices` and `device_events`:** execute `002` to `008`.
+- **Fresh database:** execute all nine, from `001` to `009`.
+- **Existing v1 database with only `devices` and `device_events`:** execute `002` to `009`.
 - **Database that already has the seven tables** (from the scripts, or created by an
-  older API version): execute `003` to `008`.
+  older API version): execute `003` to `009`.
 - **Database that also has the four tables of `004`** (the API of the BLE branch ran on
-  it, and created them at startup): execute `003` and `005` to `008`.
-- **Database already at `007`:** execute `008`.
+  it, and created them at startup): execute `003` and `005` to `009`.
+- **Database already at `007`:** execute `008` and `009`.
+- **Database already at `008`:** execute `009`.
 
 In pgAdmin, select the target database, open its Query Tool, open the SQL file
 and execute it with F5. In Neon, select the target database in the SQL Editor,
@@ -91,6 +96,7 @@ The app's caregiver endpoints are:
 - `PATCH` and `DELETE /v1/caregivers/me/devices/{device_id}`: rename its room, or leave it.
 - `GET` and `PUT /v1/caregivers/me/devices/{device_id}/room`: the room description.
 - `GET /v1/models` and `GET /v1/firmware`, and `/{name}/file` in each: files for the app.
+- `POST /v1/models/recommendation`: the model for a room, chosen by its size.
 - `GET /v1/caregivers/me/alerts`: the caregiver's latest falls, for the app's history.
 - `POST /v1/caregivers/me/fcm-tokens`: registers or refreshes an FCM token.
 - `DELETE /v1/caregivers/me/fcm-tokens/{token_id}`: removes one of the
@@ -159,11 +165,50 @@ content:
 
 ```powershell
 $env:WISENTRY_DATABASE_URL = "postgresql+psycopg://<user>:<password>@<host>/<database>?sslmode=require"
+python tools\publish_models.py --remove-old       # the newest training round, with its details; removes older rounds
 python -m backend.app.add_artifact model sala.wsm --notes "Sala, dezembro"
+python -m backend.app.add_artifact rooms          # only the training rooms of dataset\rooms.json
 python -m backend.app.add_artifact firmware firmware\detector_ble\build\wisentry_detector_ble.bin
+python -m backend.app.remove_artifact model <model_id> [...]   # take models off the app
 ```
 
 The firmware images are not signed, so publish only images you built.
+
+**Choosing a model by the size of the room.** The app sends the room it measured to
+`POST /v1/models/recommendation` and shows the answer in the setup's model step. The rule is in
+[`backend_api.md`](../docs/backend_api.md#choosing-a-model-for-a-room) and in
+`backend/app/model_choice.py`. It reads three tables:
+
+| Table | What it holds | Written by |
+|---|---|---|
+| `training_rooms` | Each room of `dataset/rooms.json`: kind, `width_m`, `depth_m`, `area_m2`, ceiling, and the whole description with its setups | Every model publication (from the repository's `rooms.json`), or `add_artifact rooms` |
+| `model_details` | One row per model: run, training date, training code (`code_version`), threshold, split, captures, cross-validation in all rooms, and the package's `catalog` block | The model's publication |
+| `model_rooms` | One row per model and training room: captures, captures per setup, a fingerprint of the capture list, and the cross-validation results on that room's captures | The model's publication |
+
+- `tools/publish_models.py` publishes the newest training round: the runs trained with the same
+  code (git commit) as the newest `cnn_gru` run. It exports those without a package at their
+  trained threshold (writing `models/runs/<run>/model.wsm`) and computes the details from each
+  run's model card and training report, also for packages exported before the details existed.
+  `--remove-old` then removes the models of older rounds; `--runs` and `--all` choose other runs.
+  Running it again only refreshes the details. Baseline runs are skipped: the receiver runs only
+  `cnn_gru` packages.
+- Only **current** models are recommended: trained on the newest captures and with the newest
+  training code of each of their rooms. A model of an older round is never chosen, even if it
+  is still published.
+- `add_artifact model` reads the details from the package's metadata. A package exported
+  before 2026-12-12 has none: it is listed but never recommended.
+- A model room that is not in `training_rooms` is reported and left out of the choice.
+- The query below lists every model's results, room by room. The choice compares only the
+  current ones (`"current": true` in `GET /v1/models`):
+
+```sql
+SELECT r.room, r.width_m, r.depth_m, m.name, d.threshold, m.captures,
+       m.cv_fall_recall, m.cv_false_alarms_per_hour
+FROM model_rooms m
+JOIN model_details d ON d.kind = m.kind AND d.name = m.name
+JOIN training_rooms r ON r.room = m.room
+ORDER BY r.room, m.cv_fall_recall DESC NULLS LAST;
+```
 
 ## Transport security
 
@@ -196,7 +241,7 @@ authentication flow.
 
 ```powershell
 python -m pip install -r backend\requirements-dev.txt
-python -m pytest tests\test_backend_api.py tests\test_backend_devices.py tests\test_backend_schema.py
+python -m pytest tests\test_backend_api.py tests\test_backend_devices.py tests\test_backend_models.py tests\test_backend_schema.py
 ```
 
 The API tests use an in-memory SQLite database so they do not require a running

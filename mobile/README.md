@@ -83,8 +83,11 @@ lista, em cima, mostra todos; os dois opcionais podem saltar-se.
 4. **Nome da sala**, e associar o recetor à conta.
 5. **Testar a ligação**.
 6. **Dimensões da sala** (opcional).
-7. **Modelo** (opcional): os modelos publicados na API, com o que está em uso marcado. Os
-   firmwares instalam-se por cabo, com `tools/provision.py`.
+7. **Modelo** (opcional): com a sala medida, a API sugere um modelo pelo tamanho dela (o que se
+   portou melhor na sala de treino mais parecida, ou o modelo geral se nenhuma for parecida) e a
+   app diz porquê e com que resultados nos testes. Por baixo, todos os modelos publicados, com o
+   que está em uso marcado e primeiro os treinados com os dados mais recentes. Os firmwares
+   instalam-se por cabo, com `tools/provision.py`.
 8. **Começar a detetar**.
 
 Enquanto mede a sala, a app mantém a ligação ao recetor. Se ela cair, oferece ligar de novo. Só
@@ -122,7 +125,10 @@ fim aparece a planta, onde se podem juntar móveis, portas e janelas.
 - **Sem Internet, ou antes de o recetor estar na conta:** a sala fica no telemóvel e segue sozinha
   mais tarde.
 
-Ainda não escolhe o modelo: isso está planeado em [rooms.md](../docs/rooms.md).
+As medidas escolhem o modelo sugerido no passo **Modelo** (`POST /v1/models/recommendation`,
+[backend_api.md](../docs/backend_api.md#choosing-a-model-for-a-room)). Por agora só conta o
+tamanho; o resto da descrição fica guardado para regras melhores ([rooms.md](../docs/rooms.md)).
+Uma API que ainda não sugere modelos responde 404, e a app mostra só a lista.
 
 ## Modo de demonstração
 

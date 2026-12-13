@@ -163,10 +163,22 @@ A UTF-8 JSON object, ignored by the firmware. The exporter writes:
 - `rooms`, `split`, `dataset_key`, `git`;
 - `threshold` (the one in `POSTPROCESS`) and `trained_threshold` (the run's, which
   `export build --threshold` can replace), and a summary of the cross-validation metrics;
-- the quantization report (calibration ranges, logit error against the float model).
+- the quantization report (calibration ranges, logit error against the float model);
+- `catalog` (since 2026-12-12): what the backend needs to choose the model for a room.
 
 The app or the backend can read it to choose a model for a room without knowing the
 rest of the format.
+
+`catalog` holds `version` (1), `trained` (the run's start), `code` (git commit of the training
+code), `split`, `distilled`, `seeds`,
+`threshold`, `captures`, `fall_captures`, `cv` (cross-validation in all rooms at `threshold`:
+`fall_events`, `fall_detected`, `fall_recall`, `state_hours`, `false_alarms_per_hour`; the
+students' results for a distilled run) and `rooms`. Each room has `captures`, `fall_captures`,
+`setups` (captures per setup of `dataset/rooms.json`, `unknown` when a capture's metadata is
+gone), `data` (SHA-256 of the sorted `stem:sha1` list of its training captures) and `cv` (the
+same results on that room's captures). Results are null when the report has no operating
+point at `threshold`. `tools/publish_models.py` computes the same block for packages exported
+before it existed.
 
 ### `INPUT` (3)
 

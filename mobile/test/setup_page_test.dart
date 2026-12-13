@@ -366,12 +366,148 @@ void main() {
     expect(find.text('Em uso'), findsOneWidget);
     expect(find.textContaining('Treinado em 2 salas'), findsNWidgets(2));
 
-    await tester.tap(find.text('global_v1').last);
-    await tester.pumpAndSettle();
+    // Tocar no que já está em uso não faz nada.
+    await press(tester, 'global_v1');
     expect(find.text('Instalar global_v1?'), findsNothing);
     await press(tester, 'quatro_salas_v2');
     await press(tester, 'Instalar');
     expect(service.sent, ['model 40']);
+  });
+
+  Future<void> openModelStep(WidgetTester tester) async {
+    await press(tester, 'Usar o cabo USB');
+    await tester.tap(find.byTooltip('Ver todos os passos'));
+    await tester.pumpAndSettle();
+    await press(tester, '7. Modelo');
+  }
+
+  testWidgets('com a sala medida, sugere o modelo da sala mais parecida', (
+    tester,
+  ) async {
+    await const RoomDrafts().save(deviceId, describedRoom());
+    final service = FakeService(configured: true);
+    final server = FakeServer()
+      ..models = {
+        'global_v1': [1, 2, 3],
+        'sala_hugo_v2': List.filled(30, 5),
+      };
+    server.recommendation = {
+      'width_m': 5.0,
+      'depth_m': 4.0,
+      'area_m2': 20.0,
+      'basis': 'similar_room',
+      'room': 'room_hugo',
+      'max_size_difference': 0.223,
+      'max_false_alarms_per_hour': 10.0,
+      'training_rooms': [
+        {
+          'room': 'room_hugo',
+          'kind': 'living_room',
+          'width_m': 5.0,
+          'depth_m': 4.5,
+          'area_m2': 22.5,
+          'size_difference': 0.118,
+          'similar': true,
+        },
+      ],
+      'model': {
+        ...server.model('sala_hugo_v2', index: 1),
+        'result': {
+          'room': 'room_hugo',
+          'fall_recall': 0.933,
+          'false_alarms_per_hour': 7.81,
+        },
+      },
+      'alternatives': <Object>[],
+    };
+    await open(tester, service, server: server);
+    await openModelStep(tester);
+
+    expect(find.text('Sugerido para esta sala'), findsOneWidget);
+    expect(server.recommendedFor?['size'], [5, 4]);
+    expect(
+      find.textContaining('detetou 93 % das quedas, com 7,8 falsos alarmes'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        'numa sala de estar de 5 × 4,5 m, parecida com esta (5 × 4 m)',
+      ),
+      findsOneWidget,
+    );
+    // A sugestão vem antes da lista, onde o mesmo modelo também aparece.
+    await tester.tap(find.text('sala_hugo_v2').first);
+    await tester.pumpAndSettle();
+    await press(tester, 'Instalar');
+    expect(service.sent, ['model 30']);
+  });
+
+  testWidgets('sem a sala medida, pede para a medir antes de sugerir', (
+    tester,
+  ) async {
+    final service = FakeService(configured: true);
+    final server = FakeServer()
+      ..models = {
+        'global_v1': [1, 2, 3],
+      };
+    await open(tester, service, server: server);
+    await openModelStep(tester);
+    expect(
+      find.textContaining('Meça a sala para a app sugerir'),
+      findsOneWidget,
+    );
+    expect(server.recommendedFor, isNull);
+    await press(tester, 'Medir a sala');
+    expect(find.textContaining('Passo 6 de 8'), findsOneWidget);
+  });
+
+  testWidgets('sem sala parecida, explica que sugere o modelo geral', (
+    tester,
+  ) async {
+    await const RoomDrafts().save(deviceId, describedRoom());
+    final service = FakeService(configured: true);
+    final server = FakeServer()
+      ..models = {
+        'geral_v3': [1, 2, 3, 4],
+      };
+    server.recommendation = {
+      'width_m': 5.0,
+      'depth_m': 4.0,
+      'basis': 'general',
+      'room': null,
+      'training_rooms': <Object>[],
+      'model': {
+        ...server.model('geral_v3'),
+        'result': {
+          'room': null,
+          'fall_recall': 0.72,
+          'false_alarms_per_hour': 4.5,
+        },
+      },
+      'alternatives': <Object>[],
+    };
+    await open(tester, service, server: server);
+    await openModelStep(tester);
+    expect(
+      find.textContaining('Nenhuma sala onde treinámos tem medidas parecidas'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('detetou 72 % das quedas'), findsOneWidget);
+  });
+
+  testWidgets('uma API que ainda não sugere modelos mostra só a lista', (
+    tester,
+  ) async {
+    await const RoomDrafts().save(deviceId, describedRoom());
+    final service = FakeService(configured: true);
+    final server = FakeServer()
+      ..models = {
+        'global_v1': [1, 2, 3],
+      };
+    await open(tester, service, server: server);
+    await openModelStep(tester);
+    expect(find.textContaining('ainda não sugere modelos'), findsOneWidget);
+    expect(find.text('Modelos no servidor'), findsOneWidget);
   });
 
   testWidgets('na demonstração não há modelos para instalar', (tester) async {

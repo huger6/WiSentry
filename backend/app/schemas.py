@@ -201,6 +201,19 @@ class RoomDescription(BaseModel):
     updated_at: datetime | None
 
 
+class ModelTrainingRoom(BaseModel):
+    """Sala onde um modelo foi treinado, e como se portou nas capturas dela."""
+
+    room: str
+    captures: int | None
+    fall_captures: int | None
+    # Capturas por setup (posição das placas, dataset/rooms.json).
+    setups: dict[str, int]
+    # Validação cruzada nesta sala, com o limiar do pacote.
+    fall_recall: float | None
+    false_alarms_per_hour: float | None
+
+
 class ModelSummary(BaseModel):
     """Modelo que o cuidador pode instalar."""
 
@@ -210,6 +223,68 @@ class ModelSummary(BaseModel):
     rooms: list[str]
     notes: str
     created_at: datetime
+    # Desde o script 009. Nulos num modelo publicado sem detalhes.
+    run_id: str | None = None
+    trained_at: datetime | None = None
+    # Commit do código de treino: o mesmo em todos os modelos de uma ronda de treino.
+    code_version: str | None = None
+    threshold: float | None = None
+    # capture: testado em capturas que não viu; room: em salas que não viu.
+    split: str | None = None
+    distilled: bool | None = None
+    captures: int | None = None
+    # Validação cruzada em todas as salas de treino, com o limiar do pacote.
+    fall_recall: float | None = None
+    false_alarms_per_hour: float | None = None
+    # Treinado com as capturas mais recentes de cada uma das suas salas: entra nas recomendações.
+    current: bool = False
+    training_rooms: list[ModelTrainingRoom] = Field(default_factory=list)
+
+
+class ModelResult(BaseModel):
+    """O que decidiu a escolha: a validação cruzada numa sala, ou em todas (room nulo)."""
+
+    room: str | None
+    fall_recall: float | None
+    false_alarms_per_hour: float | None
+
+
+class ModelCandidate(ModelSummary):
+    """Modelo proposto para uma sala."""
+
+    result: ModelResult
+
+
+class TrainingRoomMatch(BaseModel):
+    """Sala de treino, comparada com a sala descrita."""
+
+    room: str
+    kind: str | None
+    width_m: float
+    depth_m: float
+    area_m2: float
+    # 0 quando os lados são iguais; até max_size_difference conta como parecida.
+    size_difference: float
+    similar: bool
+
+
+class ModelRecommendation(BaseModel):
+    """O modelo para uma sala, escolhido pelo tamanho dela (docs/rooms.md)."""
+
+    width_m: float
+    depth_m: float
+    area_m2: float
+    # similar_room: pela sala de treino mais parecida; general: nenhuma é parecida, vai o modelo
+    # treinado em mais salas; none: não há modelos com detalhes.
+    basis: Literal["similar_room", "general", "none"]
+    # A sala de treino cujos resultados decidiram. Nula em general e none.
+    room: str | None
+    max_size_difference: float
+    max_false_alarms_per_hour: float
+    # Da mais parecida para a menos.
+    training_rooms: list[TrainingRoomMatch]
+    model: ModelCandidate | None
+    alternatives: list[ModelCandidate]
 
 
 class FirmwareSummary(BaseModel):

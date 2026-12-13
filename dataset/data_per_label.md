@@ -30,7 +30,7 @@ Set the capture length with `--duration`: **20 s** for every fall, **30 s** for 
 | `fall_backward` | 20 s | same as above | 12 |
 | `fall_side_left` | 20 s | same as above | 8 |
 | `fall_side_right` | 20 s | same as above | 8 |
-| `fall_recovered` | 30 s | 0–6 s standing still → fall, F9 at impact → get up within ~5 s → stand still until the end | 12 |
+| `fall_recovered` | 30 s | 0–6 s standing still → fall, F9 at impact → lie still for ~15 s (count from the F9 beep) → get up → stand still until the end | 12 |
 
 ```powershell
 python -m ml_pipeline.data_collection.serial_collector --port COM19 --label fall_forward `
@@ -44,7 +44,7 @@ Earlier versions of this file used segment plans in `dataset/segment_plans/`, bu
 Why these times:
 
 - **6 s before the fall.** The first 1 s of each capture is lost to filter start-up; captures from before 2026-11-19 also lost ~0.6 s to a clock switch (see [Known issues](#known-issues)). A window is positive only when the fall lies between 0.5 s after its start and 1 s before its end, so a 4 s window needs 3 s of signal before the fall. That makes ~4 s, plus margin for F9 timing. With only 1–2 s before the fall, the fall can land in the lost part and the capture is excluded, as happened to 4 of the academy_3 captures.
-- **12–14 s after the fall.** Full positive windows need ~3.5 s after the fall, plus up to 3 s of marker alignment. The severity check needs at least 5 s of data after the alarm to say whether the person stayed still. In `fall_recovered`, the standing time after getting up shows the recovery.
+- **12–14 s after the fall.** Full positive windows need ~3.5 s after the fall, plus up to 3 s of marker alignment. The severity check needs at least 5 s of data after the alarm to say whether the person stayed still. In `fall_recovered`, getting up at ~22 s leaves about 5 s of standing at the end, which shows the recovery.
 
 ### State captures
 
@@ -90,7 +90,7 @@ Keys outside these fields are dropped by the collector.
 | `fall_backward` | 12 | Split between people |
 | `fall_side_left` | 8 | |
 | `fall_side_right` | 8 | |
-| `fall_recovered` | 12 | 4 forward, 4 backward, 4 sideways; get up within ~5 s |
+| `fall_recovered` | 12 | 4 forward, 4 backward, 4 sideways; get up after ~15 s on the floor |
 | **Total** | **52** | |
 
 Falls from a chair are out of scope since 2026-12-01: there is no label for them, and their captures were deleted.

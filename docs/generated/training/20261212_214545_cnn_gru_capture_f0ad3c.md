@@ -2,7 +2,7 @@
 
 - Model: `cnn_gru`; split: `capture`; seeds: [0, 1, 2, 3, 4]
 - Dataset: `3e1fb7e233-655f2d` (band `movement`, normalization `none`), 723 captures, 222 fall events
-- Rooms: sala_hugo, academy_3, cozinha_mateus, sala_rodrigo
+- Rooms: room_hugo, academy_3, kitchen_mateus, room_rodrigo
 - Window 4.0 s, hop 0.25 s; gate: False
 - Threshold: fixed 0.8; final model 0.8
 - Parameters: 21601; MACs/window: 2733552; per-hop latency: 5.88 ms; train throughput: 1.88e+04 windows/s
@@ -94,7 +94,7 @@ Seed ensemble:
 | 0.9 | 0.631 (41/65) | 0.781 | 0.0204 | 0.932 (41/44) |
 | 0.95 | 0.446 (29/65) | 0 | 0.0102 | 0.935 (29/31) |
 
-### cozinha_mateus
+### kitchen_mateus
 
 | Threshold | Fall recall (events) | False alarms / h (states) | False alarms per non-fall event | Alarms that were falls |
 |---|---|---|---|---|
@@ -128,7 +128,7 @@ Seed ensemble:
 | 0.9 | 0.269 (14/52) | 3.91 | 0 | 0.737 (14/19) |
 | 0.95 | 0.269 (14/52) | 2.35 | 0 | 0.824 (14/17) |
 
-### sala_hugo
+### room_hugo
 
 | Threshold | Fall recall (events) | False alarms / h (states) | False alarms per non-fall event | Alarms that were falls |
 |---|---|---|---|---|
@@ -162,7 +162,7 @@ Seed ensemble:
 | 0.9 | 0.627 (32/51) | 0 | 0.00633 | 0.97 (32/33) |
 | 0.95 | 0.549 (28/51) | 0 | 0 | 1 (28/28) |
 
-### sala_rodrigo
+### room_rodrigo
 
 | Threshold | Fall recall (events) | False alarms / h (states) | False alarms per non-fall event | Alarms that were falls |
 |---|---|---|---|---|
@@ -202,26 +202,26 @@ Every false alarm of every fold and seed, at each fold's threshold. *When* is th
 
 | Capture | Label | Room | False alarms | Models that fired | When (s) |
 |---|---|---|---|---|---|
-| `test405_20261201_133601_171580` | random | cozinha_mateus | 54 | 5/5 | 8.0, 9.8 ×2, 21.2, 29.6, 53.2 ×2, 63.2, 72.5, 74.5 ×4, 89.1 ×5, 99.2, 110.5, 112.6 ×2, 128.5 ×3, 130.1, 155.8, 168.3, 178.6, 182.9, 200.0, 211.3 ×3, 222.6 ×3, 225.4, 233.5 ×2, 242.2, 263.3, 272.2, 343.3 ×2, 361.8 ×5, 389.3, 392.0, 407.3 ×2 |
+| `test405_20261201_133601_171580` | random | kitchen_mateus | 54 | 5/5 | 8.0, 9.8 ×2, 21.2, 29.6, 53.2 ×2, 63.2, 72.5, 74.5 ×4, 89.1 ×5, 99.2, 110.5, 112.6 ×2, 128.5 ×3, 130.1, 155.8, 168.3, 178.6, 182.9, 200.0, 211.3 ×3, 222.6 ×3, 225.4, 233.5 ×2, 242.2, 263.3, 272.2, 343.3 ×2, 361.8 ×5, 389.3, 392.0, 407.3 ×2 |
 | `test278_20261125_165916_864906` | chores | academy_3 | 29 | 5/5 | 25.9 ×3, 38.0, 41.6, 42.8, 45.7, 48.5, 63.2, 80.4 ×4, 95.3 ×3, 123.2, 125.5 ×4, 142.9 ×3, 149.8 ×2, 152.9, 160.4, 174.8 |
-| `test793_20261202_155618_945663` | chores | cozinha_mateus | 23 | 5/5 | 20.8 ×2, 22.8 ×3, 32.9, 36.2 ×2, 41.6, 70.5 ×2, 117.7, 119.6, 137.8, 139.0, 198.8, 201.7, 216.3 ×5, 257.3 |
-| `test581_20261201_192539_385554` | walking | sala_rodrigo | 20 | 4/5 | 6.8, 17.6 ×2, 41.3, 69.7, 74.3 ×3, 95.7 ×2, 139.7, 153.2 ×2, 182.2, 242.5, 245.3 ×3, 294.3 ×2 |
-| `test955_20261206_175417_117086` | random | sala_hugo | 12 | 5/5 | 67.7, 69.2 ×2, 83.3, 86.7 ×2, 93.4, 103.5 ×3, 590.3 ×2 |
-| `test477_20261201_152110_802749` | walking | cozinha_mateus | 11 | 5/5 | 152.0, 199.5, 270.3, 332.9 ×5, 367.5, 530.9, 572.2 |
-| `test402_20261201_121354_007415` | random | cozinha_mateus | 9 | 4/5 | 191.5 ×2, 228.7 ×2, 456.5, 582.7 ×4 |
-| `test224_20261122_172340_777847` | random | sala_hugo | 8 | 5/5 | 30.8 ×3, 77.3, 535.0, 734.0, 741.1 ×2 |
+| `test793_20261202_155618_945663` | chores | kitchen_mateus | 23 | 5/5 | 20.8 ×2, 22.8 ×3, 32.9, 36.2 ×2, 41.6, 70.5 ×2, 117.7, 119.6, 137.8, 139.0, 198.8, 201.7, 216.3 ×5, 257.3 |
+| `test581_20261201_192539_385554` | walking | room_rodrigo | 20 | 4/5 | 6.8, 17.6 ×2, 41.3, 69.7, 74.3 ×3, 95.7 ×2, 139.7, 153.2 ×2, 182.2, 242.5, 245.3 ×3, 294.3 ×2 |
+| `test955_20261206_175417_117086` | random | room_hugo | 12 | 5/5 | 67.7, 69.2 ×2, 83.3, 86.7 ×2, 93.4, 103.5 ×3, 590.3 ×2 |
+| `test477_20261201_152110_802749` | walking | kitchen_mateus | 11 | 5/5 | 152.0, 199.5, 270.3, 332.9 ×5, 367.5, 530.9, 572.2 |
+| `test402_20261201_121354_007415` | random | kitchen_mateus | 9 | 4/5 | 191.5 ×2, 228.7 ×2, 456.5, 582.7 ×4 |
+| `test224_20261122_172340_777847` | random | room_hugo | 8 | 5/5 | 30.8 ×3, 77.3, 535.0, 734.0, 741.1 ×2 |
 | `test227_20261124_183834_557085` | random | academy_3 | 7 | 4/5 | 164.9, 243.9, 270.8, 415.3, 514.6, 575.3, 693.9 |
-| `test584_20261201_194810_618802` | chores | sala_rodrigo | 7 | 4/5 | 28.1 ×3, 30.1, 78.3, 110.7, 142.4 |
+| `test584_20261201_194810_618802` | chores | room_rodrigo | 7 | 4/5 | 28.1 ×3, 30.1, 78.3, 110.7, 142.4 |
 | `test228_20261124_185154_299126` | random | academy_3 | 6 | 4/5 | 83.8, 129.4, 357.7, 379.5, 443.2 ×2 |
-| `test423_20261201_141859_264270` | lie_down_fast | cozinha_mateus | 6 | 5/5 | 9.9 ×2, 11.6, 16.6, 19.9 ×2 |
-| `test901_20261206_161200_322628` | walking | sala_hugo | 6 | 4/5 | 5.6 ×2, 141.6 ×4 |
-| `test964_20261210_205358_026159` | random | sala_rodrigo | 6 | 4/5 | 7.0, 69.2, 311.1, 675.2, 1286.5, 1521.7 |
-| `test129_20261122_103708_215117` | sit_abrupt | sala_hugo | 5 | 5/5 | 8.2 ×5 |
+| `test423_20261201_141859_264270` | lie_down_fast | kitchen_mateus | 6 | 5/5 | 9.9 ×2, 11.6, 16.6, 19.9 ×2 |
+| `test901_20261206_161200_322628` | walking | room_hugo | 6 | 4/5 | 5.6 ×2, 141.6 ×4 |
+| `test964_20261210_205358_026159` | random | room_rodrigo | 6 | 4/5 | 7.0, 69.2, 311.1, 675.2, 1286.5, 1521.7 |
+| `test129_20261122_103708_215117` | sit_abrupt | room_hugo | 5 | 5/5 | 8.2 ×5 |
 | `test301_20261125_180107_940304` | lie_down_fast | academy_3 | 5 | 5/5 | 8.7 ×5 |
 | `test326_20261125_182234_797180` | stumble_recovered | academy_3 | 5 | 5/5 | 9.1 ×4, 11.3 |
-| `test175_20261122_113159_274478` | door_slam | sala_hugo | 4 | 4/5 | 7.1 ×4 |
+| `test175_20261122_113159_274478` | door_slam | room_hugo | 4 | 4/5 | 7.1 ×4 |
 | `test226_20261124_183126_155659` | random | academy_3 | 4 | 3/5 | 13.3, 123.4 ×2, 223.5 |
-| `test430_20261201_142426_834974` | lie_down_fast | cozinha_mateus | 4 | 4/5 | 8.6 ×4 |
+| `test430_20261201_142426_834974` | lie_down_fast | kitchen_mateus | 4 | 4/5 | 8.6 ×4 |
 
 103 more captures with false alarms are listed in the JSON report (`false_alarms_by_capture` of each fold).
 
@@ -231,20 +231,20 @@ Every 2 epochs, each model scored the non-fall windows of its training captures 
 
 | Capture | Label | Room | Models that mined it | When (s) |
 |---|---|---|---|---|
-| `test403_20261201_123149_651536` | random | cozinha_mateus | 5 | 14.7, 209.1, 512.5, 544.1, 546.5 |
-| `test224_20261122_172340_777847` | random | sala_hugo | 4 | 30.8 ×4 |
-| `test129_20261122_103708_215117` | sit_abrupt | sala_hugo | 3 | 9.9 ×3 |
+| `test403_20261201_123149_651536` | random | kitchen_mateus | 5 | 14.7, 209.1, 512.5, 544.1, 546.5 |
+| `test224_20261122_172340_777847` | random | room_hugo | 4 | 30.8 ×4 |
+| `test129_20261122_103708_215117` | sit_abrupt | room_hugo | 3 | 9.9 ×3 |
 | `test326_20261125_182234_797180` | stumble_recovered | academy_3 | 3 | 11.1 ×3 |
-| `test405_20261201_133601_171580` | random | cozinha_mateus | 2 | 72.8, 89.1, 227.8 |
-| `test938_20261206_172012_424648` | stumble_recovered | sala_hugo | 3 | 7.0 ×3 |
+| `test405_20261201_133601_171580` | random | kitchen_mateus | 2 | 72.8, 89.1, 227.8 |
+| `test938_20261206_172012_424648` | stumble_recovered | room_hugo | 3 | 7.0 ×3 |
 | `test277_20261125_165552_470082` | chores | academy_3 | 2 | 68.2, 115.5 |
-| `test402_20261201_121354_007415` | random | cozinha_mateus | 2 | 458.9, 543.2 |
-| `test485_20261201_154115_714514` | stand_up_fast | cozinha_mateus | 2 | 8.1 ×2 |
-| `test580_20261201_191841_067420` | walking | sala_rodrigo | 1 | 37.7, 154.9 |
+| `test402_20261201_121354_007415` | random | kitchen_mateus | 2 | 458.9, 543.2 |
+| `test485_20261201_154115_714514` | stand_up_fast | kitchen_mateus | 2 | 8.1 ×2 |
+| `test580_20261201_191841_067420` | walking | room_rodrigo | 1 | 37.7, 154.9 |
 | `test760_20261202_192239_490651` | door_pass | academy_3 | 2 | 14.3 ×2 |
-| `test905_20261206_165356_463737` | lie_down_fast | sala_hugo | 2 | 11.9 ×2 |
-| `test180_20261122_113456_482260` | door_slam | sala_hugo | 1 | 8.5 |
-| `test223_20261122_171113_786310` | chores | sala_hugo | 1 | 193.5 |
+| `test905_20261206_165356_463737` | lie_down_fast | room_hugo | 2 | 11.9 ×2 |
+| `test180_20261122_113456_482260` | door_slam | room_hugo | 1 | 8.5 |
+| `test223_20261122_171113_786310` | chores | room_hugo | 1 | 193.5 |
 | `test226_20261124_183126_155659` | random | academy_3 | 1 | 281.3 |
 | `test228_20261124_185154_299126` | random | academy_3 | 1 | 128.9 |
 | `test231_20261124_191527_935850` | walking | academy_3 | 1 | 139.0 |

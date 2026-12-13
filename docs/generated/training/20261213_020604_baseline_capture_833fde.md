@@ -2,7 +2,7 @@
 
 - Model: `baseline`; split: `capture`; seeds: [0]
 - Dataset: `3e1fb7e233-655f2d` (band `movement`, normalization `none`), 161 captures, 54 fall events
-- Rooms: sala_rodrigo
+- Rooms: room_rodrigo
 - Window 4.0 s, hop 0.25 s; gate: False
 - Threshold: fixed 0.7; final model 0.7
 
@@ -39,25 +39,25 @@ Every false alarm of every fold and seed, at each fold's threshold. *When* is th
 
 | Capture | Label | Room | False alarms | Models that fired | When (s) |
 |---|---|---|---|---|---|
-| `test580_20261201_191841_067420` | walking | sala_rodrigo | 9 | 1/1 | 19.7, 35.8, 78.5, 152.0, 176.9, 193.5, 219.2, 232.9, 287.3 |
-| `test584_20261201_194810_618802` | chores | sala_rodrigo | 8 | 1/1 | 21.2, 55.7, 103.0, 143.1, 194.2, 215.8, 231.9, 258.5 |
-| `test527_20261201_174147_997019` | fall_backward | sala_rodrigo | 1 | 1/1 | 5.6 |
-| `test542_20261201_175842_613242` | fall_forward | sala_rodrigo | 1 | 1/1 | 5.3 |
-| `test558_20261201_181605_473049` | fall_side_right | sala_rodrigo | 1 | 1/1 | 6.1 |
-| `test568_20261201_185534_365894` | fall_recovered | sala_rodrigo | 1 | 1/1 | 21.2 |
-| `test571_20261201_185737_783532` | fall_recovered | sala_rodrigo | 1 | 1/1 | 27.7 |
-| `test590_20261201_201244_474437` | lie_down_fast | sala_rodrigo | 1 | 1/1 | 5.3 |
-| `test592_20261201_201357_775742` | lie_down_fast | sala_rodrigo | 1 | 1/1 | 5.8 |
-| `test609_20261201_202726_162980` | sit_abrupt | sala_rodrigo | 1 | 1/1 | 9.7 |
-| `test611_20261201_203148_674283` | stumble_recovered | sala_rodrigo | 1 | 1/1 | 13.5 |
-| `test616_20261201_203420_851999` | stumble_recovered | sala_rodrigo | 1 | 1/1 | 9.9 |
-| `test618_20261201_203748_794693` | stumble_recovered | sala_rodrigo | 1 | 1/1 | 5.3 |
-| `test636_20261201_211507_412255` | bend_pickup | sala_rodrigo | 1 | 1/1 | 9.9 |
-| `test643_20261201_212208_322155` | jump_stomp_clap | sala_rodrigo | 1 | 1/1 | 12.8 |
-| `test647_20261201_212355_458311` | jump_stomp_clap | sala_rodrigo | 1 | 1/1 | 6.8 |
-| `test671_20261201_213956_547239` | door_pass | sala_rodrigo | 1 | 1/1 | 14.2 |
-| `test676_20261201_214248_851434` | door_slam | sala_rodrigo | 1 | 1/1 | 10.4 |
-| `test964_20261210_205358_026159` | random | sala_rodrigo | 1 | 1/1 | 66.3 |
+| `test580_20261201_191841_067420` | walking | room_rodrigo | 9 | 1/1 | 19.7, 35.8, 78.5, 152.0, 176.9, 193.5, 219.2, 232.9, 287.3 |
+| `test584_20261201_194810_618802` | chores | room_rodrigo | 8 | 1/1 | 21.2, 55.7, 103.0, 143.1, 194.2, 215.8, 231.9, 258.5 |
+| `test527_20261201_174147_997019` | fall_backward | room_rodrigo | 1 | 1/1 | 5.6 |
+| `test542_20261201_175842_613242` | fall_forward | room_rodrigo | 1 | 1/1 | 5.3 |
+| `test558_20261201_181605_473049` | fall_side_right | room_rodrigo | 1 | 1/1 | 6.1 |
+| `test568_20261201_185534_365894` | fall_recovered | room_rodrigo | 1 | 1/1 | 21.2 |
+| `test571_20261201_185737_783532` | fall_recovered | room_rodrigo | 1 | 1/1 | 27.7 |
+| `test590_20261201_201244_474437` | lie_down_fast | room_rodrigo | 1 | 1/1 | 5.3 |
+| `test592_20261201_201357_775742` | lie_down_fast | room_rodrigo | 1 | 1/1 | 5.8 |
+| `test609_20261201_202726_162980` | sit_abrupt | room_rodrigo | 1 | 1/1 | 9.7 |
+| `test611_20261201_203148_674283` | stumble_recovered | room_rodrigo | 1 | 1/1 | 13.5 |
+| `test616_20261201_203420_851999` | stumble_recovered | room_rodrigo | 1 | 1/1 | 9.9 |
+| `test618_20261201_203748_794693` | stumble_recovered | room_rodrigo | 1 | 1/1 | 5.3 |
+| `test636_20261201_211507_412255` | bend_pickup | room_rodrigo | 1 | 1/1 | 9.9 |
+| `test643_20261201_212208_322155` | jump_stomp_clap | room_rodrigo | 1 | 1/1 | 12.8 |
+| `test647_20261201_212355_458311` | jump_stomp_clap | room_rodrigo | 1 | 1/1 | 6.8 |
+| `test671_20261201_213956_547239` | door_pass | room_rodrigo | 1 | 1/1 | 14.2 |
+| `test676_20261201_214248_851434` | door_slam | room_rodrigo | 1 | 1/1 | 10.4 |
+| `test964_20261210_205358_026159` | random | room_rodrigo | 1 | 1/1 | 66.3 |
 
 ## Folds
 

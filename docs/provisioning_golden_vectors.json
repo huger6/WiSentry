@@ -1,0 +1,189 @@
+{
+  "description": "Setup messages (docs/provisioning.md). The fake device of tests/c/provisioning_harness.c gives each response.",
+  "vectors": [
+    {
+      "name": "get_info_configured_ble",
+      "op": "GET_INFO",
+      "request_id": 1,
+      "payload": "",
+      "request": "0101",
+      "response": "8101000101020215776973656e7472792d613062316332643365346635031776312e322e332d342d67616263646566302d64697274790d15776973656e7472795f6465746563746f725f626c650f0101040101052632303236313132325f3139313733375f636e6e5f6772755f636170747572655f36393537666106010107080102030405060708080200020904000800000e04001000000b064f6c644e65740a086f6c642d726f6f6d10084f6c6420726f6f6d0c00"
+    },
+    {
+      "name": "get_info_unconfigured_usb",
+      "op": "GET_INFO",
+      "request_id": 2,
+      "payload": "",
+      "request": "0102",
+      "transport": "USB",
+      "provisioned": false,
+      "response": "8102000101020215776973656e7472792d613062316332643365346635031776312e322e332d342d67616263646566302d64697274790d15776973656e7472795f6465746563746f725f626c650f0101040100052632303236313132325f3139313733375f636e6e5f6772755f636170747572655f36393537666106010107080102030405060708080200040904000800000e0400100000"
+    },
+    {
+      "name": "get_info_detecting_usb",
+      "op": "GET_INFO",
+      "request_id": 3,
+      "payload": "",
+      "request": "0103",
+      "transport": "USB",
+      "setup": false,
+      "response": "8103000101020215776973656e7472792d613062316332643365346635031776312e322e332d342d67616263646566302d64697274790d15776973656e7472795f6465746563746f725f626c650f0100040101052632303236313132325f3139313733375f636e6e5f6772755f636170747572655f36393537666106010107080102030405060708080200040904000800000e04001000000b064f6c644e65740a086f6c642d726f6f6d10084f6c6420726f6f6d0c00"
+    },
+    {
+      "name": "get_status_idle",
+      "op": "GET_STATUS",
+      "request_id": 4,
+      "payload": "",
+      "request": "0204",
+      "response": "82040001010002010006020000070100"
+    },
+    {
+      "name": "get_status_online",
+      "op": "GET_STATUS",
+      "request_id": 5,
+      "payload": "",
+      "request": "0205",
+      "connected": true,
+      "response": "8205000101070201000304c0a804020401d005012406020000070100"
+    },
+    {
+      "name": "set_config_wifi",
+      "op": "SET_CONFIG",
+      "request_id": 7,
+      "payload": "010443617361020a7365677265646f313233",
+      "request": "0307010443617361020a7365677265646f313233",
+      "fields": {
+        "ssid": "Casa",
+        "password": "segredo123"
+      },
+      "response": "830700"
+    },
+    {
+      "name": "set_config_room",
+      "op": "SET_CONFIG",
+      "request_id": 8,
+      "payload": "050773616c612d3031060d53616c6120646520657374617207022c01",
+      "request": "0308050773616c612d3031060d53616c6120646520657374617207022c01",
+      "fields": {
+        "room_id": "sala-01",
+        "room_name": "Sala de estar",
+        "heartbeat_interval_s": 300
+      },
+      "response": "830800"
+    },
+    {
+      "name": "set_config_backend",
+      "op": "SET_CONFIG",
+      "request_id": 9,
+      "payload": "031768747470733a2f2f6170692e6578616d706c652e636f6d04146465762d746f6b656e2d30313233343536373839",
+      "request": "0309031768747470733a2f2f6170692e6578616d706c652e636f6d04146465762d746f6b656e2d30313233343536373839",
+      "fields": {
+        "backend_url": "https://api.example.com",
+        "device_token": "dev-token-0123456789"
+      },
+      "response": "830900"
+    },
+    {
+      "name": "set_config_invalid_password",
+      "op": "SET_CONFIG",
+      "request_id": 10,
+      "payload": "0203616263",
+      "request": "030a0203616263",
+      "response": "830a0302"
+    },
+    {
+      "name": "commit_config",
+      "op": "COMMIT_CONFIG",
+      "request_id": 11,
+      "payload": "",
+      "request": "040b",
+      "response": "840b00"
+    },
+    {
+      "name": "commit_config_skip_test",
+      "op": "COMMIT_CONFIG",
+      "request_id": 12,
+      "payload": "01",
+      "request": "040c01",
+      "response": "840c00"
+    },
+    {
+      "name": "upload_begin_model_ble",
+      "op": "UPLOAD_BEGIN",
+      "request_id": 13,
+      "payload": "0140000000fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108",
+      "request": "050d0140000000fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108",
+      "response": "850d00fa0100000000"
+    },
+    {
+      "name": "upload_begin_firmware_usb",
+      "op": "UPLOAD_BEGIN",
+      "request_id": 14,
+      "payload": "0240000000fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108",
+      "request": "050e0240000000fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108",
+      "transport": "USB",
+      "response": "850e00fa0300000000"
+    },
+    {
+      "name": "upload_chunk_without_begin",
+      "op": "UPLOAD_CHUNK",
+      "request_id": 15,
+      "payload": "00000000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "request": "060f00000000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "response": "860f05"
+    },
+    {
+      "name": "finish",
+      "op": "FINISH",
+      "request_id": 16,
+      "payload": "",
+      "request": "0a10",
+      "response": "8a1000"
+    },
+    {
+      "name": "factory_reset",
+      "op": "FACTORY_RESET",
+      "request_id": 17,
+      "payload": "52534554",
+      "request": "0b1152534554",
+      "response": "8b1100"
+    },
+    {
+      "name": "enter_setup_usb",
+      "op": "ENTER_SETUP",
+      "request_id": 18,
+      "payload": "",
+      "request": "0c12",
+      "transport": "USB",
+      "setup": false,
+      "response": "8c1200"
+    },
+    {
+      "name": "get_label_usb",
+      "op": "GET_LABEL",
+      "request_id": 19,
+      "payload": "",
+      "request": "0d13",
+      "transport": "USB",
+      "response": "8d1300303132333435363738396162636465663031323334353637"
+    },
+    {
+      "name": "get_label_ble_refused",
+      "op": "GET_LABEL",
+      "request_id": 20,
+      "payload": "",
+      "request": "0d14",
+      "response": "8d1405"
+    },
+    {
+      "name": "upload_while_detecting",
+      "op": "UPLOAD_BEGIN",
+      "request_id": 21,
+      "payload": "",
+      "request": "0515",
+      "transport": "USB",
+      "setup": false,
+      "response": "85150c"
+    }
+  ]
+}

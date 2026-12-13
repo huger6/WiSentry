@@ -14,14 +14,31 @@ def test_capture_folds_partition_captures_and_spread_falls(small_dataset):
         assert falls == 2   # 6 falls over 3 folds.
 
 
-def test_leave_one_room_and_person_out(small_dataset):
+def test_captures_without_falls_are_spread_when_falls_do_not_divide_evenly(make_dataset):
+    # 11 falls over 5 folds leave one fold with the fewest falls; the states must not
+    # all land there, or the other folds have no false-alarm data.
+    specs = [{"label": "fall_forward", "kind": "event", "seconds": 20,
+              "events": [(10.0, "fall_forward", True)]} for _ in range(11)]
+    specs += [{"label": "walking", "kind": "state", "seconds": 60} for _ in range(10)]
+    ds = make_dataset(specs)
+    for fold in make_folds(ds, "capture", folds=5, seed=0):
+        states = [c for c in fold.test if ds.captures[c].kind == "state"]
+        assert len(states) == 2
+
+
+def test_leave_one_room_out(small_dataset):
     rooms = make_folds(small_dataset, "room")
     assert sorted(fold.name for fold in rooms) == ["room = bedroom", "room = kitchen"]
     for fold in rooms:
         test_rooms = {small_dataset.captures[c].room for c in fold.test}
         train_rooms = {small_dataset.captures[c].room for c in fold.train}
         assert len(test_rooms) == 1 and not test_rooms & train_rooms
-    assert len(make_folds(small_dataset, "person")) == 3
+
+
+def test_there_is_no_person_split(small_dataset):
+    # Who took part is only written in the capture notes, for statistics.
+    with pytest.raises(ValueError):
+        make_folds(small_dataset, "person")
 
 
 def test_room_split_needs_two_rooms(make_dataset):

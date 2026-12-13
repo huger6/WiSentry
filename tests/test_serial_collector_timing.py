@@ -14,8 +14,11 @@ from ml_pipeline.data_collection.serial_collector import (
     _reader,
     _receive_session_frame,
     _record_status_frame,
+    _stat_ping_replies,
     _update_csi_baseline,
+    open_serial_port,
 )
+from ml_pipeline.data_collection import serial_collector
 from ml_pipeline.preprocessing.sampling import gap_threshold_us
 from ml_pipeline.data_collection.protocol import (DEVICE_STATE, STATUS_PAYLOAD_SIZE, Frame, FrameDecoder,
     csi_fields, encode_frame, encode_start_ack, encode_status)
@@ -69,6 +72,32 @@ def test_collector_sampling_metadata_uses_longest_segment():
     assert segment['rows'] == 994
     assert segment['duration_s'] == pytest.approx(9.93)
     assert segment['start_timestamp_us'] == 47_230_000
+
+
+def _stat_row(uptime_us, rx, ping_ok):
+    row = [0] * 14
+    row[0], row[1], row[7] = uptime_us, rx, ping_ok
+    return row
+
+
+def test_stat_ping_replies_spans_the_32_bit_uptime_wrap():
+    # test854: STAT uptime is esp_timer_get_time() cut to 32 bits; the counters kept growing.
+    # Treating the wrap as a reboot counted ping_ok twice (190 replies/s at 100 Hz).
+    start = 2**32 - 2_500_000
+    rows = [_stat_row((start + i * 1_000_000) & 0xFFFFFFFF, 26_000 + 100 * i, 25_000 + 100 * i)
+            for i in range(6)]
+    assert rows[3][0] < rows[2][0]  # The wrap happens inside the capture.
+    elapsed, replies = _stat_ping_replies(rows)
+    assert elapsed == pytest.approx(5.0)
+    assert replies == 500
+
+
+def test_stat_ping_replies_counts_a_reboot_from_the_new_epoch():
+    rows = [_stat_row(60_000_000, 6_000, 5_900), _stat_row(61_000_000, 6_100, 6_000),
+            _stat_row(4_000_000, 300, 250), _stat_row(5_000_000, 400, 350)]
+    elapsed, replies = _stat_ping_replies(rows)
+    assert elapsed == pytest.approx(2.0)  # The interval across the reboot is unknown.
+    assert replies == 100 + 250 + 100
 
 
 def test_handshake_timeout_reports_shared_decoder_and_raw_reader_diagnostics():
@@ -166,3 +195,57 @@ def test_handshake_receiver_returns_none_on_timeout_and_raises_when_reader_stops
     chunks.put(STOP)
     with pytest.raises(Exception, match='serial reader stopped'):
         _receive_session_frame(chunks, FrameDecoder(), [], {}, _metadata(), .01)
+
+
+class _ControlLines:
+    """Fake pyserial port that records the (DTR, RTS) states the board sees."""
+
+    def __init__(self, platform):
+        self.platform = platform
+        self.port = self.timeout = None
+        self.is_open = False
+        self.seen = []
+        self._dtr = self._rts = True  # pyserial's defaults
+
+    def _changed(self):
+        if self.is_open:
+            self.seen.append((self._dtr, self._rts))
+
+    @property
+    def dtr(self):
+        return self._dtr
+
+    @dtr.setter
+    def dtr(self, value):
+        self._dtr = value
+        self._changed()
+
+    @property
+    def rts(self):
+        return self._rts
+
+    @rts.setter
+    def rts(self, value):
+        self._rts = value
+        self._changed()
+
+    def open(self):
+        self.is_open = True
+        if self.platform == 'win32':
+            self.seen.append((self._dtr, self._rts))  # Both lines applied at once.
+        else:
+            # The kernel asserts both lines at open; pyserial then applies DTR, then RTS.
+            self.seen += [(True, True), (self._dtr, True), (self._dtr, self._rts)]
+
+    def set_buffer_size(self, **kwargs):
+        pass
+
+
+@pytest.mark.parametrize('platform', ['win32', 'darwin', 'linux'])
+def test_opening_the_port_never_resets_the_receiver(monkeypatch, platform):
+    lines = _ControlLines(platform)
+    monkeypatch.setattr(serial_collector.serial, 'Serial', lambda: lines)
+    open_serial_port('port', platform=platform)
+    # USB Serial/JTAG resets the chip while RTS is asserted and DTR is not.
+    assert (False, True) not in lines.seen
+    assert lines.seen[-1] == (False, False)

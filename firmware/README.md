@@ -5,9 +5,12 @@ Each firmware is its own ESP-IDF project. The code the receivers share lives onc
 
 | Folder | Firmware | Flash it for |
 |---|---|---|
-| [`collector/`](collector/README.md) | Receiver that streams CSI to `serial_collector.py` over USB. No model. | Recording datasets |
-| [`detector/`](detector/README.md) | Receiver with the on-device fall detector and alerts to the backend. Optionally also streams to `serial_collector.py`, to watch the detector live. | Testing the detector; the final product |
-| [`emitter/`](emitter/README.md) | SoftAP that answers the receiver's pings, with an optional router mode | The second board, always |
+| [`collector/`](collector/README.md) | Receiver that streams CSI to `serial_collector.py` over USB. No model. | Capture without a model |
+| [`detector/`](detector/README.md) | Receiver with the on-device fall detector and alerts to the backend. Also streams to `serial_collector.py`, while the detector runs. | Recording datasets; testing the detector without setup |
+| [`detector_ble/`](detector_ble/README.md) | The detector, plus setup over Bluetooth or USB: Wi-Fi, room, backend, model and firmware. | The final product; trying the mobile app |
+| [`detector_offline/`](detector_offline/README.md) | Frozen copy of the receiver of commit `5952499` (2026-12-02), with that commit's components in its own `components/` | Recording with the firmware of the last datasets before router mode |
+| [`emitter/`](emitter/README.md) | SoftAP that answers the receiver's pings, with an optional router mode | The second board, when the receiver must reach the backend |
+| [`emitter_offline/`](emitter_offline/README.md) | Frozen copy of the emitter of commit `5952499`, router mode off: SoftAP only | The second board, for recording without an upstream network |
 | `components/` | Shared code, not a project | — |
 
 The shared components:
@@ -19,11 +22,24 @@ The shared components:
     and `session_fsm.c` ([protocol](../docs/protocol.md)).
   - Its settings appear in menuconfig under **CSI capture configuration**.
 - **`components/fall_inference/`**: the pure-C fall detector. It has no ESP-IDF headers, so
-  the host tests compile the same files. Only the detector uses it.
+  the host tests compile the same files. Both detectors use it.
+- **`components/detector_app/`**: what both detectors add around it: the detector task, the
+  model store and its default model, the stored configuration, and the alerts: to the backend
+  over Wi-Fi, plus a LoRa fall message while Wi-Fi is down (`alert_transport.c`). Its
+  settings appear under **WiSentry fall detection**, **WiSentry alert transports** and
+  **WiSentry backend**.
+- **`components/lora_comms/`**: LoRaWAN uplinks through a Dragino LoRa Bee (SX1276) with
+  RadioLib, a managed component that the first build downloads (pinned in
+  `detector/dependencies.lock`, ignored by git). Only `detector` uses
+  it; `detector_ble` excludes it. The ABP keys go in the gitignored `lora_secrets.h` (from
+  `lora_secrets.h.example`); without them LoRa stays off. Its settings appear under
+  **WiSentry LoRaWAN radio** ([LoRaWAN test](../docs/lorawan_test.md)).
+- **`components/provisioning/`**: pure C. The configuration rules, and the setup messages
+  ([setup](../docs/provisioning.md)). Only `detector_ble` uses the messages.
 
-A change to a component reaches both receivers at their next build. Settings are not
-shared: each project has its own `sdkconfig`. A setting both receivers should use, such as
-the ping interval, must be changed in `collector/sdkconfig` and in `detector/sdkconfig`.
+A change to a component reaches every receiver at its next build. Settings are not shared:
+each project has its own `sdkconfig`. A setting that all receivers should use, such as the
+ping interval, must be changed in each one.
 
 ## Which firmware is on the board?
 
@@ -39,8 +55,7 @@ A receiver identifies itself as `<project>/<version>`, for example
 
 - it prints the ID;
 - it stores it as `firmware_id` in the capture's `.meta.json`;
-- it reads the declared values (ping interval, timeouts) from that project's `sdkconfig`;
-- it warns when the receiver is not running `collector`.
+- it reads the declared values (ping interval, timeouts) from that project's `sdkconfig`.
 
 Captures recorded before 2026-11-26 store only the version. The boot log of every project
 also prints its project name and version.
@@ -50,7 +65,7 @@ also prints its project name and version.
 The ESP-IDF environment must be active. From the repository root:
 
 ```powershell
-cd firmware\collector        # or firmware\detector, firmware\emitter
+cd firmware\collector        # or firmware\detector, firmware\detector_ble, firmware\detector_offline, firmware\emitter, firmware\emitter_offline
 idf.py build
 idf.py flash monitor         # Ctrl+] closes the monitor
 ```
@@ -58,21 +73,20 @@ idf.py flash monitor         # Ctrl+] closes the monitor
 Do not run `idf.py set-target`. Every tracked `sdkconfig` already targets the esp32c5, and
 `set-target` would rebuild it from `sdkconfig.defaults`, dropping any setting that is only
 in `sdkconfig`. That is how CSI got switched off in the collector on 2026-11-26.
-`tests/test_firmware_layout.py` now checks that both receivers enable CSI in both files.
+`tests/test_firmware_layout.py` now checks that every receiver enables CSI in both files.
 
 Each project has its own `build` folder. The old `firmware\build`, from before this layout,
 is no longer used and can be deleted.
 
-To switch a board between `collector` and `detector`, run `idf.py flash` from the other
+To switch a board between projects, run `idf.py flash` from the other
 project. A plain `flash` rewrites the bootloader, the partition table and the application.
-The two projects use different partition tables: the collector uses the default single-app
-table, and the detector uses [`detector/partitions.csv`](detector/partitions.csv). The NVS
-partition is in the same place in both, so the detector keeps its provisioned
-configuration.
+The collector uses the default single-app partition table. Every detector uses the same one
+([`detector/partitions.csv`](detector/partitions.csv)). The NVS partition is in the same
+place in all of them, so a detector keeps its configuration.
 
 ## Board
 
-Both receivers and the emitter run on the DFRobot FireBeetle 2 ESP32-C5 (DFR1222,
+The receivers and the emitter run on the DFRobot FireBeetle 2 ESP32-C5 (DFR1222,
 [wiki](https://wiki.dfrobot.com/dfr1222/)):
 
 - 4 MB flash, no PSRAM;

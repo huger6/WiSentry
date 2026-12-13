@@ -1214,6 +1214,14 @@ CONFIG_EMITTER_BEACON_INTERVAL_TU=100
 # end of CSI emitter configuration
 
 #
+# CSI emitter router mode
+#
+CONFIG_EMITTER_UPLINK_ENABLE=y
+CONFIG_EMITTER_UPLINK_SSID="WiSentry-Net"
+CONFIG_EMITTER_UPLINK_PASSWORD="wisentry-csi"
+# end of CSI emitter router mode
+
+#
 # Compiler options
 #
 # default:
@@ -3084,7 +3092,11 @@ CONFIG_LWIP_IP_REASS_MAX_PBUFS=10
 # default:
 CONFIG_LWIP_IPV6_DUP_DETECT_ATTEMPTS=1
 # default:
-# CONFIG_LWIP_IP_FORWARD is not set
+CONFIG_LWIP_IP_FORWARD=y
+# default:
+CONFIG_LWIP_IPV4_NAPT=y
+# default:
+CONFIG_LWIP_IPV4_NAPT_PORTMAP=y
 # default:
 # CONFIG_LWIP_STATS is not set
 # default:

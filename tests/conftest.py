@@ -17,7 +17,7 @@ def synthetic_dataset(specs: list[dict], fs: float = 100.0, channels: int = 8, s
     """Captures with Gaussian noise; events add a 0.6 s burst (fall: 6 Hz, other: 2 Hz).
 
     spec keys: label, kind ('event'/'state'), seconds, events [(time_s, label, is_fall)],
-    room, person, gap_at (seconds; splits the capture into two segments).
+    room, gap_at (seconds; splits the capture into two segments).
     """
     rng = np.random.default_rng(seed)
     captures = []
@@ -42,7 +42,7 @@ def synthetic_dataset(specs: list[dict], fs: float = 100.0, channels: int = 8, s
             stem=f"test{index + 1}_synthetic", label=spec["label"], kind=spec["kind"],
             path=f"{spec['label']}/test{index + 1}_synthetic.csv", signal=signal.astype(np.float16),
             seg_bounds=np.asarray(bounds, dtype=np.int64), seg_t0_us=np.asarray(seg_t0, dtype=np.float64),
-            fs=fs, events=events, room=spec.get("room"), person=spec.get("person"), generation=index + 1,
+            fs=fs, events=events, room=spec.get("room"), generation=index + 1,
             sha1=f"{index:040x}"))
     return Dataset(DatasetConfig(), "synthetic", list(range(channels)), channels, captures, [], [], Path("."))
 
@@ -59,11 +59,11 @@ def small_dataset():
     for i in range(6):
         room = "kitchen" if i % 2 else "bedroom"
         specs.append({"label": "fall_forward", "kind": "event", "seconds": 20, "room": room,
-                      "person": f"p{i % 3}", "events": [(10.0, "fall_forward", True)]})
+                      "events": [(10.0, "fall_forward", True)]})
     for i in range(2):
         specs.append({"label": "sit_abrupt", "kind": "event", "seconds": 20, "room": "kitchen",
-                      "person": "p0", "events": [(10.0, "sit_abrupt", False)]})
-    specs.append({"label": "empty_room", "kind": "state", "seconds": 60, "room": "bedroom", "person": "p1",
+                      "events": [(10.0, "sit_abrupt", False)]})
+    specs.append({"label": "empty_room", "kind": "state", "seconds": 60, "room": "bedroom",
                   "gap_at": 30.0})
-    specs.append({"label": "walking", "kind": "state", "seconds": 60, "room": "kitchen", "person": "p2"})
+    specs.append({"label": "walking", "kind": "state", "seconds": 60, "room": "kitchen"})
     return synthetic_dataset(specs)

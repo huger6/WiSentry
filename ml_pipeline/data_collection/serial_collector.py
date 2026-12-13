@@ -10,6 +10,7 @@ import json
 import queue
 import re
 import struct
+import sys
 import threading
 import time
 from datetime import datetime
@@ -22,13 +23,14 @@ from ml_pipeline.dataset_status import update_dataset_status
 from ml_pipeline.preprocessing.config import DEFAULT_SEGMENT_GAP_FACTOR
 from ml_pipeline.preprocessing.sampling import (capture_segments, estimate_sampling,
     gap_threshold_us, is_timestamp_gap)
+from ml_pipeline.shared.rooms import ROOMS_FILE, find_setup, load_rooms
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_DIR / 'dataset' / 'raw'
 GENERATION_FILE = PROJECT_DIR / 'generation.txt'
 FIRMWARE_DIR = PROJECT_DIR / 'firmware'
-DATASET_FIRMWARE = 'collector'  # firmware/<project> that records datasets.
-DEFAULT_PORT = 'COM20'
+DATASET_FIRMWARE = 'detector'  # firmware/<project> that records datasets; its sdkconfig is read until START_ACK.
+DEFAULT_PORT = 'COM7'
 STAT_HEADER = [
     'uptime_us', 'rx', 'wrong_mac', 'wrong_len', 'queued', 'queue_full',
     'pool_exhausted', 'ping_ok', 'ping_timeout', 'tx_drops', 'timestamp_source',
@@ -36,8 +38,8 @@ STAT_HEADER = [
 ]
 COUNTER_FIELDS = ('rx', 'wrong_mac', 'wrong_len', 'queued', 'queue_full',
                   'pool_exhausted', 'ping_ok', 'ping_timeout', 'tx_drops')
-SESSION_FIELDS = ('room', 'esp32_position', 'router_position', 'esp32_router_distance',
-                  'person_id', 'person_position', 'activity', 'notes')
+SESSION_FIELDS = ('room', 'setup', 'esp32_position', 'router_position', 'esp32_router_distance',
+                  'person_position', 'activity', 'notes')
 EVENT_HEADER = ['host_time', 'device_timestamp_us', 'event', 'segment']
 WM_QUIT, WM_USER, WM_HOTKEY = 0x0012, 0x0400, 0x0312
 PM_NOREMOVE, MOD_NOREPEAT = 0x0000, 0x4000
@@ -52,21 +54,25 @@ def parse_args():
     parser.add_argument('--start-delay', type=float, default=0, help='Seconds to wait before capture starts.')
     parser.add_argument('--duration', type=float, help='Capture duration in seconds; stops and closes files automatically.')
     parser.add_argument('--notes', help='Session notes.')
-    parser.add_argument('--room')
+    parser.add_argument('--room', help='Room name in dataset/rooms.json.')
+    parser.add_argument('--setup', help='Board placement: a setup of the room in dataset/rooms.json.')
     parser.add_argument('--esp32-position')
     parser.add_argument('--router-position')
     parser.add_argument('--esp32-router-distance', type=float)
-    parser.add_argument('--person-id')
     parser.add_argument('--person-position')
     parser.add_argument('--activity')
     parser.add_argument('--form', action='store_true', help='Prompt for session metadata before the countdown.')
-    parser.add_argument('--hotkey', default='F9', help='Global function key for event markers (default: F9).')
+    parser.add_argument('--hotkey', default='F9', help='Global function key for event markers (default: F9). '
+                        'Windows only: elsewhere each Enter in the terminal is a marker.')
     parser.add_argument('--segment-plan', type=Path, help='CSV with name,duration columns for sequential segments.')
-    parser.add_argument('--output', type=Path)
+    parser.add_argument('--output', type=Path, help='Capture CSV path; its logs go to logs/<stem>/ next to it.')
+    parser.add_argument('--data-dir', type=Path, default=DATA_DIR,
+                        help='Folder that holds <label>/test<N>_....csv and their logs (default: dataset/raw). '
+                             'Training reads only dataset/raw, so captures elsewhere stay out of it.')
     parser.add_argument('--raw-dump', type=Path,
                         help='Optional file for the exact bytes read from the serial port (no dataset default).')
     parser.add_argument('--firmware-config', type=Path,
-                        help='sdkconfig path (default: firmware/collector/sdkconfig, or the sdkconfig '
+                        help='sdkconfig path (default: firmware/detector/sdkconfig, or the sdkconfig '
                              'of the project named in the receiver\'s firmware ID).')
     parser.add_argument('--session-file', type=Path, help='JSON with room, positions, and distances.')
     parser.add_argument('--subcarrier-mask', help='Optional mask identifier or description for metadata.')
@@ -124,6 +130,17 @@ def _session_context(args) -> dict:
     return context
 
 
+def room_warning(session: dict, path: Path = ROOMS_FILE) -> str | None:
+    """Why this session's board placement is unknown, or None. It never stops a recording."""
+    try:
+        find_setup(load_rooms(path), session)
+    except LookupError as error:
+        return f'{error}. Add it to {path.name} or use --setup (docs/rooms.md)'
+    except (OSError, ValueError) as error:
+        return f'{path.name} cannot be read: {error}'
+    return None
+
+
 def iso_now(timespec: str = 'seconds') -> str:
     return datetime.now().astimezone().isoformat(timespec=timespec)
 
@@ -135,13 +152,29 @@ def _function_key_to_vk(key: str) -> int:
     return 0x70 + int(key[1:]) - 1
 
 
-class GlobalHotkey:
+class _MarkerSource:
+    """Event marker presses, timed when they happen and collected by the capture loop."""
+
+    def __init__(self):
+        self._presses: queue.Queue = queue.Queue()
+
+    def drain(self) -> list[datetime]:
+        """Return and clear all press times (wall clock, captured at the key press)."""
+        presses = []
+        while True:
+            try:
+                presses.append(self._presses.get_nowait())
+            except queue.Empty:
+                return presses
+
+
+class GlobalHotkey(_MarkerSource):
     """Register and pump on the SAME thread; WM_HOTKEY goes to the registering thread."""
 
     def __init__(self, key: str):
+        super().__init__()
         self.key = key
         self._vk = _function_key_to_vk(key)
-        self._presses: queue.Queue = queue.Queue()
         self._ready = threading.Event()
         self._error: OSError | None = None
         self._thread_id: int | None = None
@@ -159,15 +192,6 @@ class GlobalHotkey:
             ctypes.windll.user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
         self._thread.join(timeout=1)
 
-    def drain(self) -> list[datetime]:
-        """Return and clear all press times (wall clock, captured at the key press)."""
-        presses = []
-        while True:
-            try:
-                presses.append(self._presses.get_nowait())
-            except queue.Empty:
-                return presses
-
     def _run(self) -> None:
         user32 = ctypes.windll.user32
         message = ctypes.wintypes.MSG()
@@ -184,6 +208,44 @@ class GlobalHotkey:
                     self._presses.put(datetime.now().astimezone())
         finally:
             user32.UnregisterHotKey(None, HOTKEY_ID)
+
+
+class TerminalMarker(_MarkerSource):
+    """Markers typed in the collector's own terminal: each Enter is one marker.
+
+    Used where GlobalHotkey cannot work, because it relies on the Windows API (macOS, Linux).
+    The terminal must have the keyboard focus.
+    """
+
+    def __init__(self, stream=None):
+        super().__init__()
+        self._stream = stream if stream is not None else sys.stdin
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self) -> 'TerminalMarker':
+        # Enter pressed during the countdown would otherwise become markers at the start.
+        if self._stream is sys.stdin and sys.stdin.isatty():
+            import termios
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+        self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        pass                                  # A blocked read cannot be interrupted; the thread is a daemon.
+
+    def _run(self) -> None:
+        while self._stream.readline():        # One line per Enter; empty at end of input.
+            self._presses.put(datetime.now().astimezone())
+
+
+def event_markers(key: str) -> _MarkerSource:
+    """The marker source of this platform: the global function key on Windows, Enter elsewhere."""
+    return GlobalHotkey(key) if sys.platform == 'win32' else TerminalMarker()
+
+
+def marker_hint(key: str) -> str:
+    """How to mark an event on this platform, for the start message."""
+    return f'Press global {key}' if sys.platform == 'win32' else 'Press Enter in this terminal'
 
 
 class EventLog:
@@ -248,8 +310,11 @@ def _unique_path(path: Path) -> Path:
     raise FileExistsError(f'Could not find an unused capture name for {path}')
 
 
-def get_next_generation():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+def get_next_generation(data_dir: Path | None = None):
+    """Reserve the next capture number. It counts captures in dataset/raw and in ``data_dir``,
+    so captures recorded elsewhere (--data-dir) never share a number with dataset ones."""
+    data_dir = data_dir or DATA_DIR
+    data_dir.mkdir(parents=True, exist_ok=True)
     try:
         current_generation = int(GENERATION_FILE.read_text(encoding='utf-8-sig').strip())
     except FileNotFoundError:
@@ -258,23 +323,35 @@ def get_next_generation():
         raise ValueError(f"'{GENERATION_FILE}' does not contain a valid generation number") from exc
     generations = []
     pattern = re.compile(r'^test(\d+)_.*\.csv$')
-    for path in DATA_DIR.rglob('*.csv'):
-        match = pattern.match(path.name)
-        if match:
-            generations.append(int(match.group(1)))
+    for folder in {DATA_DIR, data_dir}:
+        for path in folder.rglob('*.csv') if folder.is_dir() else ():
+            match = pattern.match(path.name)
+            if match:
+                generations.append(int(match.group(1)))
     next_generation = max(current_generation, max(generations, default=0)) + 1
     GENERATION_FILE.write_text(f'{next_generation}\n', encoding='utf-8')
     return next_generation
 
 
-def open_serial_port(port):
-    # Ordering is deliberate: some ESP32 boards reset when these are asserted on open.
+def open_serial_port(port, platform=sys.platform):
+    # Opening the port must not reset the receiver: its USB Serial/JTAG resets the chip when
+    # RTS is asserted while DTR is not. Windows opens with both lines in the state set here.
+    # macOS and Linux assert both lines when the port opens, and pyserial then releases DTR
+    # before RTS, which resets the board (every capture on the Mac started with a reboot):
+    # there, keep both asserted through open() and release RTS first.
     connection = serial.Serial()
     connection.port = port
     connection.timeout = 0.2
-    connection.dtr = False
-    connection.rts = False
-    connection.open()
+    if platform == 'win32':
+        connection.dtr = False
+        connection.rts = False
+        connection.open()
+    else:
+        connection.dtr = True
+        connection.rts = True
+        connection.open()
+        connection.rts = False
+        connection.dtr = False
     try:
         connection.set_buffer_size(rx_size=1024 * 1024)
     except (AttributeError, serial.SerialException, OSError):
@@ -400,6 +477,24 @@ def _counter_delta(previous: list[int] | None, current: list[int]) -> list[int]:
     return [(new - old) & 0xFFFFFFFF for old, new in zip(previous, current)]
 
 
+def _stat_ping_replies(stat_samples: list[list[int]]) -> tuple[float, int]:
+    """Seconds covered by the STAT rows, and the ping replies counted in them.
+
+    STAT's uptime is ``esp_timer_get_time()`` cut to 32 bits, so it wraps every 71.6 minutes
+    while the counters keep growing. A reboot also sends the uptime back, but restarts the
+    counters too: ``rx`` counts every CSI callback, about 100 per second, so it tells them apart.
+    """
+    uptime, rx, ping_ok = (STAT_HEADER.index(name) for name in ('uptime_us', 'rx', 'ping_ok'))
+    elapsed_us = replies = 0
+    for previous, current in zip(stat_samples, stat_samples[1:]):
+        if current[uptime] < previous[uptime] and current[rx] < previous[rx]:
+            replies += current[ping_ok]  # Reboot: count from the new counter epoch.
+            continue
+        elapsed_us += (current[uptime] - previous[uptime]) & 0xFFFFFFFF
+        replies += (current[ping_ok] - previous[ping_ok]) & 0xFFFFFFFF
+    return elapsed_us / 1_000_000, replies
+
+
 def _update_csi_baseline(previous_seq: int | None, previous_counters: list[int] | None,
                          previous_timestamp: int | None, seq: int, timestamp: int,
                          max_gap_us: float, row: int = 0) -> tuple[int | None, list[int] | None, int, dict | None]:
@@ -446,13 +541,15 @@ def main():
     segments = _segments(args.segment_plan)
     if args.form:
         _metadata_form(args)
-    generation = get_next_generation()
+    warning = room_warning(_session_context(args))
+    if warning:
+        print(f'WARNING: {warning}', flush=True)
+    generation = get_next_generation(args.data_dir)
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
-    output_path = _unique_path(args.output or DATA_DIR / args.label / f'test{generation}_{timestamp}.csv')
-    while (DATA_DIR / args.label / 'logs' / output_path.stem).exists():
-        output_path = _unique_path(output_path.with_name(f'{output_path.stem}_1{output_path.suffix}'))
+    output_path = _unique_path(args.output or args.data_dir / args.label / f'test{generation}_{timestamp}.csv')
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    log_dir = DATA_DIR / args.label / 'logs' / output_path.stem
+    # Logs sit next to the CSV, where _unique_path, check_recording and training look for them.
+    log_dir = output_path.parent / 'logs' / output_path.stem
     log_dir.mkdir(parents=True, exist_ok=True)
     stats_path = log_dir / f'{output_path.stem}.stats.csv'
     log_path = log_dir / f'{output_path.stem}.log'
@@ -489,8 +586,8 @@ def main():
     _beep()
     metadata['start_time'] = iso_now()
     _write_metadata(metadata_path, metadata)
-    print(f'Listening on {args.port}; saving CSI to {output_path}. Press global {args.hotkey} to mark events; Ctrl+C stops capture.')
-    hotkey = GlobalHotkey(args.hotkey).start()
+    print(f'Listening on {args.port}; saving CSI to {output_path}. {marker_hint(args.hotkey)} to mark events; Ctrl+C stops capture.')
+    hotkey = event_markers(args.hotkey).start()
     events = EventLog(events_path)
     writes: queue.Queue = queue.Queue(maxsize=8192)
     writer_done = threading.Event()
@@ -532,6 +629,8 @@ def main():
     try:
         while True:
             if session_deadline is not None and time.monotonic() >= session_deadline:
+                if capture_start_monotonic is not None:
+                    _beep()  # Duration over while reconnecting.
                 break
             drain_markers()
             connection = None
@@ -590,10 +689,6 @@ def main():
                     # from that project's sdkconfig unless --firmware-config chose one.
                     project = firmware_project(host_session.firmware_id)
                     print(f'Receiver firmware: {host_session.firmware_id}', flush=True)
-                    if project != DATASET_FIRMWARE:
-                        running = f'firmware/{project}' if project else 'a build from before the firmware/<project> layout'
-                        print(f'Warning: datasets are recorded with firmware/{DATASET_FIRMWARE}, '
-                              f'but the receiver runs {running}.', flush=True)
                     project_config = FIRMWARE_DIR / project / 'sdkconfig' if project else None
                     if (args.firmware_config is None and project_config is not None
                             and project_config != firmware_path and project_config.is_file()):
@@ -615,6 +710,7 @@ def main():
                     now = time.monotonic()
                     host_session.heartbeat_if_due()
                     if session_deadline is not None and now >= session_deadline:
+                        _beep()  # The planned duration is over: tell the person recording.
                         raise StopIteration
                     if segments and segment_index + 1 < len(segments) and now >= segment_deadline:
                         segment_index += 1
@@ -739,14 +835,7 @@ def main():
         writes.put(STOP)
         writer_done.wait()
         measured_sampling_hz, segment_meta = _capture_sampling_metadata(csi_timestamp_values)
-        stat_elapsed = 0.0
-        ping_delta = 0
-        for previous, current in zip(stat_samples, stat_samples[1:]):
-            if current[0] > previous[0]:
-                stat_elapsed += (current[0] - previous[0]) / 1_000_000
-                ping_delta += (current[7] - previous[7]) & 0xFFFFFFFF
-            elif current[0] < previous[0]:  # Device reboot: count from the new counter epoch.
-                ping_delta += current[7]
+        stat_elapsed, ping_delta = _stat_ping_replies(stat_samples)
         stat_elapsed = stat_elapsed or None
         measured_ping_rate = ping_delta / stat_elapsed if stat_elapsed else None
         dominant_csi_length = max(csi_lengths, key=csi_lengths.get) if csi_lengths else None

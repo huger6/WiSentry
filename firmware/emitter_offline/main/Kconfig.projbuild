@@ -1,0 +1,50 @@
+menu "CSI emitter configuration"
+
+config EMITTER_WIFI_SSID
+    string "SoftAP SSID"
+    default "WiSentry-Emitter"
+
+config EMITTER_WIFI_PASSWORD
+    string "SoftAP password"
+    default "wisentry-csi"
+
+config EMITTER_WIFI_CHANNEL
+    int "SoftAP 5 GHz channel (36, 40, 44, or 48)"
+    range 36 48
+    default 36
+
+config EMITTER_BEACON_INTERVAL_TU
+    int "SoftAP beacon interval (TU)"
+    range 100 60000
+    default 100
+    help
+        ESP-IDF 6.1 defines beacon_interval as multiples of 100 TU, from
+        100 through 60000 TU. One TU is 1024 microseconds.
+
+endmenu
+
+menu "CSI emitter router mode"
+
+config EMITTER_UPLINK_ENABLE
+    bool "Router mode: forward the receiver's traffic to an upstream network"
+    default n
+    select LWIP_IP_FORWARD
+    select LWIP_IPV4_NAPT
+    help
+        Join a 5 GHz upstream network (home router or phone hotspot) as a station and
+        forward the receiver's traffic through NAPT, so its alerts and heartbeats reach
+        the backend. The emitter has one radio: the SoftAP moves to the upstream
+        network's channel, and the log warns when it is not EMITTER_WIFI_CHANNEL. Use
+        channel 36 upstream to keep the dataset's CSI conditions.
+
+config EMITTER_UPLINK_SSID
+    string "Upstream network SSID"
+    default ""
+    depends on EMITTER_UPLINK_ENABLE
+
+config EMITTER_UPLINK_PASSWORD
+    string "Upstream network password"
+    default ""
+    depends on EMITTER_UPLINK_ENABLE
+
+endmenu

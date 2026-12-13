@@ -32,12 +32,16 @@ def find_events_file(test: int, raw_dir: Path = RAW_DIR) -> Path:
     return matches[0]
 
 
-def capture_range_us(events_path: Path) -> tuple[int, int] | None:
-    """(first, last) device timestamp of the CSI capture next to the events file, if readable."""
+def capture_ranges_us(events_path: Path) -> list[tuple[int, int]] | None:
+    """(first, last) device timestamps of the CSI capture next to the events file, if readable.
+
+    Captures recorded before 2026-11-26 can switch clocks part-way through, where the
+    timestamp jumps backwards. Each run between backward jumps is returned as its own range.
+    """
     capture = events_path.with_name(events_path.name.removesuffix(".events.csv") + ".csv")
     if not capture.is_file():
         return None
-    first = last = None
+    ranges: list[list[int]] = []
     with capture.open("r", newline="", encoding="utf-8-sig") as source:
         for line in source:
             parts = line.split(",", 2)
@@ -47,10 +51,11 @@ def capture_range_us(events_path: Path) -> tuple[int, int] | None:
                 stamp = int(parts[1])
             except ValueError:
                 continue
-            if first is None:
-                first = stamp
-            last = stamp
-    return None if first is None else (first, last)
+            if ranges and stamp >= ranges[-1][1]:
+                ranges[-1][1] = stamp
+            else:
+                ranges.append([stamp, stamp])
+    return [(first, last) for first, last in ranges] or None
 
 
 def _shift_host_time(value: str, delta_us: int) -> str:
@@ -62,7 +67,7 @@ def _shift_host_time(value: str, delta_us: int) -> str:
 
 
 def shift_rows(rows: list[dict], delta_us: int, event: str,
-               bounds: tuple[int, int] | None) -> list[tuple[str, str, str, str]]:
+               bounds: list[tuple[int, int]] | None) -> list[tuple[str, str, str, str]]:
     """Shift matching rows in place; returns (old_device, new_device, old_host, new_host) per change."""
     changes = []
     for row in rows:
@@ -70,10 +75,10 @@ def shift_rows(rows: list[dict], delta_us: int, event: str,
         if (row.get("event") or "").strip() != event or not stamp:
             continue
         new_stamp = int(float(stamp)) + delta_us
-        if bounds is not None and not bounds[0] <= new_stamp <= bounds[1]:
+        if bounds is not None and not any(first <= new_stamp <= last for first, last in bounds):
+            ranges = ", ".join(f"[{first}, {last}]" for first, last in bounds)
             raise ValueError(
-                f"shifted marker {new_stamp} falls outside the capture range "
-                f"[{bounds[0]}, {bounds[1]}]; nothing was written")
+                f"shifted marker {new_stamp} falls outside the capture range {ranges}; nothing was written")
         old_host = row.get("host_time") or ""
         new_host = _shift_host_time(old_host, delta_us)
         row["device_timestamp_us"] = str(new_stamp)
@@ -92,7 +97,7 @@ def shift_file(path: Path, seconds: float, event: str = "marker", dry_run: bool 
     if not fieldnames:
         raise ValueError(f"{path} is empty")
 
-    changes = shift_rows(rows, delta_us, event, capture_range_us(path))
+    changes = shift_rows(rows, delta_us, event, capture_ranges_us(path))
     if not changes:
         raise ValueError(f"no '{event}' rows with a device timestamp in {path}")
     if dry_run:

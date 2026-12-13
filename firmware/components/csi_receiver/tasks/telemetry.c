@@ -41,11 +41,13 @@ static uint8_t s_pending_reason;
 static uint32_t s_ack_send_fail;
 static volatile bool s_capture_always_on; // On-device detection needs CSI without a USB session.
 static telemetry_frame_observer_t s_frame_observer; // Detector feed; NULL in the collector.
+static telemetry_provision_handler_t s_provision_handler; // Setup requests; NULL without setup.
 
 #define STATUS_REASON_NONE PROTOCOL_REASON_NONE
 #define STATUS_REASON_HOST_STOP PROTOCOL_REASON_HOST_STOP
 #define STATUS_REASON_HEARTBEAT_TIMEOUT PROTOCOL_REASON_HEARTBEAT_TIMEOUT
 #define STATUS_REASON_WIFI_LOST PROTOCOL_REASON_WIFI_LOST
+#define TELEMETRY_PROVISION_RESPONSE_MAX 512 // PROV_MAX_RESPONSE (docs/provisioning.md).
 #define START_OK PROTOCOL_START_OK
 #define START_NOT_READY PROTOCOL_START_NOT_READY
 #define START_BUSY PROTOCOL_START_BUSY
@@ -54,6 +56,7 @@ static telemetry_frame_observer_t s_frame_observer; // Detector feed; NULL in th
 void telemetry_set_ready(bool ready) { s_session_ready = ready; }
 void telemetry_set_capture_always_on(bool always_on) { s_capture_always_on = always_on; }
 void telemetry_set_frame_observer(telemetry_frame_observer_t observer) { s_frame_observer = observer; }
+void telemetry_set_provision_handler(telemetry_provision_handler_t handler) { s_provision_handler = handler; }
 void telemetry_set_session_running(bool running) { s_session_running = running; }
 void telemetry_reset_tx_drops(void) { s_tx_drops = 0; }
 
@@ -263,6 +266,14 @@ static void handle_control(struct telemetry_context *ctx, const telemetry_contro
     if (command->type == PROTOCOL_START)
     {
         start_session(ctx, command);
+        return;
+    }
+    if (command->type == PROTOCOL_PROVISION && s_provision_handler)
+    {
+        static uint8_t response[TELEMETRY_PROVISION_RESPONSE_MAX]; // Only this task answers requests.
+        size_t length = s_provision_handler(command->payload, command->length, response, sizeof(response));
+        if (length)
+            (void)telemetry_send_control(PROTOCOL_PROVISION_RESULT, response, (uint16_t)length);
         return;
     }
     if (command->type == PROTOCOL_HEARTBEAT && command->length == 4)

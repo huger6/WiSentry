@@ -1,0 +1,13 @@
+/*
+ * Template for the default model package embedded in the application image. CMake
+ * generates build/esp-idf/detector_app/default_model.S from it. EMBED_FILES does not guarantee
+ * alignment, and the package parser requires a 4-byte aligned package
+ * (docs/model_package.md), hence the explicit .balign.
+ */
+    .section .rodata.wisentry_default_model, "a"
+    .balign 4
+    .global wisentry_default_model_start
+wisentry_default_model_start:
+    .incbin "@WISENTRY_DEFAULT_MODEL@"
+    .global wisentry_default_model_end
+wisentry_default_model_end:

@@ -30,7 +30,8 @@ def run_scripts(engine: Engine, scripts: list[Path]) -> None:
             for statement in map(str.strip, statements):
                 if statement and not statement.startswith(("BEGIN", "SET ", "COMMIT")):
                     statement = statement.replace("IF NOT EXISTS ", "")
-                    connection.exec_driver_sql(statement.replace("TIMESTAMP WITH TIME ZONE", "DATETIME"))
+                    statement = statement.replace("TIMESTAMP WITH TIME ZONE", "DATETIME").replace("BYTEA", "BLOB")
+                    connection.exec_driver_sql(statement)
 
 
 def describe(engine: Engine) -> dict:
@@ -69,8 +70,37 @@ def test_outdated_schema_is_reported() -> None:
         check_schema(engine)
 
     run_scripts(engine, SCRIPTS[1:2])
-    with pytest.raises(RuntimeError, match=r"Missing: caregivers\.name\."):
+    with pytest.raises(RuntimeError, match=r"caregivers\.name"):
         check_schema(engine)
+
+    run_scripts(engine, SCRIPTS[2:3])
+    with pytest.raises(RuntimeError) as error:
+        check_schema(engine)
+    missing = str(error.value).split("Missing: ")[1].split(". ")[0].split(", ")
+    assert sorted(missing) == ["artifact_contents", "artifacts", "caregivers.phone", "device_claim_attempts",
+                               "device_claims", "device_labels", "device_rooms", "model_details", "model_rooms",
+                               "training_rooms"]
+
+    run_scripts(engine, SCRIPTS[3:4])
+    with pytest.raises(RuntimeError, match="device_rooms"):
+        check_schema(engine)
+
+    catalog = "training_rooms, model_details, model_rooms"  # Script 009.
+    run_scripts(engine, SCRIPTS[4:5])
+    with pytest.raises(RuntimeError, match=rf"Missing: caregivers\.phone, training_rooms, artifact_contents, "
+                                           rf"model_details, model_rooms\."):
+        check_schema(engine)
+
+    run_scripts(engine, SCRIPTS[5:6])
+    with pytest.raises(RuntimeError, match=rf"Missing: caregivers\.phone, {catalog}\."):
+        check_schema(engine)
+
+    run_scripts(engine, SCRIPTS[6:8])
+    with pytest.raises(RuntimeError, match=rf"Missing: {catalog}\."):
+        check_schema(engine)
+
+    run_scripts(engine, SCRIPTS[8:9])
+    check_schema(engine)
 
 
 def test_api_refuses_to_start_without_the_tables() -> None:

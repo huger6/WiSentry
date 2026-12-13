@@ -7,6 +7,10 @@
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "nvs_flash.h"
+#if CONFIG_EMITTER_UPLINK_ENABLE
+#include "lwip/netdb.h"
+#include "ping/ping_sock.h"
+#endif
 
 static const char *TAG = "csi_emitter";
 
@@ -14,10 +18,16 @@ static const char *TAG = "csi_emitter";
 // Router mode: the emitter also joins an upstream network and forwards the receiver's
 // traffic (alerts, heartbeats) through NAPT, like a home router would.
 #define DHCPS_OFFER_DNS 0x02                  // dhcpserver option flag: offer a DNS server.
+#define PUBLIC_DNS "8.8.8.8"                  // Used when the upstream network gives no DNS server.
+#define CHECK_TARGET "8.8.8.8"                // Address outside the local network, for the check at start.
+#define CHECK_NAME "example.com"              // Name that the same check looks up.
+#define CHECK_PINGS 4                         // Enough to tell a lost packet from no Internet.
+#define CHECK_STACK 4096                      // Task stack (bytes): the name lookup needs more than a ping.
 
 static esp_netif_t *s_ap_netif;               // SoftAP interface the receiver joins.
 static esp_netif_t *s_sta_netif;              // Station interface towards the upstream network.
 static bool s_napt_enabled;                   // NAPT is set up once, on the first upstream IP.
+static bool s_internet_checked;               // The Internet check runs once per start.
 #endif
 
 static void initialize_nvs(void)
@@ -32,18 +42,73 @@ static void initialize_nvs(void)
 }
 
 #if CONFIG_EMITTER_UPLINK_ENABLE
-// Hand the upstream DNS server to SoftAP clients through DHCP.
+// Hand the upstream DNS server to SoftAP clients through DHCP. Some networks give none, and the
+// receiver could then not find the backend: use a public one.
 static void offer_upstream_dns(void)
 {
-    esp_netif_dns_info_t dns;
-    if (esp_netif_get_dns_info(s_sta_netif, ESP_NETIF_DNS_MAIN, &dns) != ESP_OK)
-        return;
+    esp_netif_dns_info_t dns = { 0 };         // Server that the receiver will use.
+    if (esp_netif_get_dns_info(s_sta_netif, ESP_NETIF_DNS_MAIN, &dns) != ESP_OK ||
+        dns.ip.type != ESP_IPADDR_TYPE_V4 || dns.ip.u_addr.ip4.addr == 0)
+    {
+        ESP_LOGW(TAG, "The upstream network gave no DNS server; using %s", PUBLIC_DNS);
+        dns.ip.type = ESP_IPADDR_TYPE_V4;
+        dns.ip.u_addr.ip4.addr = esp_ip4addr_aton(PUBLIC_DNS);
+        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_netif_set_dns_info(s_sta_netif, ESP_NETIF_DNS_MAIN, &dns));
+    }
     uint8_t offer = DHCPS_OFFER_DNS;
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_netif_dhcps_stop(s_ap_netif));
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_netif_dhcps_option(s_ap_netif, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER,
                                                          &offer, sizeof(offer)));
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_netif_set_dns_info(s_ap_netif, ESP_NETIF_DNS_MAIN, &dns));
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_netif_dhcps_start(s_ap_netif));
+}
+
+// Last step of the check: print the result and look up a name.
+static void check_finished(esp_ping_handle_t ping, void *context)
+{
+    (void)context;
+    uint32_t sent = 0;                        // Pings sent.
+    uint32_t received = 0;                    // Pings answered.
+    uint32_t last_ms = 0;                     // Round trip of the last answer.
+    (void)esp_ping_get_profile(ping, ESP_PING_PROF_REQUEST, &sent, sizeof(sent));
+    (void)esp_ping_get_profile(ping, ESP_PING_PROF_REPLY, &received, sizeof(received));
+    (void)esp_ping_get_profile(ping, ESP_PING_PROF_TIMEGAP, &last_ms, sizeof(last_ms));
+    if (received > 0)
+        ESP_LOGW(TAG, "INTERNET OK: %s answered %u of %u pings (%u ms)", CHECK_TARGET, (unsigned)received,
+                 (unsigned)sent, (unsigned)last_ms);
+    else
+        ESP_LOGE(TAG, "NO INTERNET: %s answered none of %u pings", CHECK_TARGET, (unsigned)sent);
+    (void)esp_ping_delete_session(ping);
+
+    const struct addrinfo hints = { .ai_family = AF_INET };
+    struct addrinfo *found = NULL;            // Addresses of the name.
+    if (getaddrinfo(CHECK_NAME, NULL, &hints, &found) == 0 && found != NULL)
+        ESP_LOGW(TAG, "DNS OK: found %s", CHECK_NAME);
+    else
+        ESP_LOGE(TAG, "NO DNS: could not find %s, so the receiver will not find the backend", CHECK_NAME);
+    if (found != NULL)
+        freeaddrinfo(found);
+}
+
+// Say once per start whether the Internet can be reached. Never stops the emitter.
+static void check_internet(void)
+{
+    esp_ping_config_t config = ESP_PING_DEFAULT_CONFIG();
+    config.count = CHECK_PINGS;
+    config.task_stack_size = CHECK_STACK;
+    const esp_ping_callbacks_t callbacks = { .on_ping_end = check_finished };
+    esp_ping_handle_t ping = NULL;            // Deleted by check_finished.
+    if (!ipaddr_aton(CHECK_TARGET, &config.target_addr) ||
+        esp_ping_new_session(&config, &callbacks, &ping) != ESP_OK)
+    {
+        ESP_LOGE(TAG, "The Internet check could not start");
+        return;
+    }
+    if (esp_ping_start(ping) != ESP_OK)
+    {
+        ESP_LOGE(TAG, "The Internet check could not start");
+        (void)esp_ping_delete_session(ping);
+    }
 }
 
 static void uplink_event(void *arg, esp_event_base_t base, int32_t id, void *data)
@@ -80,6 +145,11 @@ static void uplink_event(void *arg, esp_event_base_t base, int32_t id, void *dat
         // Clients that joined earlier have a lease without DNS (and maybe the old channel):
         // make them reconnect so they pick up the new lease.
         ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_deauth_sta(0));
+        if (!s_internet_checked)
+        {
+            s_internet_checked = true;
+            check_internet();
+        }
     }
 }
 #endif

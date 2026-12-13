@@ -84,16 +84,14 @@
   },
   "measured": {
     "effective_sampling_hz": 100.04001600866808,
-    "ping_replies_per_second": 171.0085753880468,
-    "ping_replies": 40787,
-    "stat_elapsed_seconds": 238.50850700000007,
+    "ping_replies_per_second": 100.00062168980709,
+    "ping_replies": 23951,
+    "stat_elapsed_seconds": 239.508511,
     "dominant_csi_length_bytes": 106,
     "csi_length_counts": {
       "106": 24014
     }
   },
-  "firmware_config_warnings": [
-    "Measured ping replies/s (171) differs from declared interval rate (100) by more than 5%."
-  ],
+  "firmware_config_warnings": [],
   "planned_duration_seconds": 240.0
 }

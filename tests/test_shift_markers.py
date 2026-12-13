@@ -48,6 +48,17 @@ def test_refuses_outside_capture(tmp_path):
     assert events.read_text() == EVENTS
 
 
+def test_accepts_markers_after_a_clock_switch(tmp_path):
+    # Old captures start on one clock and jump backwards to another; the marker uses the second.
+    events = make(tmp_path)
+    events.with_name(events.name.removesuffix(".events.csv") + ".csv").write_text(
+        "CSI,90000000,36,1,2\nCSI,90010000,36,1,2\nCSI,1000000,36,1,2\nCSI,9000000,36,1,2\n")
+    sm.shift_file(events, 2)
+    assert "7000000,marker" in events.read_text()
+    with pytest.raises(ValueError):
+        sm.shift_file(events, 30)     # Between the two clocks' ranges.
+
+
 def test_dry_run_writes_nothing(tmp_path):
     events = make(tmp_path)
     sm.shift_file(events, -1, dry_run=True)

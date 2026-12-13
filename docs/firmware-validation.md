@@ -125,7 +125,7 @@ Setup:
 
 | Check | Expected |
 |---|---|
-| Heartbeat right after Wi-Fi connects, then every 5 minutes | Mock prints `HEARTBEAT … state=detecting`; the receiver logs `uplink: heartbeat -> 200` |
+| Heartbeat about 22 s after Wi-Fi connects, then every minute | Mock prints `HEARTBEAT … state=detecting csi=` near 100 Hz and no `low_csi_rate`; the receiver logs `uplink: heartbeat -> 200` |
 | An alarm reaches the mock twice | `EVENT detected … severity=pending`, then about 20 s later `EVENT assessed … severity=recovered`, with the push the app would get |
 | Retries | With `--fail 503 --fail-count 3 --retry-after 5`, the receiver logs `-> 503 (will retry)` and delivers about 5 s later; the mock answers 200 to any repeat |
 | Messages kept across a reboot | Stop the mock, trigger an alarm, reset the receiver, restart the mock: the receiver logs `restored 1 undelivered message(s)` and delivers it with its original event ID |
@@ -133,3 +133,79 @@ Setup:
 | TLS (later, with the real backend) | First HTTPS request succeeds; heap minimum stays above about 60 KB |
 
 Not measured yet.
+
+## Setup over BLE and USB (pending)
+
+Firmware: `firmware/detector_ble`. Nothing here has run on a board yet. Each line is one
+check; note the result next to it.
+
+**Build and first start**
+
+| Check | Expected |
+|---|---|
+| `idf.py build` | Builds. The application fits its 1792 KB slot (note the size) |
+| `idf.py flash monitor` on an empty board | `setup is open (not configured)`, then `advertising as WiSentry-XXXXXX`; the LED blinks once per second |
+| Free heap in setup | The log prints it. With BLE and Wi-Fi on, above about 70 KB, because the HTTPS check needs about 45 KB |
+| Free heap while detecting | `heap` and `min` in the detector statistics, against 115 KB and 103 KB in the detector |
+
+**Test code**
+
+| Check | Expected |
+|---|---|
+| Start setup with BOOT | The log prints `TEST BUILD: the code 'root' is accepted` |
+| Connect from the app with `root`, then with the label code | Both work |
+| Link the account after connecting with `root` | The API accepts it, and a second link with the label code works |
+| Setup opened by a Wi-Fi failure | `root` is refused and the label code works |
+| `CONFIG_WISENTRY_SETUP_ROOT_CODE` off | `root` is refused and the label code works |
+
+**USB from the PC**
+
+| Check | Expected |
+|---|---|
+| `provision.py info` in setup and while detecting | Answers in both; `setup_mode` changes |
+| `provision.py label` twice, with a restart in between | The same 24 characters |
+| `provision.py config` with the right password | `WIFI_CONNECTING`, `WIFI_CONNECTED`, then `LOCAL_ONLY` or `ONLINE`; restarts and detects |
+| The same with a wrong password | `WIFI_FAILED` and `AUTH_FAILED`; the previous network still works |
+| `provision.py model <file.wsm>` | Installs; after the restart `info` shows `UPLOADED` and its ID |
+| A damaged `.wsm` | Refused by the tool before sending |
+| `provision.py firmware <new build>` | Installs (note the time); after the restart `info` shows the new version |
+| A collector `.bin` | Refused by the tool before sending |
+| `serial_collector.py` while detecting | Works as with the detector |
+
+**BLE from the app**
+
+| Check | Expected |
+|---|---|
+| Wrong label code | Refused |
+| Right code, then Wi-Fi and room | Saved; the receiver restarts and detects |
+| Model upload | Works (note the time) |
+| Firmware upload | Works (note the time; about 2 to 4 minutes are expected for 1.5 MB) |
+| Walk away in the middle of an upload and come back | The app reconnects and continues |
+
+**API registration from the app**
+
+| Check | Expected |
+|---|---|
+| **Associar à minha conta** over BLE, on a new receiver | `ONLINE`; the receiver appears in the device list |
+| The same over the cable | The same, without asking for the label code |
+| The same with the API switched off | The app says it cannot reach the API; nothing changes on the receiver |
+| A second phone with another account and the label code | Both accounts get the next alert |
+| Remove the receiver from one account | Only the other one gets the next alert |
+| Install a model and a firmware from the API list | As from a file |
+
+**Recovery**
+
+| Check | Expected |
+|---|---|
+| A firmware that resets at start (for example `abort()` in `app_main`) | After one reset, the previous firmware is back |
+| BOOT for 3, 6 and 10 s | Setup, label code, factory reset |
+| Factory reset with an alert still waiting (API switched off) | After setup, the old alert never arrives |
+| `idf.py erase-flash`, then a fall | The alert arrives: its `event_id` has a new, large boot counter |
+| Switch the access point off for 11 minutes | Setup opens; with the access point back, the receiver detects again within about a minute |
+| Leave setup alone for 10 minutes | It restarts and detects |
+| Alarm just before BOOT is held for 3 s | The alert still arrives, after the restart |
+
+**The existing detector**
+
+Its files moved to `components/detector_app`. Build and run `firmware/detector` once: the
+statistics lines and the heartbeats must be the same as before.

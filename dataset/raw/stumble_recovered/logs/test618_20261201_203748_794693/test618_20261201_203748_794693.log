@@ -1,0 +1,68 @@
+W (15480280) csi_diag: csi_diag A hdr_null=0 retry=0 type_rejected=0
+W (15480280) csi_diag: csi_diag B
+W (15480280) csi_diag: csi_diag C l98=1 payload_null=0
+W (15481280) csi_diag: csi_diag A t2s8=101 t0s8=1 t2s0=1 hdr_null=0 retry=0 type_rejected=2
+W (15481280) csi_diag: csi_diag B r11b2=101 r11b1=2
+W (15481280) csi_diag: csi_diag C l98=101 l199=1 l80=1 payload_null=0
+W (15482290) csi_diag: csi_diag A t2s8=201 t0s8=2 t2s0=1 hdr_null=0 retry=0 type_rejected=3
+W (15482290) csi_diag: csi_diag B r11b2=201 r11b1=3
+W (15482290) csi_diag: csi_diag C l98=202 l199=2 l80=1 payload_null=0
+W (15483290) csi_diag: csi_diag A t2s8=301 t0s8=3 t2s0=1 t1s8=24 hdr_null=0 retry=10 type_rejected=28
+W (15483290) csi_diag: csi_diag B r11b2=301 r11b1=28
+W (15483290) csi_diag: csi_diag C l98=301 l199=3 l80=1 l24=24 payload_null=0
+W (15484210) inference: stats frames=1006 busy=37.7% push_max=62731us window=57576us | total windows=62208 gated=0 alarms=729 breaks=9 rejected=0 dropped=0 oversize=0 capture_lost=0 | heap=110484 min=90516
+W (15484210) inference: model 20261122_191737_cnn_gru_capture_6957fa src=default hash=8f1716d50ece8d44 arena=29632 | bench window min/avg/max int=49465/53186/64419us float=0/0/0us | sample int=178us float=0us
+W (15484290) csi_diag: csi_diag A t2s8=401 t0s8=4 t2s0=1 t1s8=94 hdr_null=0 retry=50 type_rejected=99
+W (15484290) csi_diag: csi_diag B r11b2=402 r11b1=99
+W (15484290) csi_diag: csi_diag C l98=402 l199=4 l80=1 l24=94 payload_null=0
+W (15485290) csi_diag: csi_diag A t2s8=501 t0s8=5 t2s0=1 t1s8=160 hdr_null=0 retry=90 type_rejected=166
+W (15485290) csi_diag: csi_diag B r11b2=501 r11b1=166
+W (15485290) csi_diag: csi_diag C l98=501 l199=5 l80=1 l24=160 payload_null=0
+W (15485480) inference: ALARM t_us=15485126425 p=57/1000 event=0
+W (15486290) csi_diag: csi_diag A t2s8=602 t0s8=5 t2s0=1 t1s8=161 hdr_null=0 retry=91 type_rejected=167
+W (15486290) csi_diag: csi_diag B r11b2=602 r11b1=167
+W (15486290) csi_diag: csi_diag C l98=602 l199=5 l80=1 l24=161 payload_null=0
+W (15487290) csi_diag: csi_diag A t2s8=702 t0s8=6 t2s0=1 t1s8=176 hdr_null=0 retry=97 type_rejected=183
+W (15487290) csi_diag: csi_diag B r11b2=702 r11b1=183
+W (15487290) csi_diag: csi_diag C l98=702 l199=6 l80=1 l24=176 payload_null=0
+W (15488300) csi_diag: csi_diag A t2s8=802 t0s8=7 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=186
+W (15488300) csi_diag: csi_diag B r11b2=803 r11b1=186
+W (15488300) csi_diag: csi_diag C l98=803 l199=7 l80=1 l24=178 payload_null=0
+W (15489300) csi_diag: csi_diag A t2s8=902 t0s8=8 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=187
+W (15489300) csi_diag: csi_diag B r11b2=903 r11b1=187
+W (15489300) csi_diag: csi_diag C l98=903 l199=8 l80=1 l24=178 payload_null=0
+W (15490300) csi_diag: csi_diag A t2s8=1002 t0s8=9 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=188
+W (15490300) csi_diag: csi_diag B r11b2=1003 r11b1=188
+W (15490300) csi_diag: csi_diag C l98=1003 l199=9 l80=1 l24=178 payload_null=0
+W (15491300) csi_diag: csi_diag A t2s8=1103 t0s8=10 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=189
+W (15491300) csi_diag: csi_diag B r11b2=1103 r11b1=189
+W (15491300) csi_diag: csi_diag C l98=1103 l199=10 l80=1 l24=178 payload_null=0
+W (15492300) csi_diag: csi_diag A t2s8=1203 t0s8=11 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=190
+W (15492300) csi_diag: csi_diag B r11b2=1203 r11b1=190
+W (15492300) csi_diag: csi_diag C l98=1203 l199=11 l80=1 l24=178 payload_null=0
+W (15493310) csi_diag: csi_diag A t2s8=1303 t0s8=12 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=191
+W (15493310) csi_diag: csi_diag B r11b2=1304 r11b1=191
+W (15493310) csi_diag: csi_diag C l98=1304 l199=12 l80=1 l24=178 payload_null=0
+W (15494210) inference: stats frames=1000 busy=41.0% push_max=62214us window=58586us | total windows=62250 gated=0 alarms=730 breaks=9 rejected=0 dropped=0 oversize=0 capture_lost=0 | heap=110484 min=90516
+W (15494210) inference: model 20261122_191737_cnn_gru_capture_6957fa src=default hash=8f1716d50ece8d44 arena=29632 | bench window min/avg/max int=49465/53186/64419us float=0/0/0us | sample int=178us float=0us
+W (15494310) csi_diag: csi_diag A t2s8=1403 t0s8=13 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=192
+W (15494310) csi_diag: csi_diag B r11b2=1404 r11b1=192
+W (15494310) csi_diag: csi_diag C l98=1404 l199=13 l80=1 l24=178 payload_null=0
+W (15495310) csi_diag: csi_diag A t2s8=1504 t0s8=13 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=192
+W (15495310) csi_diag: csi_diag B r11b2=1504 r11b1=192
+W (15495310) csi_diag: csi_diag C l98=1504 l199=13 l80=1 l24=178 payload_null=0
+W (15496320) csi_diag: csi_diag A t2s8=1604 t0s8=14 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=193
+W (15496320) csi_diag: csi_diag B r11b2=1605 r11b1=193
+W (15496320) csi_diag: csi_diag C l98=1605 l199=14 l80=1 l24=178 payload_null=0
+W (15497320) csi_diag: csi_diag A t2s8=1705 t0s8=15 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=194
+W (15497320) csi_diag: csi_diag B r11b2=1705 r11b1=194
+W (15497320) csi_diag: csi_diag C l98=1705 l199=15 l80=1 l24=178 payload_null=0
+W (15498320) csi_diag: csi_diag A t2s8=1805 t0s8=16 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=195
+W (15498320) csi_diag: csi_diag B r11b2=1805 r11b1=195
+W (15498320) csi_diag: csi_diag C l98=1805 l199=16 l80=1 l24=178 payload_null=0
+W (15499320) csi_diag: csi_diag A t2s8=1905 t0s8=17 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=196
+W (15499320) csi_diag: csi_diag B r11b2=1905 r11b1=196
+W (15499320) csi_diag: csi_diag C l98=1905 l199=17 l80=1 l24=178 payload_null=0
+W (15500320) csi_diag: csi_diag A t2s8=2005 t0s8=18 t2s0=1 t1s8=178 hdr_null=0 retry=99 type_rejected=197
+W (15500320) csi_diag: csi_diag B r11b2=2005 r11b1=197
+W (15500320) csi_diag: csi_diag C l98=2005 l199=18 l80=1 l24=178 payload_null=0

@@ -24,7 +24,7 @@ size_t protocol_encode(protocol_type_t type, const uint8_t *payload, uint16_t le
                        uint8_t *out, size_t capacity)
 {
     if (out == NULL || (payload == NULL && length != 0) || length > PROTOCOL_MAX_PAYLOAD ||
-        type < PROTOCOL_CSI || type > PROTOCOL_STATUS || capacity < (size_t)length + PROTOCOL_FRAME_OVERHEAD)
+        type < PROTOCOL_CSI || type > PROTOCOL_PROVISION_RESULT || capacity < (size_t)length + PROTOCOL_FRAME_OVERHEAD)
         return 0;
     out[0] = PROTOCOL_SYNC_0; out[1] = PROTOCOL_SYNC_1;
     out[2] = PROTOCOL_VERSION; out[3] = (uint8_t)type;
@@ -147,7 +147,7 @@ protocol_decode_result_t protocol_decoder_feed(protocol_decoder_t *decoder, cons
                 protocol_counter_add_sat(&decoder->stats.version_errors, 1);
                 result = PROTOCOL_DECODE_UNSUPPORTED_VERSION;
             }
-            else if (decoder->bytes[3] < PROTOCOL_CSI || decoder->bytes[3] > PROTOCOL_STATUS) result = PROTOCOL_DECODE_BAD_LENGTH;
+            else if (decoder->bytes[3] < PROTOCOL_CSI || decoder->bytes[3] > PROTOCOL_PROVISION_RESULT) result = PROTOCOL_DECODE_BAD_LENGTH;
             else if (callback != NULL) {
                 protocol_frame_t frame = { .type = decoder->bytes[3], .length = payload_len };
                 if (payload_len) memcpy(frame.payload, decoder->bytes + 6, payload_len);

@@ -154,6 +154,12 @@ class NotificationService {
       _notificationAuthorizationStatus;
   String? get fcmTokenError => _fcmTokenError;
 
+  /// O utilizador não deixa a app mostrar notificações.
+  bool get blocked => switch (_notificationAuthorizationStatus) {
+    AuthorizationStatus.denied || AuthorizationStatus.deniedPermanently => true,
+    _ => false,
+  };
+
   Future<void> initialize({FcmTokenUpdated? onTokenUpdated}) async {
     const channel = AndroidNotificationChannel(
       'possible_falls',
@@ -316,6 +322,13 @@ class NotificationService {
       return;
     }
   }
+
+  /// Notificação de teste, para confirmar que se vê e se ouve.
+  Future<void> showTest() => _showLocalNotification(
+    id: 1,
+    title: 'Teste do WiSentry',
+    body: 'É assim que vai ser avisado de uma possível queda.',
+  );
 
   Future<void> _showLocalNotification({
     required int id,

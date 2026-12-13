@@ -1,0 +1,24 @@
+# Run from this folder: docker compose run --rm app <command>
+name: wisentry
+
+services:
+  app:
+    build: .
+    image: wisentry-mobile
+    # The Android build tools for Linux (aapt2, NDK) exist only for x86_64. On a Mac with
+    # Apple Silicon this runs under Rosetta; on Windows it is the native platform.
+    platform: linux/amd64
+    volumes:
+      - .:/repo/mobile
+      # The tests read these two folders.
+      - ../docs:/repo/docs:ro
+      - ../firmware/components/detector_app/model:/repo/firmware/components/detector_app/model:ro
+      # Kept between runs: downloads, and the keys that sign the app and pair the phone.
+      - pub-cache:/root/.pub-cache
+      - gradle:/root/.gradle
+      - android:/root/.android
+
+volumes:
+  pub-cache:
+  gradle:
+  android:

@@ -154,7 +154,7 @@ def test_heartbeat_updates_device_status_and_returns_interval(
     )
 
     assert response.status_code == 200
-    assert response.json() == {"heartbeat_interval_s": 300}
+    assert response.json() == {"heartbeat_interval_s": 60}
     with Session(engine) as session:
         device = session.get(Device, DEVICE_ID)
         assert device is not None
@@ -228,6 +228,7 @@ def test_caregiver_identity_endpoint_verifies_firebase_token(
         "uid": "firebase-user-123",
         "email": "caregiver@example.test",
         "name": None,
+        "phone": None,
     }
     with Session(engine) as session:
         caregiver = session.get(Caregiver, "firebase-user-123")

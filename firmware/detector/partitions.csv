@@ -1,6 +1,6 @@
 # WiSentry receiver partition table for 4 MB flash (DFRobot FireBeetle 2 ESP32-C5, DFR1222).
 #
-# ota_0/ota_1 reserve room for firmware updates over the air (not implemented yet);
+# detector_ble installs a new firmware in whichever of ota_0/ota_1 is not running;
 # `idf.py flash` writes the application to ota_0. `model` holds the one model package
 # uploaded through provisioning (docs/model_package.md); the default package is embedded
 # in the application image. coredump is reserved for CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH.

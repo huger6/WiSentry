@@ -1,0 +1,160 @@
+# Receiver settings shared by the collector and the detector (Wi-Fi, pings, CSI capture,
+# USB collector protocol). They appear in menuconfig as CONFIG_* values.
+menu "CSI capture configuration"
+
+config CSI_SESSION_HEARTBEAT_TIMEOUT_MS
+    int "Default host heartbeat timeout (ms)"
+    range 1000 60000
+    default 5000
+
+config CSI_SESSION_HEARTBEAT_MIN_MS
+    int "Minimum host heartbeat timeout (ms)"
+    range 1000 10000
+    default 1000
+
+config CSI_SESSION_MAX_CONFIG
+    int "Maximum opaque session configuration bytes"
+    range 0 255
+    default 64
+
+config CSI_SESSION_USB_RX_BUFFER_SIZE
+    int "USB Serial/JTAG receive buffer (bytes)"
+    range 256 4096
+    default 1024
+
+config CSI_SESSION_TASK_STACK_SIZE
+    int "Host command task stack size (bytes)"
+    range 2048 8192
+    default 6144
+
+config CSI_SESSION_TASK_PRIORITY
+    int "Host command task priority (below Wi-Fi task priority)"
+    range 1 10
+    default 4
+
+config CSI_SESSION_POLL_INTERVAL_MS
+    int "USB command reader poll timeout (ms)"
+    range 10 1000
+    default 100
+
+config CSI_SESSION_CONTROL_QUEUE_LENGTH
+    int "Queued host commands"
+    range 1 8
+    default 2
+
+config WIFI_SSID
+    string "Emitter SoftAP SSID"
+    default "WiSentry-Emitter"
+
+config WIFI_PASSWORD
+    string "Emitter SoftAP password"
+    default ""
+
+config WIFI_CONNECT_TIMEOUT_MS
+    int "Emitter SoftAP connection timeout (ms)"
+    range 1000 300000
+    default 30000
+
+config CSI_EXPECTED_LEN
+    int "Expected CSI length in bytes (0 accepts any length)"
+    range 0 1024
+    default 0
+
+config CSI_FRAME_DIAGNOSTICS
+    bool "Log CSI frame diagnostics"
+    default n
+    help
+        Count frame-control type/subtype, PHY rate/format, and 802.11 payload
+        lengths for frames that pass the emitter BSSID filter. Histograms are
+        emitted cumulatively with each telemetry STAT interval.
+
+config CSI_FILTER_FRAME_TYPE
+    bool "Filter CSI frames by 802.11 type/subtype"
+    default y
+    help
+        Keep only frames matching CSI_ACCEPTED_FRAME_KEY after the emitter
+        BSSID filter. Frames without a readable header are accepted.
+
+config CSI_ACCEPTED_FRAME_KEY
+    hex "Accepted 802.11 type/subtype key (type<<4 | subtype)"
+    range 0x00 0xff
+    default 0x28
+    help
+        The default 0x28 accepts QoS data frames. Frame type is still counted
+        in CSI diagnostics before this filter is applied.
+
+config PING_INTERVAL_MS
+    int "SoftAP ping interval (ms)"
+    range 1 60000
+    default 10
+    help
+        One ICMP echo request to the gateway every interval, whether or not earlier
+        requests were answered. The echo replies are the CSI source, so this sets the
+        CSI rate (100 Hz by default). Rounded to FreeRTOS ticks (10 ms at 100 Hz).
+
+config PING_TIMEOUT_MS
+    int "SoftAP ping timeout (ms)"
+    range 1 60000
+    default 30
+    help
+        A request still unanswered after this time counts as ping_timeout in STAT, and
+        a later reply to it no longer counts as ping_ok (its CSI is still captured).
+        Checked once per interval. It never delays the next request: unlike ESP-IDF's
+        esp_ping, which waited for each reply and stopped sending under Wi-Fi
+        contention (docs/firmware-validation.md).
+
+config PING_PAYLOAD_SIZE
+    int "Ping payload size (bytes)"
+    range 1 64
+    default 16
+
+config PING_TASK_PRIORITY
+    int "Ping task priority"
+    range 1 17
+    default 6
+    help
+        Priority of the task that wakes every PING_INTERVAL_MS and hands the next
+        request to the lwIP thread. A late wake-up skips that request, which shows up
+        as a gap in the CSI stream. ESP-IDF's ping default was 2, below the fall
+        detector (WISENTRY_INFERENCE_TASK_PRIORITY, 3), whose ~50 ms GRU windows then
+        delayed pings past the 50 ms segment gap. Keep this above the detector and
+        telemetry and below lwIP (18).
+
+config CSI_POOL_SLOTS
+    int "Static CSI payload pool slots"
+    range 4 50
+    default 16
+    help
+        Each slot reserves 1008 CSI bytes plus packet metadata. Tune this count
+        using the free-heap value reported in STAT during hardware captures.
+
+config CSI_FILTER_OWN_MAC
+    bool "Keep CSI frames addressed to this station"
+    default n
+
+config TELEMETRY_LINE_BUFFER_SIZE
+    int "CSI telemetry line buffer size (bytes)"
+    range 512 16384
+    default 4096
+
+config TELEMETRY_LOG_LINE_SIZE
+    int "ESP log line buffer size (bytes)"
+    range 258 1024
+    default 384
+    help
+        Maximum formatted log line buffer shared by ESP logging and CSI
+        diagnostics. Increase it if additional diagnostic fields are added.
+
+config TELEMETRY_STATS_PERIOD_MS
+    int "Diagnostics period (ms)"
+    range 100 60000
+    default 1000
+
+config TELEMETRY_INTERRUPT_TX
+    bool "Use buffered interrupt-driven USB Serial/JTAG TX"
+    default y
+    help
+        Disable to use the driver's default unbuffered busy-wait transmit path
+        for on-device transport comparison.
+
+endmenu

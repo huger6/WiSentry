@@ -39,9 +39,14 @@ backend. In router mode the emitter does what a home router would:
 - it also joins an upstream 5 GHz network (a home router or a phone hotspot) as a
   station;
 - it forwards the receiver's traffic through NAPT;
-- its DHCP server hands out the upstream DNS server.
+- its DHCP server hands out the upstream DNS server, or `8.8.8.8` when the upstream network
+  gives none.
 
 The receiver needs no change: to it, the emitter is just a router.
+
+Once per start, the emitter pings `8.8.8.8` and looks up a name, and prints the result:
+`INTERNET OK` or `NO INTERNET`, then `DNS OK` or `NO DNS`. A network that blocks pings prints
+`NO INTERNET` and still works if `DNS OK` follows.
 
 Enable it in `idf.py menuconfig`, under **CSI emitter router mode**: turn on
 `EMITTER_UPLINK_ENABLE` and set the upstream SSID and password. The option selects

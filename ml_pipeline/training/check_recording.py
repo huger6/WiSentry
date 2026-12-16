@@ -17,16 +17,16 @@ Times are seconds since the first CSI frame, as in the figures and `evaluate rep
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
 
 from ml_pipeline.preprocessing.sampling import timestamp_us
+from ml_pipeline.shared.captures import mean_rssi, meta_path, read_meta
 from ml_pipeline.shared.csi_reader import read_csi_capture
 
 from .config import LABELS_FILE, RAW_DIR, DatasetConfig
-from .dataset import GENERATION, ParsedCapture, _align_markers, _filter_segments
+from .dataset import GENERATION, ParsedCapture, _align_markers, _filter_segments, discover_captures
 from .labels import read_label_catalog, read_markers
 
 STRONG_FALL = 10.0        # Fall peak / capture median that a good placement reaches.
@@ -40,22 +40,12 @@ EVENT_SPACING_S = 15.0    # Events of one capture closer than this get merged.
 MIN_RATE_HZ = 90.0        # The receiver should deliver about 100 CSI frames per second.
 
 
-def _read_meta(path: Path) -> dict:
-    """The collector's .meta.json of a capture, or {} when it is missing or unreadable."""
-    meta = path.parent / "logs" / path.stem / f"{path.stem}.meta.json"
-    try:
-        data = json.loads(meta.read_text(encoding="utf-8-sig"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
 def check_capture(path: Path, cfg: DatasetConfig = DatasetConfig(), labels_file: Path = LABELS_FILE) -> dict:
     """Check one raw capture. Returns a report with ``problems`` (fix or re-record) and ``notes``."""
     path = Path(path)
     label = path.parent.name
-    meta = _read_meta(path)
-    rssi = ((meta.get("channel_rssi_summary") or {}).get("end") or {}).get("rssi_mean_dbm")
+    meta = read_meta(meta_path(path))
+    rssi = mean_rssi(meta)
     report = {
         "capture": path.stem,
         "label": label,
@@ -188,6 +178,13 @@ def check_capture(path: Path, cfg: DatasetConfig = DatasetConfig(), labels_file:
     if not is_fall and any(b - a < EVENT_SPACING_S for a, b in zip(times, times[1:])):
         notes.append(f"events less than {EVENT_SPACING_S:g} s apart get merged")
     return report
+
+
+def check_falls(raw_dir: Path = RAW_DIR, labels_file: Path = LABELS_FILE) -> list[dict]:
+    """check_capture's report of every fall capture in ``raw_dir``, in name order."""
+    catalog = read_label_catalog(labels_file)
+    return [check_capture(path, labels_file=labels_file) for path in discover_captures(raw_dir)
+            if catalog.is_fall(path.parent.name)]
 
 
 def largest_peak_us(path: Path, cfg: DatasetConfig = DatasetConfig(), skip_s: float = 0.0) -> int | None:

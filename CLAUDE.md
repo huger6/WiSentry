@@ -132,7 +132,12 @@ python -m ml_pipeline.training.registry {list,promote <run_id> --name X}
 python -m ml_pipeline.training.export build <run_id> [--evaluate] [--float-reference] [--threshold P] [--output PATH]   # receiver model package
 python -m ml_pipeline.training.export inspect <package.wsm>
 python tools\publish_models.py [--runs RUN ... | --all] [--remove-old] [--replace] [--export-only]   # export and publish the newest training round with its details (needs WISENTRY_DATABASE_URL)
+python tools\plot_paper_figures.py [--run RUN] [--capture <label/capture.csv>]   # paper figures of the method, to docs/paper/figures/
+python tools\plot_results_figures.py [--threshold 0.7] [--only thresholds ...]   # paper figures of the results, to docs/paper/figures/results/
+python tools\plot_room_maps.py [--room room_hugo] [--no-strength]   # rooms: modelled link map, and RSSI and strength of the falls by day, to docs/paper/figures/rooms/
 ```
+
+The paper figures are tracked in git. The room maps read the captures, so running the script again after new captures updates them. The other figures read the runs (final, baseline, generalization) and the threshold named in `tools/paper_config.py`: after training the runs again, name them there and run the scripts.
 
 Labels must come from `dataset/labels.md`, which defines discrete events (`fall_*`, `sit_abrupt`, ...) and continuous states (`empty_room`, `walking`, ...). Falls from a chair are out of scope since 2026-12-01: their label and captures were removed, so do not record them or add a label for them. During capture, the global hotkey (F9 by default) writes event markers to `<capture>.events.csv`. `map_buds.ahk` maps the play/pause button on earbuds to F9. The hotkey uses the Windows API; on macOS and Linux (since 2026-12-09) each Enter typed in the collector's own terminal is a marker instead, and Enter pressed during the countdown is discarded. There the collector opens the port with RTS released before DTR: in the other order (what pyserial does), opening the port reset the receiver, so every capture on the Mac started about 4 s after the start beep (fixed 2026-12-10).
 

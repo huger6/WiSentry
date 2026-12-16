@@ -32,23 +32,13 @@ sys.path.insert(0, str(PROJECT_DIR))
 
 from ml_pipeline.preprocessing.sampling import timestamp_us  # noqa: E402
 from ml_pipeline.shared.csi_reader import read_csi_capture  # noqa: E402
-from ml_pipeline.training.check_recording import check_capture  # noqa: E402
-from ml_pipeline.training.config import RAW_DIR  # noqa: E402
+from ml_pipeline.training.check_recording import check_capture, check_falls  # noqa: E402
+from ml_pipeline.visualization.shared.figure_style import (BLUE, DOT, INK, INK2, ORANGE, RAMP, REPORT,  # noqa: E402
+                                                           SURFACE, save, use)
 
 EXPERIMENTS_DIR = PROJECT_DIR / "dataset" / "experiments"
 
-# Reference palette of the data-viz method, light mode: categorical slots 1-2 and an ordinal blue ramp.
-INK, INK2, GRID, AXIS, SURFACE = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#ffffff"
-BLUE, ORANGE = "#257de0", "#f47230"
-RAMP = ["#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96", "#0e3d7e"]
-DOT = dict(s=64, linewidths=2, edgecolors=SURFACE, zorder=3)     # 8 px marker with a 2 px surface ring
-plt.rcParams.update({
-    "font.family": ["Helvetica Neue", "Arial", "DejaVu Sans"], "font.size": 10,
-    "text.color": INK, "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2,
-    "axes.edgecolor": AXIS, "axes.spines.top": False, "axes.spines.right": False,
-    "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.8, "axes.axisbelow": True,
-    "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.dpi": 200,
-})
+use(REPORT)
 
 
 def log_strength_axis(ax, ticks=(2, 3, 5, 10, 20, 30, 50, 100, 200, 500)) -> None:
@@ -117,8 +107,7 @@ def figure_height(falls: list[dict], out: Path) -> None:
     fig.text(0.07, 0.925, f"Height phase · receiver at 1.80 m, 4.5 m away · up to {per_height} falls per height · line = median",
              color=INK2, fontsize=9)
     fig.subplots_adjust(top=0.89, left=0.12, right=0.97, bottom=0.09)
-    fig.savefig(out / "1_height.png")
-    plt.close(fig)
+    save(fig, out, "1_height", (".png",))
 
 
 def figure_signal(falls: list[dict], out: Path) -> None:
@@ -162,18 +151,12 @@ def figure_signal(falls: list[dict], out: Path) -> None:
     fig.suptitle("Height phase: a weaker, more uneven still signal gives stronger falls", x=0.06, ha="left", fontsize=13, weight="bold")
     fig.text(0.06, 0.905, "Each dot is one fall. Dashed: least-squares fit on log strength.", color=INK2, fontsize=9)
     fig.subplots_adjust(top=0.84, left=0.08, right=0.98, bottom=0.13)
-    fig.savefig(out / "2_signal.png")
-    plt.close(fig)
+    save(fig, out, "2_signal", (".png",))
 
 
 def figure_dataset(out: Path) -> None:
-    data = []
-    for path in sorted(RAW_DIR.glob("fall_*/test*.csv")):
-        if path.name.endswith(".events.csv"):
-            continue
-        report = check_capture(path)
-        if report["events"] and report["rssi_dbm"] is not None:
-            data.append(((report["session"] or {}).get("room") or "?", report["rssi_dbm"], report["events"][0]["strength"]))
+    data = [((report["session"] or {}).get("room") or "?", report["rssi_dbm"], report["events"][0]["strength"])
+            for report in check_falls() if report["events"] and report["rssi_dbm"] is not None]
     rooms = sorted({d[0] for d in data})
     if not rooms:
         return
@@ -193,8 +176,7 @@ def figure_dataset(out: Path) -> None:
     fig.text(0.06, 0.865, "One dot per fall in dataset/raw. RSSI is each capture's mean, with the person in the room.",
              color=INK2, fontsize=9)
     fig.subplots_adjust(top=0.72, left=0.07, right=0.99, bottom=0.15)
-    fig.savefig(out / "3_dataset.png")
-    plt.close(fig)
+    save(fig, out, "3_dataset", (".png",))
 
 
 def figure_rotation(falls: list[dict], out: Path) -> None:
@@ -232,8 +214,7 @@ def figure_rotation(falls: list[dict], out: Path) -> None:
     fig.text(0.07, 0.925, f"Rotation phase, emitter at {rotation[0]['height']:.2f} m, antenna up · "
              f"strength vs RSSI during the fall: Spearman ρ = {rho:+.2f}", color=INK2, fontsize=9)
     fig.subplots_adjust(top=0.89, left=0.11, right=0.97, bottom=0.09)
-    fig.savefig(out / "4_rotation.png")
-    plt.close(fig)
+    save(fig, out, "4_rotation", (".png",))
 
 
 BANDS = ((-63, -56), (-56, -52), (-52, -48), (-48, -40))        # RSSI bands for the median lines (dBm)
@@ -270,8 +251,7 @@ def figure_day(falls: list[dict], out: Path) -> None:
     fig.text(0.06, 0.895, "x axis flipped: weaker signal to the right. In a deep fade small movements grow almost as much as the fall.",
              color=INK2, fontsize=9)
     fig.subplots_adjust(top=0.8, left=0.07, right=0.98, bottom=0.12)
-    fig.savefig(out / "5_day.png")
-    plt.close(fig)
+    save(fig, out, "5_day", (".png",))
 
 
 def main(argv: list[str] | None = None) -> int:

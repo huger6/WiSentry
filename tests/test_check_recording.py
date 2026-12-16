@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from ml_pipeline.training.check_recording import _latest, check_capture, format_report, main
+from ml_pipeline.training.check_recording import _latest, check_capture, check_falls, format_report, main
 
 SUBCARRIERS = 53
 FS = 100
@@ -70,6 +70,15 @@ def test_weak_late_and_early_falls_are_flagged(tmp_path, labels):
     # A fall in the first seconds leaves too little signal before it.
     early = _write_capture(tmp_path / "raw" / "fall_forward" / "test3_early.csv", 20, burst_at_s=2.0)
     assert any("after the start" in problem for problem in check_capture(early, labels_file=labels)["problems"])
+
+
+def test_check_falls_reports_the_fall_captures_only(tmp_path, labels):
+    raw = tmp_path / "raw"
+    _write_capture(raw / "fall_forward" / "test1_f.csv", 20, burst_at_s=7.0)
+    _write_capture(raw / "sit_abrupt" / "test2_s.csv", 20, burst_at_s=7.0)
+    reports = check_falls(raw, labels)
+    assert [report["capture"] for report in reports] == ["test1_f"]
+    assert reports[0]["events"][0]["strength"] >= 10
 
 
 def test_label_typo_missing_marker_and_short_state_are_flagged(tmp_path, labels):

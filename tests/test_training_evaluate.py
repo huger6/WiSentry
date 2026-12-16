@@ -78,6 +78,7 @@ def test_evaluate_with_oracle_scores_detects_every_fall(small_dataset):
     assert result["false_alarms_total"] == 0 and result["false_alarms_per_hour"] == 0
     assert result["window_ap"] == pytest.approx(1.0)
     assert result["false_alarms_per_event"] == {"sit_abrupt": 0.0}
+    assert result["events_by_label"] == {"sit_abrupt": 2}
     assert 0.5 <= result["latency_s"]["median"] <= 5.0
     pooled = pool([result, result])
     assert pooled["fall_events"] == 12 and pooled["fall_recall"] == 1.0

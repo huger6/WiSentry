@@ -267,6 +267,7 @@ def evaluate(dataset: Dataset, windows: WindowIndex, probs: np.ndarray, threshol
         "false_alarms_per_hour": state_fa / state_hours if state_hours else None,
         "false_alarms_per_event": {label: false_alarms.get(label, 0) / n
                                    for label, n in sorted(event_counts.items())},
+        "events_by_label": dict(sorted(event_counts.items())),     # So that test runs can be pooled.
         "severity": {k: dict(v) for k, v in sorted(severities.items())},
         "window_ap": average_precision(y, probs[labeled]),
         "window_f1": 2 * tp / (2 * tp + fp + fn) if tp + fp + fn else None,

@@ -65,15 +65,27 @@ def check(rooms: dict[str, Room], selected: dict[str, Room], raw_dir: Path = RAW
             print(f"  {count}: {reason}")
 
 
-def _draw_plan(axis, room: Room, setup: Setup) -> None:
-    """The room from above."""
+def draw_plan(axis, room: Room, setup: Setup, text_size: float = 9, over_map: bool = False,
+              labels: bool = True) -> None:
+    """The room from above, with the boards' labels at ``text_size`` points and the rest a point or two smaller.
+
+    ``over_map`` draws it on top of a map of the floor: the area of the falls as an outline only, so that it
+    does not tint the map, the boards ringed in white and labelled with their height only (a legend names
+    them), always inside the plan, as the map's scale leaves no room for them outside. Without ``labels`` the
+    furniture, the openings and the area of the falls go unnamed.
+    """
     from matplotlib.patches import Polygon
+
+    small = text_size - 1
+    ring = {"markeredgecolor": "white", "markeredgewidth": 1.5} if over_map else {}
 
     axis.add_patch(Polygon(room.outline, closed=True, fill=False, linewidth=2, edgecolor=WALL_COLOR))
     for item in room.furniture or ():
         axis.add_patch(Polygon(item.area.outline, closed=True, edgecolor=FURNITURE_EDGE,
                                facecolor="none" if item.hangs else FURNITURE_COLOR,
                                linestyle="--" if item.hangs else "-", hatch="//" if item.material == "metal" else None))
+        if not labels:
+            continue
         width, depth = (side[1] - side[0] for side in (item.area.x, item.area.y))
         kind = item.kind.replace(" ", "\n") if width < 0.6 else item.kind
         if item.height is None:
@@ -84,21 +96,29 @@ def _draw_plan(axis, room: Room, setup: Setup) -> None:
             heights = f"\n{item.height:g} m"
         axis.text(*item.area.center, kind + heights,
                   ha="center", va="center", rotation=90 if depth > 1.5 * width else 0,
-                  fontsize=8 if max(width, depth) > 0.8 else 7)
+                  fontsize=small if max(width, depth) > 0.8 else small - 1)
     if room.fall_area is not None:
-        axis.add_patch(Polygon(room.fall_area.outline, closed=True, facecolor=FALL_COLOR, alpha=0.12,
-                               edgecolor=FALL_COLOR, linestyle="--", zorder=0.5))
-        axis.text(*room.fall_area.center, "falls", color=TEXT_COLOR, ha="center", va="center", fontsize=8)
+        if over_map:
+            axis.add_patch(Polygon(room.fall_area.outline, closed=True, facecolor="none", edgecolor=FALL_COLOR,
+                                   linestyle="--", linewidth=1.2, zorder=2.5))
+        else:
+            axis.add_patch(Polygon(room.fall_area.outline, closed=True, facecolor=FALL_COLOR, alpha=0.12,
+                                   edgecolor=FALL_COLOR, linestyle="--", zorder=0.5))
+        if labels:
+            axis.text(*room.fall_area.center, "falls", color=TEXT_COLOR, ha="center", va="center", fontsize=small,
+                      zorder=2.5)
     for opening in room.openings or ():
         axis.plot(*zip(opening.start, opening.end), color=OPENING_COLORS[opening.kind], linewidth=6,
                   solid_capstyle="butt")
+        if not labels:
+            continue
         # The name goes outside the wall, next to the middle of the opening.
         middle = [(a + b) / 2 for a, b in zip(opening.start, opening.end)]
         along_x = abs(opening.end[0] - opening.start[0]) >= abs(opening.end[1] - opening.start[1])
         wall = 1 if along_x else 0              # The coordinate that says which wall it is.
         out = 11 if middle[wall] > room.size[wall] / 2 else -11
         axis.annotate(opening.kind, middle, textcoords="offset points", xytext=(0, out) if along_x else (out, 0),
-                      rotation=0 if along_x else 90, ha="center", va="center", fontsize=8, color=TEXT_COLOR)
+                      rotation=0 if along_x else 90, ha="center", va="center", fontsize=small, color=TEXT_COLOR)
     receiver, emitter = setup.receiver, setup.emitter
     if receiver.measured and emitter.measured:
         axis.plot([receiver.x, emitter.x], [receiver.y, emitter.y], color=LINE_COLOR, linestyle=":")
@@ -106,17 +126,21 @@ def _draw_plan(axis, room: Room, setup: Setup) -> None:
                                        (emitter, "emitter", EMITTER_COLOR, "^")):
         if board.x is None or board.y is None:
             continue
-        axis.plot(board.x, board.y, marker=marker, markersize=10, color=color, linestyle="none")
+        axis.plot(board.x, board.y, marker=marker, markersize=text_size + 1, color=color, linestyle="none",
+                  zorder=3, **ring)
         height = "? m" if board.height is None else f"{board.height:g} m"
         right, top = board.x > room.size[0] / 2, board.y > room.size[1] / 2
-        if min(board.y, room.size[1] - board.y) < 0.35:
+        if not over_map and min(board.y, room.size[1] - board.y) < 0.35:
             # Next to the door's wall or the far wall: the label goes outside, where it covers nothing.
-            axis.annotate(f"{name} {height}", (board.x, room.size[1] if top else 0), textcoords="offset points",
-                          color=TEXT_COLOR, fontsize=9, xytext=(8 if right else -8, 12 if top else -12),
+            axis.annotate(f"{name} {height}", (board.x, room.size[1] if top else 0),
+                          textcoords="offset points",
+                          color=TEXT_COLOR, fontsize=text_size, xytext=(8 if right else -8, 12 if top else -12),
                           ha="right" if right else "left", va="center")
             continue
         # Keep the label inside the plan.
-        axis.annotate(f"{name}\n{height}", (board.x, board.y), textcoords="offset points", color=TEXT_COLOR, fontsize=9,
+        axis.annotate(height if over_map else f"{name}\n{height}", (board.x, board.y), textcoords="offset points",
+                      color=TEXT_COLOR,
+                      fontsize=text_size, zorder=3,
                       xytext=(-10 if right else 10, -10 if top else 10), ha="right" if right else "left",
                       va="top" if top else "bottom",
                       bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.8, "pad": 1})
@@ -231,7 +255,7 @@ def draw(rooms: dict[str, Room], folder: Path = FIGURE_DIR) -> list[Path]:
             figure = Figure(figsize=(11, 5.8), layout="constrained")
             FigureCanvasAgg(figure)
             plan, side = figure.subplots(1, 2, width_ratios=(3, 2))
-            _draw_plan(plan, room, setup)
+            draw_plan(plan, room, setup)
             _draw_side(side, room, setup)
             figure.suptitle(f"{room.name} / {setup.name}")
             names, samples = zip(*legend_entries(room, setup))

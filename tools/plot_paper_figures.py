@@ -37,28 +37,13 @@ from ml_pipeline.training.config import (CACHE_DIR, RAW_DIR, DatasetConfig, Mode
 from ml_pipeline.training.dataset import _align_markers, _filter_segments, load_parsed  # noqa: E402
 from ml_pipeline.training.labels import IGNORE, NEGATIVE, POSITIVE, label_windows, read_label_catalog  # noqa: E402
 from ml_pipeline.training.registry import from_dict, load_run  # noqa: E402
+from ml_pipeline.visualization.shared.figure_style import (AXIS, BLUE, DIVERGING, INK, INK2, ORANGE,  # noqa: E402
+                                                           PAPER, SURFACE, WASH, save, use)
+from ml_pipeline.visualization.shared.figure_style import PAPER_WIDTH as WIDTH  # noqa: E402
+from paper_config import FIGURE_DIR, FINAL_RUN  # noqa: E402
 
-DEFAULT_RUN = "20261212_182902_cnn_gru_capture_f0ad3c"           # Final distilled student (best run).
 DEFAULT_CAPTURE = "fall_forward/test800_20261205_134118_936184.csv"  # Cleanest fall (report example 01).
-DEFAULT_OUT = PROJECT_DIR / "docs" / "paper" / "figures"
-
-# Reference palette of the data-viz method, light mode (same as tools/plot_placement_experiment.py).
-INK, INK2, GRID, AXIS, SURFACE, WASH = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#ffffff", "#efefef"
-BLUE, ORANGE = "#257de0", "#f47230"
-DIVERGING = "RdBu_r"                    # Blue <-> red around a neutral light midpoint.
-WIDTH = 6.3                             # Inches: a 16 cm text width.
-plt.rcParams.update({
-    "font.family": ["Helvetica Neue", "Arial", "DejaVu Sans"], "font.size": 8,
-    "axes.titlesize": 8, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5,
-    "mathtext.fontset": "custom", "mathtext.rm": "Helvetica Neue", "mathtext.it": "Helvetica Neue:italic",
-    "mathtext.cal": "Helvetica Neue",
-    "text.color": INK, "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2,
-    "axes.edgecolor": AXIS, "axes.linewidth": 0.6, "axes.spines.top": False, "axes.spines.right": False,
-    "xtick.major.width": 0.6, "ytick.major.width": 0.6, "xtick.major.size": 2.5, "ytick.major.size": 2.5,
-    "grid.color": GRID, "grid.linewidth": 0.6, "axes.axisbelow": True,
-    "figure.facecolor": SURFACE, "axes.facecolor": SURFACE,
-    "savefig.dpi": 300, "svg.fonttype": "path",
-})
+use(PAPER)
 
 
 # --------------------------------------------------------------------------------------
@@ -132,14 +117,6 @@ def windows(card: dict, capture: Capture) -> tuple[list[tuple[float, float, int]
 
 def robust_limit(values: np.ndarray, percentile: float = 99.5) -> float:
     return float(np.percentile(np.abs(values), percentile))
-
-
-def save(fig, out: Path, name: str) -> None:
-    out.mkdir(parents=True, exist_ok=True)
-    for suffix in (".png", ".svg"):
-        fig.savefig(out / f"{name}{suffix}", facecolor=SURFACE)
-    plt.close(fig)
-    print(f"wrote {out / name}.png and .svg")
 
 
 # --------------------------------------------------------------------------------------
@@ -424,9 +401,9 @@ def plot_model(card: dict, model, capture: Capture, mean: np.ndarray, std: np.nd
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--run", default=DEFAULT_RUN, help="Run id under models/runs (default: the final model)")
+    parser.add_argument("--run", default=FINAL_RUN, help="Run id under models/runs (default: the final model)")
     parser.add_argument("--capture", default=DEFAULT_CAPTURE, help="Fall capture, relative to dataset/raw")
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="Output folder")
+    parser.add_argument("--out", type=Path, default=FIGURE_DIR, help="Output folder")
     args = parser.parse_args(argv)
 
     run = load_run(args.run)
